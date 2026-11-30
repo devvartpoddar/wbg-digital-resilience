@@ -1,0 +1,5 @@
+measure_id,pattern_id,pattern,flags,type_id,active
+rural_connectivity,search_rural_connectivity,\brural (?:connectivity|broadband|coverage|internet)\b,IGNORECASE,,true
+rural_connectivity,search_universal_access,\buniversal (?:access|service) funds?\b,IGNORECASE,access_financing_policy,true
+rural_connectivity,search_school_connectivity,\bschool connectivity\b,IGNORECASE,school_connectivity,true
+rural_connectivity,search_telemedicine,\btele-?medicine\b,IGNORECASE,telemedicine_links,true

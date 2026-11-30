@@ -78,7 +78,10 @@ TOPIC = {
     "data_sharing": "data sharing and interoperability", "datacenter_infrastructure": "modernization of datacenter infrastructure",
     "hosting_sovereignty": "data hosting, residency and sovereignty requirements",
     "hybrid_multicloud": "hybrid and multicloud environments", "private_government_cloud": "a private government cloud platform",
-    "public_cloud_migration": "migration of government systems to the public cloud"}
+    "public_cloud_migration": "migration of government systems to the public cloud",
+    "rural_connectivity": "internet access for rural communities, schools and health facilities",
+    "digital_energy_nexus": "reliable energy for digital infrastructure and digital tools for energy services",
+    "device_affordability": "affordable internet-enabled devices"}
 POLICY_LEAN = {"climate_governance", "cloud_strategy", "data_classification", "data_governance", "data_sharing",
                "hosting_sovereignty", "cloud_procurement"}
 # Which assets a measure is mostly about (measure id -> asset ids); others draw from all four.
@@ -87,7 +90,8 @@ PREFER = {"backup_power": ["hosting", "connectivity"], "ews": ["monitoring_contr
           "cloud_procurement": ["hosting"], "cloud_strategy": ["hosting", "platforms"],
           "datacenter_infrastructure": ["hosting"], "private_government_cloud": ["hosting"],
           "public_cloud_migration": ["hosting", "platforms"], "data_sharing": ["platforms"],
-          "disaster_recovery": ["hosting"], "hybrid_multicloud": ["hosting"], "ewaste": ["hosting", "connectivity"]}
+          "disaster_recovery": ["hosting"], "hybrid_multicloud": ["hosting"], "ewaste": ["hosting", "connectivity"],
+          "rural_connectivity": ["connectivity"], "digital_energy_nexus": ["monitoring_control", "connectivity"]}
 ASSET_PHRASE = {
     "fibre": "the national fibre-optic backbone", "international": "submarine cable landing stations and international links",
     "mobile_wireless": "mobile base stations and towers", "satellite": "satellite connectivity sites",
@@ -143,7 +147,10 @@ BUYS = {
     "hosting_sovereignty": ("consultant_services", "assessment of data hosting and residency requirements"),
     "hybrid_multicloud": ("goods", "hybrid cloud management platform"),
     "private_government_cloud": ("goods", "private cloud servers, storage and networking"),
-    "public_cloud_migration": ("non_consulting_services", "migration of government applications to the public cloud")}
+    "public_cloud_migration": ("non_consulting_services", "migration of government applications to the public cloud"),
+    "rural_connectivity": ("works", "towers and last-mile links for unserved villages, schools and clinics"),
+    "digital_energy_nexus": ("goods", "solar-hybrid power systems for network sites and smart meters"),
+    "device_affordability": ("goods", "tablets and laptops for schools and frontline health workers")}
 PREFIX = {"goods": "Supply and installation of", "works": "Works for", "consultant_services": "Consulting services for",
           "non_consulting_services": "Services for"}
 FILLERS = [("consultant_services", "Project management and implementation support consultant"),

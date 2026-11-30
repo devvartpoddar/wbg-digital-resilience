@@ -1,0 +1,4 @@
+measure_id,pattern_id,pattern,flags,type_id,active
+device_affordability,search_devices,\b(?:smartphones?|tablets|laptops?|handsets?)\b,IGNORECASE,,true
+device_affordability,search_device_financing,\bdevice (?:financing|affordability|subsid(?:y|ies))\b,IGNORECASE,device_financing,true
+device_affordability,search_refurbish,\brefurbish(?:ed|ing|ment)\b,IGNORECASE,refurbishing,true

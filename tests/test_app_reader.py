@@ -82,8 +82,8 @@ COMMITMENT_COLUMNS = [
 
 def test_the_families_list_their_measures_and_a_measure_in_two_appears_under_both(demo):
     f = app.families(demo)
-    assert set(f["family"]) == {"climate", "cloud_data"}
-    assert f.groupby("family")["label_set"].nunique().to_dict() == {"climate": 13, "cloud_data": 11}
+    assert set(f["family"]) == {"climate", "cloud_data", "solutions"}
+    assert f.groupby("family")["label_set"].nunique().to_dict() == {"climate": 13, "cloud_data": 11, "solutions": 3}
     assert set(f[f["label_set"] == "disaster_recovery"]["family"]) == {"climate", "cloud_data"}
     a = app.commitment_detail(demo)
     fam = f[f["family"] == "climate"]
@@ -181,7 +181,10 @@ def test_commitment_filters_choose_rows_and_a_misspelt_one_fails(demo):
 def test_the_sentences_of_commitments_come_with_their_strength_inputs_and_page(demo):
     a = app.commitment_detail(demo, measure="cra")
     s = app.commitment_sentences_detail(demo, a["commitment_id"])
-    assert len(s) == a["n_sentences"].sum() and set(s["commitment_id"]) == set(a["commitment_id"])
+    # n_sentences counts a sentence printed word for word in several documents once; the rows keep each printing
+    distinct = s.groupby("commitment_id")["text"].nunique()
+    assert distinct.to_dict() == a.set_index("commitment_id")["n_sentences"].to_dict()
+    assert len(s) >= a["n_sentences"].sum() and set(s["commitment_id"]) == set(a["commitment_id"])
     for col in ("text", "document_kind", "document_date", "page_number", "pdf_url", "section_title", "score_first",
                 "paragraph_id", "unit_id", "second_grade", "score_context"):
         assert col in s

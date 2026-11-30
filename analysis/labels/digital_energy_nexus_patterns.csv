@@ -1,0 +1,5 @@
+measure_id,pattern_id,pattern,flags,type_id,active
+digital_energy_nexus,search_energy_as_a_service,\benergy[- ]as[- ]a[- ]service\b,IGNORECASE,energy_as_a_service,true
+digital_energy_nexus,search_metering,\b(?:smart meters?|advanced metering)\b,IGNORECASE,utility_digitalization,true
+digital_energy_nexus,search_scada,\bSCADA\b,IGNORECASE,utility_digitalization,true
+digital_energy_nexus,search_esco,\benergy service compan(?:y|ies)\b,IGNORECASE,esco,true

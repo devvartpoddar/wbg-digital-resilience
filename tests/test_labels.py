@@ -129,6 +129,7 @@ def test_every_repository_measure_names_a_family():
     assert all(families.values()), [n for n, f in families.items() if not f]
     assert families["cra"] == "climate" and families["cloud_strategy"] == "cloud_data"
     every = {name: labels.families(name) for name in families}
-    assert set().union(*every.values()) == {"climate", "cloud_data"}
+    assert set().union(*every.values()) == {"climate", "cloud_data", "solutions"}
+    assert every["rural_connectivity"] == {"solutions"}
     assert every["disaster_recovery"] == {"climate", "cloud_data"} and every["cra"] == {"climate"}
     assert labels.family("assets") == "" and labels.families("assets") == set()
