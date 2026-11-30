@@ -29,7 +29,7 @@ python -m pytest                           # tests (not on the box)
 
 `./wbg_portfolio` finds the box's Python (`/opt/yggdrasil/venvs/work/bin/python`; `WBG_PY` overrides it). Every threshold is a line of `inputs/config/control_panel.csv`; no command-line option overrides one.
 
-Selections filter the cohort (`inputs/config/cohort.csv`): `--set` (`digital` or `digital_contributor`), `--project`, `--country`, `--region` (part of the name is enough), `--fy` (2024, FY24 or FY2024), `--practice` and `--unit`, each repeatable or comma-separated, combined with "and".
+Selections filter the cohort (`inputs/config/cohort.csv`): `--set` (`digital`, `digital_contributor` or `sectoral`), `--project`, `--country`, `--region` (part of the name is enough), `--fy` (2024, FY24 or FY2024), `--practice` and `--unit`, each repeatable or comma-separated, combined with "and".
 
 Two stores of record: files under the main checkout's `data/` (what was fetched, parsed and embedded; never committed, laid out as `src/wbg_portfolio/paths.py` describes) and Postgres schema `wbg_store` (every model answer, grade, fit and payment). Everything else is derived: a `scores` table and the decision tables and views in schema `wbg`, which the Shiny app reads (`docs/method/postgres.md`, `docs/method/dashboards.md`).
 

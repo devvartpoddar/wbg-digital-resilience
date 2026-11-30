@@ -14,7 +14,10 @@ the views only join and aggregate.
                         label tables, then the views
 """
 import hashlib
+import os
+import pickle
 import re
+import tempfile
 import time
 from collections import defaultdict
 
@@ -697,9 +700,11 @@ def _probs(answer):
 
 
 def measure_rows(conn, corpus, names, ua, stats=None):
-    """One row per scored sentence x measure. stats, a dict, collects the count
-    of pairs waiting for a second look and of committed pairs with no digital answer."""
-    fl_rows, stats = [], {} if stats is None else stats
+    """One row per scored sentence x measure, yielded one at a time: there is one for every pair ever
+    asked, and a list of them was most of what a publish held in memory. stats, a dict, collects the
+    count of pairs waiting for a second look and of committed pairs with no digital answer; it is
+    complete once the rows have all been taken."""
+    stats = {} if stats is None else stats
     dig, dig_floor, instrument = digital_scores(conn), digital_floor(), instruments(conn)
     for name in names:
         units = measure_units(conn, corpus, name)
@@ -722,7 +727,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                     shown.append(t2)
             text = corpus.texts[uid]
             digital = is_digital(dig.get(uid), dig_floor)
-            fl_rows.append({
+            yield {
                 "label_set": name, "label_id": u["label_id"], "unit_id": uid, "kind": r.get("kind", ""),
                 "paragraph_id": r["paragraph_id"], "doc_id": r["doc_id"], "project_ids": r.get("project_ids", ""),
                 "component_number": r.get("component_number", ""),
@@ -750,8 +755,29 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                 "is_digital": str(digital).lower(),
                 "digital_p": f"{dig[uid]:.4f}" if uid in dig else "",
                 "instrument": instrument.get(uid, ""),
-                "model_served": u["served"] or "", "text": text})
-    return fl_rows
+                "model_served": u["served"] or "", "text": text}
+
+
+def spooled_findings(rows, data=None):
+    """(an open file of the measure_findings rows, how many, the kept ones). The rows are written to a
+    temporary file under the data folder as they are made, one tuple each in load_pg.FINDING_COLS
+    order, and only the kept ones (committed 'true', which the commitment rule reads) stay in memory.
+    They cannot go straight into the table: making them reads the scores on the same connection the
+    table is copied through. read_spool() gives the rows back; closing the file removes it."""
+    spool = tempfile.TemporaryFile(dir=data if data and os.path.isdir(data) else None)
+    kept, n = [], 0
+    for f in rows:
+        pickle.dump(tuple(f.get(c) for c in load_pg.FINDING_COLS), spool, pickle.HIGHEST_PROTOCOL)
+        n += 1
+        if f["committed"] == "true":
+            kept.append(f)
+    return spool, n, kept
+
+
+def read_spool(spool, n):
+    spool.seek(0)
+    for _ in range(n):
+        yield dict(zip(load_pg.FINDING_COLS, pickle.load(spool)))
 
 
 def asset_rows(conn, corpus, amap, ua, type_of=None, second=None):
@@ -822,7 +848,7 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
     type_of = asset_types(conn)
     grades, assets = asset_rows(conn, corpus, amap, ua, type_of, second)
     counts = {}
-    findings = measure_rows(conn, corpus, names, ua, counts)
+    spool, n_findings, kept = spooled_findings(measure_rows(conn, corpus, names, ua, counts), data)
     if counts.get("waiting"):
         log(f"  {counts['waiting']:,} pair(s) in the band are waiting for a second look; not committed")
     if counts.get("no_digital_answer"):
@@ -830,9 +856,9 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
     packages = checks.load_packages(data)
     pk_assets = package_asset_rows(conn, packages)
     strengths = link_strength_rows(conn, corpus, names, ua, packages, type_of)
-    commitments, members = commitment_rows(findings, commitment_assets(ua, type_of), strengths, commitment_names())
+    commitments, members = commitment_rows(kept, commitment_assets(ua, type_of), strengths, commitment_names())
     written = {}
-    with load_pg.transaction(conn):
+    with spool, load_pg.transaction(conn):
         load_pg.prepare(conn)
         for table, cols, rows in (("labels", load_pg.LABEL_COLS, load_pg.label_rows()),
                                   ("measure_types", load_pg.TYPE_COLS, load_pg.type_rows(data)),
@@ -841,7 +867,7 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
                                   *zip(("label_queries", "label_patterns", "label_scale"),
                                        (load_pg.QUERY_COLS, load_pg.PATTERN_COLS, load_pg.SCALE_COLS),
                                        load_pg.definition_rows()),
-                                  ("measure_findings", load_pg.FINDING_COLS, findings),
+                                  ("measure_findings", load_pg.FINDING_COLS, read_spool(spool, n_findings)),
                                   ("paragraph_grades", load_pg.GRADE_COLS, grades),
                                   ("unit_assets", load_pg.UNIT_ASSET_COLS, assets),
                                   ("package_assets", load_pg.PACKAGE_ASSET_COLS, pk_assets),

@@ -38,6 +38,8 @@ From those two, every run derives the same things: a `scores` table (the model's
 - The questions were rewritten on 2026-11-21 and corrected after a review the same day (the band rule, the digital question, the assets' second look and types, the package links, the commitments made at publish); the next run asks again what changed (`docs/method/running.md`, "What a change costs").
 - The evaluation is the sample graded by three grader models (`check sample`, `grade`, `tune`; `docs/method/evaluation.md`); no person has graded it. The older person-graded path is kept only because it fits the skip gates.
 
+- On 2026-11-30 the cohort grew from the digital and digital contributor projects to the investment projects of four sectors (energy, education, health, urban; set `sectoral`, 457 projects), a third family of measures was added (`solutions`: rural connectivity, the digital-energy nexus, device affordability) and public institutions was removed. None of this has run on the box yet: the new projects are not fetched and the new measures not asked.
+
 **Next on the box:** a dry run from `classify`, one project with a small cap, the full run, then `check sample`, `check grade` and `check tune` (`docs/method/running.md` has the order and the costs).
 
 ## Where each part is described
