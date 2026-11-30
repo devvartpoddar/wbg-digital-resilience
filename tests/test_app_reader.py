@@ -94,7 +94,7 @@ def test_the_families_list_their_measures_and_a_measure_in_two_appears_under_bot
 def test_one_cohort_argument_narrows_every_reader_function_the_same_way(demo):
     projects = app.projects(demo)
     both = set(projects["cohort_set"])
-    assert both == {"digital", "digital_contributor"}             # the demo carries both values
+    assert both == {"digital", "digital_contributor", "sectoral"}  # the demo carries every set
     for cohort in both:
         mine = set(projects.loc[projects["cohort_set"] == cohort, "project_id"])
         a = app.commitment_detail(demo, cohort=cohort)
@@ -119,7 +119,9 @@ def test_a_sector_list_is_a_cohort_too_whatever_the_set(demo):
     projects = app.projects(demo)
     listed = app.cohorts(demo)
     assert set(listed.loc[listed["kind"] == "set", "value"]) == set(projects["cohort_set"])
+    assert listed.set_index("value")["label"].to_dict()["sectoral"] == "Sectoral projects"
     sectors = listed.loc[listed["kind"] == "sector"]
+    assert sectors["label"].str.endswith("sector projects").all()
     assert len(sectors) and sectors["value"].str.startswith("sector:").all()
     for value, n in zip(sectors["value"], sectors["projects"]):
         mine = set(app.projects(demo, cohort=value)["project_id"])
@@ -319,3 +321,12 @@ def test_the_new_readers_take_a_store_the_pipeline_published(pg, corpus, fake_mo
     flags = app.download(q, "project_flags", project="no such project")        # no rows, the columns all the same
     assert flags.empty and list(flags.columns)[6:] == ["cra"]
     assert app.download(q, "project_flags")["cra"].tolist() == [1]
+
+
+def test_coming_up_lists_a_measure_of_two_families_under_both(demo):
+    every = app.coming_up(demo)
+    shared = set(every.loc[every["measures"].str.contains("disaster recovery"), "package_id"])
+    assert shared
+    for fam in ("climate", "cloud_data"):
+        assert shared <= set(app.coming_up(demo, family=fam)["package_id"])
+    assert app.STAGE_URGENCY[0] == "Coming up" and set(app.STAGE_URGENCY) == set(app.STAGES)

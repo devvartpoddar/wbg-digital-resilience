@@ -27,6 +27,13 @@ STAGE_OF_STATUS = {
     "Not in latest plan": DROPPED, "Cancelled": DROPPED,
     "No package found": "No package linked",
 }
+# Which stage a commitment or sentence is shown under when its packages are at several: the first here.
+STAGE_URGENCY = ("Coming up", "Under way", "Completed", DROPPED, "No package linked")
+# How a package was matched to a commitment, in the words the app shows (link_strength).
+LINK_WORDS = {"strong": "Package names the measure", "asset": "Package for the same asset"}
+# The cohort's sets in the words the app shows (cohorts() adds them as `label`).
+COHORT_NAMES = {"digital": "Digital-led projects", "digital_contributor": "Digital contributor projects",
+                "sectoral": "Sectoral projects"}
 # What a package's status is called where it is listed (the coming-up list).
 COMING_UP_STATUSES = ("Overdue", "Planned", "Tendered")
 NO_ASSET = "(no asset)"
@@ -60,14 +67,19 @@ def _sql(text):
 
 def cohorts(q):
     """What the cohort argument may be, with how many projects each holds: the sets, then the sector
-    lists (value "sector:<name>"). Empty ones are left out."""
-    return _numbers(q(_sql("""
+    lists (value "sector:<name>"). Empty ones are left out. label is the name to show."""
+    df = _numbers(q(_sql("""
         SELECT cohort_set AS value, 'set' AS kind, count(*) AS projects
         FROM wbg.projects WHERE cohort_set <> '' GROUP BY 1
         UNION ALL
         SELECT 'sector:' || s, 'sector', count(*)
         FROM wbg.projects p, unnest(string_to_array(p.sector, '|')) AS s WHERE s <> '' GROUP BY 1
         ORDER BY 2 DESC, 1""")))
+    if "label" not in df:
+        df["label"] = [COHORT_NAMES.get(v, v.replace("_", " ").capitalize()) if k == "set"
+                       else v.removeprefix("sector:").replace("_", " ").capitalize() + " sector projects"
+                       for v, k in zip(df.get("value", []), df.get("kind", []))]
+    return df
 
 
 def stage(status):
@@ -238,8 +250,8 @@ def coming_up(q, cohort=None, family=None):
     commitments it is linked to, its status (Overdue, Planned or Tendered),
     the date to act on (a future due date or tender deadline; for an overdue
     package the date it was due) and the plan's estimate. cohort as in
-    commitments(); family: only the commitments of that family's measures
-    (None: every family)."""
+    commitments(); family: only the commitments of that family's measures,
+    a measure in several families counting in each (None: every family)."""
     cols = ["package_id", "project_id", "project_name", "country_name", "region", "is_regional",
             "measures", "description", "package_status", "date", "estimated_amount_usd"]
     df = _numbers(q(_sql("""
@@ -251,7 +263,8 @@ def coming_up(q, cohort=None, family=None):
         JOIN wbg.commitment_summary c USING (commitment_id)
         WHERE s.package_status = ANY(%(statuses)s)
           AND (%(cohort)s::text IS NULL OR c.cohort_set = %(cohort)s)
-          AND (%(family)s::text IS NULL OR to_jsonb(c)->>'family' = %(family)s)
+          AND (%(family)s::text IS NULL
+               OR %(family)s::text = ANY(string_to_array(to_jsonb(c)->>'family', '|')))
         GROUP BY s.package_id, c.project_id, c.project_name, c.country_name, c.region, c.is_regional,
                  s.description_clean, s.package_status, s.next_date, s.due_date, s.estimated_amount_usd
         ORDER BY coalesce(s.next_date, s.due_date) NULLS LAST, c.project_name, s.package_id"""),

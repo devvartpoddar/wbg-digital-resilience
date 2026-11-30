@@ -254,8 +254,12 @@ class Demo:
         practice, pcode = rng.choice(PRACTICES)
         p = dict(project_id=pid, name=name, country=country, region=region, approval=approval, fy=fy)
         cohort_set = wchoice(rng, [(3, "digital"), (1, "digital_contributor")])
-        # a contributor project may sit on a sector list too (no draw: the other tables keep their rows)
-        sector = ("", "health", "energy")[int(re.sub(r"\D", "", pid) or 0) % 3] if cohort_set == "digital_contributor" else ""
+        # No further draw, so the other tables keep their rows: by its number, a contributor project may
+        # sit on a sector list too, and every seventh project is a sectoral one.
+        k = int(re.sub(r"\D", "", pid) or 0)
+        sector = ("", "health", "energy")[k % 3] if cohort_set == "digital_contributor" else ""
+        if k % 7 == 0:
+            cohort_set, sector = "sectoral", ("education", "urban", "health", "energy")[(k // 7) % 4]
         self.t["projects"].append({
             "project_id": pid, "cohort_set": cohort_set, "sector": sector,
             "in_projects_interface": "true", "project_name": name, "status": "Active" if closing > ANCHOR else "Closed",

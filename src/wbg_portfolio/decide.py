@@ -758,45 +758,48 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                 "model_served": u["served"] or "", "text": text}
 
 
-def spooled_findings(rows, data=None):
-    """(an open file of the measure_findings rows, how many, the kept ones). The rows are written to a
-    temporary file under the data folder as they are made, one tuple each in load_pg.FINDING_COLS
-    order, and only the kept ones (committed 'true', which the commitment rule reads) stay in memory.
-    They cannot go straight into the table: making them reads the scores on the same connection the
-    table is copied through. read_spool() gives the rows back; closing the file removes it."""
+def spooled(rows, cols, data=None, keep=None):
+    """(an open file of the rows, how many, the ones `keep` says yes to). A table with a row per
+    sentence is not held as a list: its rows are written to a temporary file under the data folder as
+    they are made, one tuple each in `cols` order, and only the rows a later step reads stay in
+    memory. They cannot go straight into the table: making them reads the scores on the same
+    connection the table is copied through. read_spool() gives the rows back; closing the file
+    removes it."""
     spool = tempfile.TemporaryFile(dir=data if data and os.path.isdir(data) else None)
     kept, n = [], 0
-    for f in rows:
-        pickle.dump(tuple(f.get(c) for c in load_pg.FINDING_COLS), spool, pickle.HIGHEST_PROTOCOL)
+    for r in rows:
+        pickle.dump(tuple(r.get(c) for c in cols), spool, pickle.HIGHEST_PROTOCOL)
         n += 1
-        if f["committed"] == "true":
-            kept.append(f)
+        if keep and keep(r):
+            kept.append(r)
     return spool, n, kept
 
 
-def read_spool(spool, n):
+def read_spool(spool, n, cols):
     spool.seek(0)
     for _ in range(n):
-        yield dict(zip(load_pg.FINDING_COLS, pickle.load(spool)))
+        yield dict(zip(cols, pickle.load(spool)))
 
 
-def asset_rows(conn, corpus, amap, ua, type_of=None, second=None):
-    """(paragraph_grades rows, unit_assets rows). `type_of` is asset_types()
-    and `second` asset_second_looks(): a row's subtype_id is the chat model's
-    type of that asset for that sentence, '' where none was asked."""
-    type_of, second = type_of or {}, second or {}
-    grades, assets = [], []
-    qs, _ = Q.graded_questions(Q.ASSETS)
+def grade_rows(conn, corpus, amap):
+    """The paragraph_grades rows, one at a time: one per sentence and asset asked."""
     for lset, lid, uid, score, answer, served, route, rnd, cos, rank in scores(conn, "asset"):
         if uid not in corpus.row_of:
             continue
         r = corpus.row(uid)
-        grades.append({"label_set": lset, "unit_id": uid, "paragraph_id": r["paragraph_id"],
-                       "doc_id": r["doc_id"], "project_ids": r.get("project_ids", ""),
-                       "component_number": r.get("component_number", ""), "label_id": lid,
-                       "asked": "true", "route": route, "round": rnd, "best_cosine": f"{float(cos or 0):.6f}",
-                       "confidence": f"{float(answer.get('confidence', 0) or 0):.3f}", **_probs(answer),
-                       "p_committed_calibrated": f"{amap[uid][lid]:.4f}", "model_served": served or ""})
+        yield {"label_set": lset, "unit_id": uid, "paragraph_id": r["paragraph_id"],
+               "doc_id": r["doc_id"], "project_ids": r.get("project_ids", ""),
+               "component_number": r.get("component_number", ""), "label_id": lid,
+               "asked": "true", "route": route, "round": rnd, "best_cosine": f"{float(cos or 0):.6f}",
+               "confidence": f"{float(answer.get('confidence', 0) or 0):.3f}", **_probs(answer),
+               "p_committed_calibrated": f"{amap[uid][lid]:.4f}", "model_served": served or ""}
+
+
+def unit_asset_rows(corpus, ua, type_of=None, second=None):
+    """The unit_assets rows, one at a time: one per sentence and asset it has, or one with no asset.
+    `type_of` is asset_types() and `second` asset_second_looks(): a row's subtype_id is the chat
+    model's type of that asset for that sentence, '' where none was asked."""
+    type_of, second = type_of or {}, second or {}
     for r in corpus.index:
         uid = r["unit_id"]
         own, win, level = ua[uid]
@@ -806,13 +809,16 @@ def asset_rows(conn, corpus, amap, ua, type_of=None, second=None):
                 "own_best_probability": f"{own[best]:.4f}" if best else ""}
         chat_assets = "|".join(second.get(uid, []))
         for k, (a, p) in enumerate(win, 1):
-            assets.append(dict(base, asset_rank=k, asset_id=a, subtype_id=type_of.get((uid, a), ""),
-                               second_look_asset_id=chat_assets,
-                               probability="" if p is None else f"{p:.4f}"))
+            yield dict(base, asset_rank=k, asset_id=a, subtype_id=type_of.get((uid, a), ""),
+                       second_look_asset_id=chat_assets, probability="" if p is None else f"{p:.4f}")
         if not win:
-            assets.append(dict(base, asset_rank=0, asset_id="", subtype_id="", probability="",
-                               second_look_asset_id=chat_assets))
-    return grades, assets
+            yield dict(base, asset_rank=0, asset_id="", subtype_id="", probability="",
+                       second_look_asset_id=chat_assets)
+
+
+def asset_rows(conn, corpus, amap, ua, type_of=None, second=None):
+    """(paragraph_grades rows, unit_assets rows) as lists, for a caller that wants them whole."""
+    return list(grade_rows(conn, corpus, amap)), list(unit_asset_rows(corpus, ua, type_of, second))
 
 
 def package_asset_rows(conn, packages):
@@ -846,9 +852,12 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
     second = asset_second_looks(conn)
     ua = unit_assets(corpus, amap, second)
     type_of = asset_types(conn)
-    grades, assets = asset_rows(conn, corpus, amap, ua, type_of, second)
+    # the three tables with a row per sentence go through files, never lists (spooled)
+    g_spool, n_grades, _ = spooled(grade_rows(conn, corpus, amap), load_pg.GRADE_COLS, data)
+    a_spool, n_assets, _ = spooled(unit_asset_rows(corpus, ua, type_of, second), load_pg.UNIT_ASSET_COLS, data)
     counts = {}
-    spool, n_findings, kept = spooled_findings(measure_rows(conn, corpus, names, ua, counts), data)
+    spool, n_findings, kept = spooled(measure_rows(conn, corpus, names, ua, counts), load_pg.FINDING_COLS, data,
+                                      keep=lambda f: f["committed"] == "true")
     if counts.get("waiting"):
         log(f"  {counts['waiting']:,} pair(s) in the band are waiting for a second look; not committed")
     if counts.get("no_digital_answer"):
@@ -858,7 +867,7 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
     strengths = link_strength_rows(conn, corpus, names, ua, packages, type_of)
     commitments, members = commitment_rows(kept, commitment_assets(ua, type_of), strengths, commitment_names())
     written = {}
-    with spool, load_pg.transaction(conn):
+    with spool, g_spool, a_spool, load_pg.transaction(conn):
         load_pg.prepare(conn)
         for table, cols, rows in (("labels", load_pg.LABEL_COLS, load_pg.label_rows()),
                                   ("measure_types", load_pg.TYPE_COLS, load_pg.type_rows(data)),
@@ -867,9 +876,9 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
                                   *zip(("label_queries", "label_patterns", "label_scale"),
                                        (load_pg.QUERY_COLS, load_pg.PATTERN_COLS, load_pg.SCALE_COLS),
                                        load_pg.definition_rows()),
-                                  ("measure_findings", load_pg.FINDING_COLS, read_spool(spool, n_findings)),
-                                  ("paragraph_grades", load_pg.GRADE_COLS, grades),
-                                  ("unit_assets", load_pg.UNIT_ASSET_COLS, assets),
+                                  ("measure_findings", load_pg.FINDING_COLS, read_spool(spool, n_findings, load_pg.FINDING_COLS)),
+                                  ("paragraph_grades", load_pg.GRADE_COLS, read_spool(g_spool, n_grades, load_pg.GRADE_COLS)),
+                                  ("unit_assets", load_pg.UNIT_ASSET_COLS, read_spool(a_spool, n_assets, load_pg.UNIT_ASSET_COLS)),
                                   ("package_assets", load_pg.PACKAGE_ASSET_COLS, pk_assets),
                                   ("commitment_package_links", load_pg.STRENGTH_COLS, strengths),
                                   ("commitments", load_pg.COMMITMENT_COLS, commitments),
