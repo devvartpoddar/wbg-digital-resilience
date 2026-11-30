@@ -203,6 +203,33 @@ def asset_subtype_question(asset, types, package=False):
     return q if package else in_context(q)
 
 
+NO_TYPE_FITS = "none"
+
+
+def placement_types(name, lab, data=None):
+    """The types a sentence of a measure can be placed under, in the order of their ids: the listed
+    ones (a person's, else the proposed list) and the OTH ones proposed since."""
+    listed = [{"id": t["type_id"], "name": t["type_name"], "definition": t["definition"]}
+              for t in labels.load_types(name) if t["label_id"] == lab["id"]]
+    extra = [{"id": t["type_id"], "name": t["type_name"], "definition": t["definition"]}
+             for t in oth_types(name, data) if t.get("label_id", lab["id"]) == lab["id"]]
+    return sorted(listed + extra, key=lambda t: t["id"])
+
+
+def type_place_question(lab, types):
+    """Which one type of a measure a kept sentence is about, or none: one simple question to the chat
+    model with the paragraph, the types one a line as "- id: name: definition" in the order of their ids.
+    Asked only of a sentence no type reached when each was asked on its own (checks.place_types)."""
+    types = sorted(types, key=lambda t: t["id"])
+    return in_context(chat_question(
+        f"{SENTENCE_FIELD[:1].upper() + SENTENCE_FIELD[1:]} is about {lab['name']}. Which one of these types "
+        f"of it is the sentence about? Pick the one that fits; pick {NO_TYPE_FITS} when no type fits or the "
+        f"sentence does not say.\n"
+        + "".join(f"- {t['id']}: {t['name']}: {t['definition']}\n" for t in types)
+        + f"- {NO_TYPE_FITS}: no listed type fits",
+        "choice", [t["id"] for t in types] + [NO_TYPE_FITS]))
+
+
 def package_asset_second_question(asset):
     """Does the package procure the asset, as the chat model's yes or no."""
     return chat_question(

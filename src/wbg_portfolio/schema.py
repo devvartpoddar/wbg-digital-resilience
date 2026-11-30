@@ -422,6 +422,7 @@ TABLES = {
             "type_ids_above_threshold": "The unit's types (one fit question per type in analysis/labels/<set>_types.csv: yes, unsure or no): every type whose P(yes), through the types' layer once fitted, reaches the control panel's floor.types (the likeliest only without types.multiple); empty when none does or no list exists yet.",
             "best_type_id": "The likeliest type.",
             "best_type_probability": "Its probability.",
+            "type_placed": "For a kept sentence no type reached when each was asked on its own: the one type the chat model placed it under when shown the whole list (blank: not asked, or it answered that none fits). It counts as the sentence's type only when types.place_use is on.",
             "template_project_count": "As in search_units: other projects printing the same words.",
             "template_wording_share": "As in search_units: share of six-word runs shared with two or more other projects.",
             "copy_unit_ids": "Units in other documents that print the same text.",

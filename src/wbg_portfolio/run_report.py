@@ -68,6 +68,7 @@ SPEND_GROUP = (
     ("asset_subtype", "classify"),
     ("asset:", "classify"),
     ("types:", "measure"),
+    ("type_place", "measure"),
     ("second:", "measure"),
     ("policy", "measure"),
     ("digital", "measure"),

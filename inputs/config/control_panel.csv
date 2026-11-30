@@ -37,6 +37,8 @@ floor.types,0.6,types (src/checks.py),"A type counts at this P(yes) or above (th
 types.multiple,true,types (src/decide.py),Every type at floor.types (true) or the likeliest only.
 types.gaps,on,types (src/checks.py),on: re-propose OTH types from the sentences no approved type reaches; off: keep those already proposed.
 types.gap_min_units,5,types (src/checks.py),Fewest such sentences before OTH types are proposed.
+types.place_rounds,3,types (src/checks.py),"Rounds of the type loop for the kept sentences no type reaches: place each under one listed type or none, propose further types from the none, ask again; 0 = off."
+types.place_use,false,types (src/decide.py),"Count a placed type as the sentence's type (true) or only publish it beside the types as type_placed (false), until a graded sample says how often a placement is right."
 link.asset_top,4,package links (src/checks.py),Assets asked of each package: its best this many by cosine.
 link.asset_yes,0.67,package links,A package has an asset at this first-pass score or above (P(2)+P(3) on the package scale).
 dashboard.ipf_only,true,dashboards,Only Investment Project Financing operations count.

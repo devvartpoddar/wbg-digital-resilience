@@ -301,6 +301,96 @@ def types(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_run=False,
            f"; {len(oth)} OTH type(s) kept from earlier"))
     return len(rows)
 
+# ---------------------------------------------------------------- the type loop
+
+OTH_COLS = ["measure_id", "label_id", "type_id", "type_name", "definition", "active", "source"]
+
+
+def _add_oth_types(conn, data, corpus, name, lab, units, api_key, log):
+    """Propose types from sentences no listed type fits and add the new ones to the measure's OTH
+    file (the proposals already there stay). Returns how many were added; 0 when the proposal
+    failed, was unusable or named nothing new."""
+    have = Q.placement_types(name, lab, data)
+    existing = "\n".join(f"- {t['name']}: {t['definition']}" for t in have)
+    rng = random.Random(f"{name}:place:{len(have)}")
+    chosen = sorted(rng.sample(units, MAX_UNITS)) if len(units) > MAX_UNITS else units
+    prompt = GAP_PROMPT.format(
+        name=lab["name"], definition=lab["definition"], existing=existing,
+        min_units=panel.require("types.gap_min_units"), max_types=5,
+        units="\n".join(f"{i}. {' '.join(corpus.texts[u].split())}" for i, u in enumerate(chosen, 1)))
+    try:
+        found = parse_types(generate(conn, prompt, api_key, False, label_set=name, log=log), allow_empty=True)
+    except api.Transport as exc:
+        log(f"  {name}: type proposal not usable ({str(exc)[:120]}); the loop stops here")
+        return 0
+    taken = {t["id"].removeprefix(OTH) for t in have}
+    fresh, rows = [], oth_types(data, name)
+    for t in found:
+        if t["type_id"] and t["type_id"] not in taken:
+            taken.add(t["type_id"])
+            fresh.append({"measure_id": name, "label_id": lab["id"], "type_id": OTH + t["type_id"],
+                          "type_name": f"{OTH} {t['type_name']}", "definition": t["definition"],
+                          "active": "true", "source": "loop"})
+    if fresh:
+        path = oth_path(data, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".part", "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=OTH_COLS, lineterminator="\n", extrasaction="ignore")
+            w.writeheader()
+            w.writerows([{c: r.get(c, "") for c in OTH_COLS} for r in rows] + fresh)
+        os.replace(path + ".part", path)
+    return len(fresh)
+
+
+def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=ask.WORKERS, log=print,
+                projects=None, **_):
+    """The type loop, after types(): every kept, digital sentence of a measure that no type reached
+    when each was asked on its own is shown the whole list once and placed under one type, or none
+    (the chat model, with the paragraph; Q.type_place_question). From the sentences answered none,
+    new types are proposed and added to the measure's OTH file, and the loop asks again against the
+    longer list, every sentence under the one current question, so what is stored is one reading. It
+    stops when a round proposes nothing new, when fewer than types.gap_min_units are left, or after
+    types.place_rounds rounds. Writes kind type_place (label the measure, score 1). A run over named
+    projects asks one round and proposes nothing. Returns the sentences placed, None when a request
+    failed or on a dry run."""
+    from wbg_portfolio import chat
+    rounds = int(panel.require("types.place_rounds"))
+    if rounds <= 0:
+        return 0
+    if cannot_estimate(conn, dry_run, log, f"type loop {name}", ("type", "types")):
+        return None
+    labs, _ = Q.load(name)
+    lab = labs[0]
+    tps = decide.types_of(conn, corpus, name)
+    every = committed_at_ask(conn, corpus, name)
+    units = [u for u in every if corpus.in_scope(u, projects) and not decide.type_winners(tps.get(u, {}))]
+    scope = {u for u in every if corpus.in_scope(u, projects)} if projects else None
+    gaps = not projects and str(panel.require("types.gaps")).lower() in ("on", "true")
+    least = int(panel.require("types.gap_min_units"))
+    got, q, placed = {}, None, 0
+    for rnd in range(1, rounds + 1):
+        listed = Q.placement_types(name, lab, data)
+        if not units or not listed:
+            break
+        q = Q.type_place_question(lab, listed)
+        log(f"type loop {name}, round {rnd}: {len(units):,} kept sentence(s) with no type x {len(listed)} types")
+        got, ok = chat.asked(conn, [(u, corpus.context_state(u), q) for u in units], "type_place", name,
+                             api_key, dry_run, workers, log)
+        if dry_run or not ok:
+            return None
+        left = [u for u in units if u in got and (got[u].get("labels") or [Q.NO_TYPE_FITS])[0] == Q.NO_TYPE_FITS]
+        placed = len(got) - len(left)
+        log(f"  {placed:,} placed under a type, {len(left):,} fit none")
+        if rnd == rounds or not gaps or len(left) < least:
+            break
+        added = _add_oth_types(conn, data, corpus, name, lab, left, api_key, log)
+        if not added:
+            break
+        log(f"  {added} type(s) proposed from the sentences that fit none; asking again against the longer list")
+    rows = [_row("type_place", name, lab["id"], u, corpus.context_state(u), q, a, score=1) for u, a in got.items()]
+    write_scoped(conn, "type_place", name, rows, scope)
+    return placed
+
 
 # ---------------------------------------------------------------- packages
 

@@ -67,7 +67,7 @@ def question_shas(kind, label_set=None):
     """{(label_set, label_id): sha} of the question each label of a kind is asked now (every measure
     set for a measure-level kind when no set is named). A score stored under another sha was asked
     under an earlier wording and is not an answer to the current question."""
-    if kind in ("measure", "measure_ctx", "measure_second", "type", "package_measure"):
+    if kind in ("measure", "measure_ctx", "measure_second", "type", "type_place", "package_measure"):
         out = {}
         for name in ([label_set] if label_set else measure_sets()):
             labs, scale = Q.load(name)
@@ -80,6 +80,8 @@ def question_shas(kind, label_set=None):
                     q = {lab["id"]: Q.second_grade_question(lab, scale)}
                 elif kind == "package_measure":
                     q = {lab["id"]: Q.package_measure_question(lab)}
+                elif kind == "type_place":
+                    q = {lab["id"]: Q.type_place_question(lab, Q.placement_types(name, lab))}
                 else:
                     q = {**Q.type_questions(name).get(lab["id"], {}),
                          **Q.oth_type_questions(name).get(lab["id"], {})}
@@ -680,6 +682,22 @@ def types_of(conn, corpus, name):
     return out
 
 
+def type_places(conn, name):
+    """{unit_id: type_id} of the sentences the chat model placed under one type of a measure
+    (kind type_place; checks.place_types): only a sentence no type reached on its own is asked, and
+    one answered "none" is left out."""
+    out = {}
+    for _, _, uid, _, answer, *_ in scores(conn, "type_place", name):
+        labs = (answer or {}).get("labels") or []
+        if labs and labs[0] != Q.NO_TYPE_FITS:
+            out[uid] = labs[0]
+    return out
+
+
+def _on(value):
+    return str(value).strip().lower() in ("on", "true", "1", "yes")
+
+
 def type_winners(probs):
     """The types that count, likeliest first: the listed types at
     floor.types (every one with types.multiple, else the best); the OTH
@@ -709,6 +727,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
     for name in names:
         units = measure_units(conn, corpus, name)
         tps = types_of(conn, corpus, name)
+        placed, use_placed = type_places(conn, name), _on(panel.require("types.place_use"))
         pats = labels.load_patterns(name)
         mapping = labels.type_resolution(name)[0]
         for uid, u in units.items():
@@ -725,6 +744,12 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                 t2 = mapping.get((u["label_id"], t), t)
                 if t2 not in shown:
                     shown.append(t2)
+            # a kept sentence no type reached on its own may have been placed under one (type_place); the
+            # placement is always published beside the types, and counts as the type only when switched on
+            place = placed.get(uid, "") if u["committed"] and not yes else ""
+            place = mapping.get((u["label_id"], place), place) if place else ""
+            if place and use_placed:
+                shown = [place]
             text = corpus.texts[uid]
             digital = is_digital(dig.get(uid), dig_floor)
             yield {
@@ -748,7 +773,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                 "confidence": f"{float(u['answer'].get('confidence', 0) or 0):.3f}",
                 **_probs(u["answer"]), "p_committed_calibrated": f"{u['posterior']:.4f}",
                 "types_yes": "|".join(shown), "best_type": shown[0] if shown else "",
-                "best_p": f"{probs[yes[0]]:.3f}" if yes else "",
+                "best_p": f"{probs[yes[0]]:.3f}" if yes else "", "type_placed": place,
                 "score_first": f"{u['score_first']:.4f}",
                 "score_context": "" if u["score_context"] is None else f"{u['score_context']:.4f}",
                 "second_grade": "" if u["second_grade"] is None else f"{u['second_grade']:g}",

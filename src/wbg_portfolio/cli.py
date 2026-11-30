@@ -826,6 +826,8 @@ def run(args, data):
                                        projects=projects)
                         if checks.types(conn, data, corpus, name, **kw) is None and not args.dry_run:
                             ok = False
+                        elif checks.place_types(conn, data, corpus, name, **kw) is None and not args.dry_run:
+                            ok = False
             elif stage == "link":
                 ok = checks.package_assets(conn, data, corpus, **kw) is not None or args.dry_run
                 if ok:

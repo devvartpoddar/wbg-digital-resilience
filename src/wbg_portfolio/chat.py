@@ -186,9 +186,11 @@ def parse(text, reply):
     if form in ("yesno", "choice"):
         a = obj.get("answer")
         allowed = ["yes", "no"] if form == "yesno" else reply["options"]
-        if not isinstance(a, str) or a.strip().lower() not in allowed:
+        # read without regard to case and given back as the option is written (an id may hold capitals)
+        known = {o.lower(): o for o in allowed}
+        if not isinstance(a, str) or a.strip().lower() not in known:
             raise ValueError(f"answer {a!r} is not one of {allowed}")
-        a = a.strip().lower()
+        a = known[a.strip().lower()]
         return {"grade": (1 if a == "yes" else 0) if form == "yesno" else None, "labels": [a]}
     if form == "fields":
         return {"grade": None, "labels": None, **_fields(obj, reply["fields"])}
