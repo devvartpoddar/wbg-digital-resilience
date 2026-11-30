@@ -145,7 +145,7 @@ def corpus(tmp_path, monkeypatch):
                 "source": "datasheet", "level": "component", "number": "1", "name": "Connectivity",
                 "name_key": "connectivity", "cost_usd_m": "10", "page": "3"}])
     write_csv(str(data / "projects" / "projects.csv"),
-              ["project_id", "cohort_set", "in_projects_interface", "project_name", "status", "approval_date",
+              ["project_id", "cohort_set", "sector", "in_projects_interface", "project_name", "status", "approval_date",
                "approval_fy", "closing_date", "region", "country_code", "country_name", "lending_instrument",
                "commitment_usd_m", "commitment_v2_usd_m", "commitment_v3_usd_m", "record_source", "practice",
                "practice_code", "sectors", "managing_unit", "unit_code", "unit_doc_id", "unit_as_of"],

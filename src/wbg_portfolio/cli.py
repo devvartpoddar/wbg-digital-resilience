@@ -92,7 +92,8 @@ def select(project=None, country=None, region=None, fy=None, practice=None, unit
 
     cohort_set  the cohort's own set ('digital': operations whose object is a
                 digital asset; 'digital_contributor': operations where a
-                digital asset contributes to another sector's object)
+                digital asset contributes to another sector's object; 'sectoral': an
+                investment project of a sector read in full)
     project   project ids, a list or comma-separated ('P171528,P176932')
     country   country codes ('KE', '3W')
     region    region names, or part of one, without regard to case ('western')
@@ -668,7 +669,7 @@ def upcoming(sel=None, data=None, t=None):
 def _filters(ap):
     ap.add_argument("--project", action="append", help="project id (repeat or comma-separate)")
     ap.add_argument("--set", action="append", dest="cohort_set",
-                    help="the cohort's set: digital or digital_contributor")
+                    help="the cohort's set: digital, digital_contributor or sectoral")
     ap.add_argument("--country", action="append", help="country code as in the cohort")
     ap.add_argument("--region", action="append", help="region name, or part of one")
     ap.add_argument("--fy", action="append", help="approval fiscal year")

@@ -21,6 +21,7 @@ import datetime
 import hashlib
 import os
 import random
+import re
 import sys
 from collections import defaultdict
 
@@ -245,8 +246,11 @@ class Demo:
         closing = approval + datetime.timedelta(days=365 * rng.randint(5, 8) + rng.randint(0, 300))
         practice, pcode = rng.choice(PRACTICES)
         p = dict(project_id=pid, name=name, country=country, region=region, approval=approval, fy=fy)
+        cohort_set = wchoice(rng, [(3, "digital"), (1, "digital_contributor")])
+        # a contributor project may sit on a sector list too (no draw: the other tables keep their rows)
+        sector = ("", "health", "energy")[int(re.sub(r"\D", "", pid) or 0) % 3] if cohort_set == "digital_contributor" else ""
         self.t["projects"].append({
-            "project_id": pid, "cohort_set": wchoice(rng, [(3, "digital"), (1, "digital_contributor")]),
+            "project_id": pid, "cohort_set": cohort_set, "sector": sector,
             "in_projects_interface": "true", "project_name": name, "status": "Active" if closing > ANCHOR else "Closed",
             "approval_date": iso(approval), "approval_fy": fy, "closing_date": iso(closing), "region": region,
             "country_code": country[1], "country_name": country[0], "lending_instrument": "Investment Project Financing",

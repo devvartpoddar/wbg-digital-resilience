@@ -18,7 +18,7 @@ from wbg_portfolio.fetch import ROOT, read_cohort  # noqa: E402
 from wbg_portfolio.dates import iso_date  # noqa: E402
 from wbg_portfolio.common import read_csv, write_csv  # noqa: E402
 
-COLS = ["project_id", "cohort_set", "in_projects_interface", "project_name", "status",
+COLS = ["project_id", "cohort_set", "sector", "in_projects_interface", "project_name", "status",
         "approval_date", "approval_fy", "closing_date", "region", "country_code",
         "country_name", "lending_instrument", "commitment_usd_m", "commitment_v2_usd_m",
         "commitment_v3_usd_m", "record_source", "practice",
@@ -82,7 +82,7 @@ def fiscal_year(approval):
     return str(year + 1 if month >= 7 else year)
 
 
-def project_row(pid, rec, docs, cohort_set=""):
+def project_row(pid, rec, docs, cohort_set="", sector=""):
     """One projects.csv row from the interface record and the project's documents."""
     fetched, rec = rec is not None, rec or {}
     names, codes = practices(rec.get("project_gp_info"))
@@ -91,6 +91,7 @@ def project_row(pid, rec, docs, cohort_set=""):
     return {
         "project_id": pid,
         "cohort_set": cohort_set,
+        "sector": sector,
         # true, false (the interface has no record), or blank (not fetched) A record holding
         # nothing but its own id is no record: the interface lists the id of a dropped
         # project and nothing else.
@@ -119,9 +120,9 @@ def project_row(pid, rec, docs, cohort_set=""):
     }
 
 
-def build(project_ids, data, sets=None):
-    """sets: {project_id: cohort_set} from the cohort file."""
-    sets = sets or {}
+def build(project_ids, data, sets=None, sectors=None):
+    """sets: {project_id: cohort_set} and sectors: {project_id: sector} from the cohort file."""
+    sets, sectors = sets or {}, sectors or {}
     docs = {}
     for d in read_csv(where(data, "documents")):
         for p in d["project_ids"].split("|"):
@@ -133,7 +134,7 @@ def build(project_ids, data, sets=None):
                 rec = json.load(fh)
         except FileNotFoundError:
             rec = None
-        rows.append(project_row(pid, rec, docs.get(pid, []), sets.get(pid, "")))
+        rows.append(project_row(pid, rec, docs.get(pid, []), sets.get(pid, ""), sectors.get(pid, "")))
     return rows
 
 
@@ -145,7 +146,8 @@ def main():
 
     cohort_rows = read_cohort(args.cohort)
     rows = build([r["project_id"] for r in cohort_rows], args.data,
-                 {r["project_id"]: r.get("cohort_set", "") for r in cohort_rows})
+                 {r["project_id"]: r.get("cohort_set", "") for r in cohort_rows},
+                 {r["project_id"]: r.get("sector", "") for r in cohort_rows})
     out = where(args.data, "projects")
     write_csv(out, COLS, rows)
 

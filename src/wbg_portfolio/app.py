@@ -8,6 +8,8 @@ The app reads one frame of commitments and filters it in memory (a few
 thousand rows), so every chart, board and drill on a page agrees with the
 others. The sentences behind a drill are read only for the rows shown.
 """
+import re
+
 import pandas as pd
 
 from wbg_portfolio import db
@@ -41,9 +43,31 @@ def _numbers(df):
     return df
 
 
+# The one cohort test, written once: every query says "<alias>.cohort_set = %(cohort)s" and _sql
+# widens it here, so a cohort argument is a set (digital, digital_contributor, sectoral) or a
+# sector list whatever the set ("sector:energy", "sector:health", ...; projects.sector).
+_COHORT = re.compile(r"(\w+)\.cohort_set = %\(cohort\)s(?:::text)?")
+_COHORT_SQL = (r"(\1.cohort_set = %(cohort)s::text OR \1.project_id IN ("
+               r"SELECT cp.project_id FROM wbg.projects cp, unnest(string_to_array(cp.sector, '|')) AS cs "
+               r"WHERE 'sector:' || cs = %(cohort)s::text))")
+
+
 def _sql(text):
     """The views live in schema wbg; a test store names its own (db.SCHEMA)."""
+    text = _COHORT.sub(_COHORT_SQL, text)
     return text.replace("wbg.", db.SCHEMA + ".") if db.SCHEMA != "wbg" else text
+
+
+def cohorts(q):
+    """What the cohort argument may be, with how many projects each holds: the sets, then the sector
+    lists (value "sector:<name>"). Empty ones are left out."""
+    return _numbers(q(_sql("""
+        SELECT cohort_set AS value, 'set' AS kind, count(*) AS projects
+        FROM wbg.projects WHERE cohort_set <> '' GROUP BY 1
+        UNION ALL
+        SELECT 'sector:' || s, 'sector', count(*)
+        FROM wbg.projects p, unnest(string_to_array(p.sector, '|')) AS s WHERE s <> '' GROUP BY 1
+        ORDER BY 2 DESC, 1""")))
 
 
 def stage(status):
@@ -54,7 +78,8 @@ def commitments(q, cohort=None):
     """One row per commitment that counts (wbg.commitment_summary: the commitment rule's project x
     measure x instrument x key) with its place, the project's approval year and its procurement
     stage. cohort:
-    None for every project, else a cohort_set ('digital', 'digital_contributor').
+    None for every project, else a cohort_set ('digital', 'digital_contributor', 'sectoral') or a
+    sector list ('sector:energy'; see cohorts()).
     family is the measure's family (climate, cloud_data), read by name so a
     store published before families existed still loads (the column is then
     empty and the app shows everything as one family)."""

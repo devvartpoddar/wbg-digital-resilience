@@ -115,6 +115,19 @@ def test_one_cohort_argument_narrows_every_reader_function_the_same_way(demo):
         app.commitment_detail(demo, cohrt="digital")                       # a misspelt cohort still fails
 
 
+def test_a_sector_list_is_a_cohort_too_whatever_the_set(demo):
+    projects = app.projects(demo)
+    listed = app.cohorts(demo)
+    assert set(listed.loc[listed["kind"] == "set", "value"]) == set(projects["cohort_set"])
+    sectors = listed.loc[listed["kind"] == "sector"]
+    assert len(sectors) and sectors["value"].str.startswith("sector:").all()
+    for value, n in zip(sectors["value"], sectors["projects"]):
+        mine = set(app.projects(demo, cohort=value)["project_id"])
+        assert len(mine) == n and mine < set(projects["project_id"])
+        assert set(app.commitment_detail(demo, cohort=value)["project_id"]) <= mine
+        assert set(app.packages_detail(demo, cohort=value)["project_id"]) <= mine
+
+
 def test_a_commitment_has_its_key_assets_types_instrument_and_procurement(demo):
     a = app.commitment_detail(demo)
     assert list(a.columns) == COMMITMENT_COLUMNS and len(a) > 50 and a["commitment_id"].is_unique
