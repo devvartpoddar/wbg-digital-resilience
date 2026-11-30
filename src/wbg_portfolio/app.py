@@ -608,6 +608,9 @@ def _packages(q, family, linked_only, filters, cohort=None):
     p["status"] = _statuses(p["status"])
     p["family"] = family
     p["commitment_id"] = p["key"] = None
+    # A package's links are read inside the family, measure and instrument asked for (lk, ac): its
+    # strength, level, sentences, commitments and measures are those of the links in view, so a package
+    # that names one measure and only shares an asset with another is never shown as naming the other.
     # type, asset_type and instrument are of the commitments a package serves: it counts when it
     # serves one that meets them all (the commitments' own reading, built only when asked for)
     by_commitment = any(p[k] for k in ("type", "asset_type", "instrument"))
@@ -628,6 +631,14 @@ def _packages(q, family, linked_only, filters, cohort=None):
                    AS shared_arr
           FROM wbg.commitment_package_links cl
           LEFT JOIN LATERAL unnest(cl.shared_asset_ids) AS sa(a) ON true
+          WHERE (%(family)s::text IS NULL OR EXISTS (
+                   SELECT 1 FROM ml WHERE ml.label_set = cl.label_set
+                     AND %(family)s::text = ANY (string_to_array(ml.family, '|'))))
+            AND (%(measure)s::text[] IS NULL OR cl.label_set = ANY (%(measure)s::text[]))
+            AND (%(instrument)s::text[] IS NULL OR EXISTS (
+                   SELECT 1 FROM wbg.commitment_members sm JOIN wbg.commitments sc USING (commitment_id)
+                   WHERE sm.project_id = cl.project_id AND sm.label_set = cl.label_set
+                     AND sm.unit_id = cl.unit_id AND sc.instrument = ANY (%(instrument)s::text[])))
           GROUP BY cl.package_id),
         ac AS (
           SELECT y.package_id, array_agg(y.commitment_id ORDER BY y.commitment_id) AS commitment_arr,
@@ -636,7 +647,12 @@ def _packages(q, family, linked_only, filters, cohort=None):
                 FROM wbg.commitment_package_links cl
                 JOIN wbg.commitment_members a ON a.project_id = cl.project_id AND a.label_set = cl.label_set
                                              AND a.unit_id = cl.unit_id
-                JOIN wbg.commitments c ON c.commitment_id = a.commitment_id) y
+                JOIN wbg.commitments c ON c.commitment_id = a.commitment_id
+                WHERE (%(family)s::text IS NULL OR EXISTS (
+                         SELECT 1 FROM ml WHERE ml.label_set = cl.label_set
+                           AND %(family)s::text = ANY (string_to_array(ml.family, '|'))))
+                  AND (%(measure)s::text[] IS NULL OR cl.label_set = ANY (%(measure)s::text[]))
+                  AND (%(instrument)s::text[] IS NULL OR c.instrument = ANY (%(instrument)s::text[]))) y
           GROUP BY y.package_id),
         pas AS (
           SELECT pa.package_id,
@@ -673,6 +689,9 @@ def _packages(q, family, linked_only, filters, cohort=None):
                coalesce(array_to_string(lk.strong_label_sets, '; '), '') AS measure_ids,
                coalesce((SELECT string_agg(ml.label_name, '; ' ORDER BY ml.label_name) FROM ml
                           WHERE ml.label_set = ANY (lk.strong_label_sets)), '') AS measure_names,
+               coalesce(array_to_string(lk.label_sets, '; '), '') AS linked_measure_ids,
+               coalesce((SELECT string_agg(ml.label_name, '; ' ORDER BY ml.label_name) FROM ml
+                          WHERE ml.label_set = ANY (lk.label_sets)), '') AS linked_measure_names,
                pas.asset_arr[1] AS asset_id, pas.asset_name_arr[1] AS asset_name,
                coalesce(array_to_string(pas.asset_arr, '; '), '') AS asset_ids,
                coalesce(array_to_string(pas.asset_name_arr, '; '), '') AS asset_names,
@@ -941,6 +960,7 @@ _PACKAGE_DOWNLOAD = [
     ("cancelled", "is_cancelled", "True when the plan status is Canceled or Terminated (the same rule as the Cancelled stage)."),
     ("generic", "is_generic", "True when the description is about running the project (project management, audit, vehicles, office furniture, workshops, per diem, accounting, salaries) and names no digital thing (an information system, software, a data centre, SCADA, a platform, a network and the like). A flag, never a cut."),
     ("measures_named", "measure_names", "The measures its strong links name (joined with ';')."),
+    ("measures_linked", "linked_measure_names", "Every measure it is linked to, by naming it or by a shared asset (joined with ';')."),
     ("asset_names", "asset_names", "The assets the package is for, best first (joined with ';')."),
     ("asset_type_ids", "asset_type_ids", "Their types (joined with ';')."),
     ("commitments", "commitment_labels", "The commitments it serves (joined with ';')."),

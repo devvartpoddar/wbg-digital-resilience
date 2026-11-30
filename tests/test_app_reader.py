@@ -330,3 +330,20 @@ def test_coming_up_lists_a_measure_of_two_families_under_both(demo):
     for fam in ("climate", "cloud_data"):
         assert shared <= set(app.coming_up(demo, family=fam)["package_id"])
     assert app.STAGE_URGENCY[0] == "Coming up" and set(app.STAGE_URGENCY) == set(app.STAGES)
+
+
+def test_a_package_is_read_inside_the_filters_so_it_never_names_a_measure_it_only_shares_an_asset_with(demo):
+    every = app.packages_detail(demo)
+    mixed = every[(every["link_strength"] == "strong")
+                  & (every["linked_measure_ids"].str.split("; ").map(set)
+                     != every["measure_ids"].str.split("; ").map(set))]
+    assert len(mixed)                       # a package that names one measure and shares an asset with another
+    row = mixed.iloc[0]
+    other = sorted(set(row["linked_measure_ids"].split("; ")) - set(row["measure_ids"].split("; ")))[0]
+    one = app.packages_detail(demo, measure=other, package_id=row["package_id"]).iloc[0]
+    assert one["link_strength"] == "asset" and one["measure_ids"] == "" and one["linked_measure_ids"] == other
+    for inst in ("investment", "policy"):
+        p = app.packages_detail(demo, instrument=inst)
+        c = app.commitment_detail(demo, instrument=inst)
+        ids = set(c["commitment_id"])
+        assert all(set(x.split("; ")) <= ids for x in p["commitment_ids"])
