@@ -27,6 +27,15 @@ def read_csv(path):
         return list(csv.DictReader(fh))
 
 
+def iter_csv(path):
+    """The rows of a CSV table one at a time, for a table too large to hold as a list of dicts
+    (packages_raw.csv: half a million rows); an absent file gives none."""
+    if not os.path.exists(path):
+        return
+    with open(path, newline="", encoding="utf-8") as fh:
+        yield from csv.DictReader(fh)
+
+
 def _part(path):
     """A temporary name beside path, unique to this process and thread, so two writers of one
     file never share it."""

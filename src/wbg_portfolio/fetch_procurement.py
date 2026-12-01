@@ -939,6 +939,39 @@ def _join_sector(v):
 
 # -------------------------------------------------------------------- the diff
 
+def plan_pdfs_only(projects, args, log):
+    """Download the plan PDFs the cleaned packages draw on, and nothing else. The run's second
+    pass (cli.prepare) uses it: the renditions were parsed and the tables written minutes before,
+    and doing both again for the whole cohort holds several gigabytes for no change. A project
+    whose PDF could not be downloaded is moved to the failed list of the fetch status, so it is
+    fetched again on the schedule of every failed fetch."""
+    import json
+    referenced = None if args.all_plan_pdfs else referenced_plan_docs(args.data)
+    tasks = []
+    for proj in projects:
+        pid = proj["project_id"]
+        try:
+            docs = list_plans(pid, log, args.delay)
+        except Exception as exc:                       # noqa: BLE001
+            print(f"{pid} plan listing failed: {exc}", flush=True)
+            continue
+        tasks.extend((pid, d) for d in docs if d["txturl"])
+    report = fetch_plan_pdfs(tasks, args.data, log, args.refresh, args.delay, args.workers,
+                             referenced=referenced)
+    log.write()
+    failed = {f[0] for f in report["failed"]}
+    path = where(args.data, "fetch_status", "procurement.json")
+    if failed and os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            status = json.load(fh)
+        write_fetch_status(args.data, "procurement", set(status.get("ok", [])) - failed,
+                           set(status.get("failed", [])) | failed)
+    print(f"plan PDFs: {report['fetched']} downloaded, {report['cached']} on disk, "
+          f"{len(report['failed'])} failed, {len(report['no_pdf'])} with no PDF address, "
+          f"{len(report['not_referenced'])} not referenced by the cleaned packages", flush=True)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cohort", default=os.path.join(ROOT, "inputs/config/cohort.csv"))
@@ -959,6 +992,9 @@ def main():
     ap.add_argument("--all-plan-pdfs", action="store_true",
                     help="download the PDF of every listed plan rendition; by default only "
                          "the plans the cleaned packages table draws on are downloaded")
+    ap.add_argument("--plan-pdfs-only", action="store_true",
+                    help="only download the PDFs of the plans the cleaned packages draw on; "
+                         "no rendition is parsed and no table is written")
     args = ap.parse_args()
 
     projects = read_cohort(args.cohort)
@@ -973,6 +1009,9 @@ def main():
     log = FetchLog(where(args.data, "fetch_log"))
     t0 = time.time()
 
+    if args.plan_pdfs_only:
+        return plan_pdfs_only(projects, args, log)
+
     plan_rows, listing_fail, no_plan, plan_fail, free_chars = [], [], [], [], []
     bundle_docs, empty_docs = [], []
     pdf_report = {"fetched": 0, "cached": 0, "no_pdf": [], "failed": [], "not_referenced": []}
@@ -980,7 +1019,7 @@ def main():
         # Only the plan documents the cleaned packages draw on: the rest can fill nothing.
         referenced = None if args.all_plan_pdfs else referenced_plan_docs(args.data)
         previous = {}
-        for r in read_csv(os.path.join(proc_dir, "packages_raw.csv")):
+        for r in common.iter_csv(os.path.join(proc_dir, "packages_raw.csv")):
             previous.setdefault(r["plan_doc_id"], (r["content_sha256"], r["fetched_at"]))
         (plan_rows, listing_fail, no_plan, plan_fail, free_chars, bundle_docs,
          empty_docs, pdf_report) = collect_plans(projects, args.data, log, args.refresh,
@@ -1026,7 +1065,7 @@ def main():
             ("awards_raw.csv", RAW_AWARD_COLS, awards, ("project_id", "contract_id"), awards_ok)):
         path = os.path.join(proc_dir, name)
         rows = [r for r in rows if r["project_id"] in ok] + \
-            [r for r in read_csv(path) if r["project_id"] not in ok]
+            [r for r in common.iter_csv(path) if r["project_id"] not in ok]
         rows.sort(key=lambda r: tuple(str(r.get(k, "")).zfill(8) if k == "record_index"
                                       else str(r.get(k, "")) for k in order))
         write_csv(path, cols, rows)
