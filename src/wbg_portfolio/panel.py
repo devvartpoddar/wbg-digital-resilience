@@ -7,11 +7,8 @@ holding its own. A setting's value is part of the run key of every stage
 that reads it, so a changed number gives a new run, rebuilt from the stored
 answers where no question changed.
 
-  panel.get("asset.gate_cosine")      0.3
-  panel.floor("cra")                  floor.cra if written, else floor.default
+  panel.require("asset.gate_cosine")  0.3
   panel.grades()                      (2, 3): the grades a score adds up
-
-WBG_PANEL points at another file (tests).
 """
 import csv, os
 
@@ -21,7 +18,7 @@ _cache = {}
 
 
 def path():
-    return os.environ.get("WBG_PANEL") or PATH
+    return PATH
 
 
 def _parse(v):
@@ -58,7 +55,8 @@ def settings():
 
 
 def get(key, default=None):
-    """A setting's value, or default when the panel does not write it."""
+    """A setting's value, or default when the panel does not write it. For an optional override only
+    (feedback.settings' asset_feedback.<k>); a setting the code needs is read with require()."""
     v = settings().get(key)
     return default if v is None else v
 
@@ -71,22 +69,21 @@ def require(key):
     return v
 
 
-def floor(measure):
-    """The probability at or above which a sentence counts for the measure:
-    floor.<measure> if written, else floor.default (None if neither is)."""
-    v = get(f"floor.{measure}")
-    return float(v) if v is not None else (None if get("floor.default") is None
-                                            else float(get("floor.default")))
-
-
 def grades():
     """The grades a sentence's score adds up (read.grades, '2|3')."""
-    return tuple(int(g) for g in str(get("read.grades", "2|3")).split("|") if g.strip())
+    return tuple(int(g) for g in str(require("read.grades")).split("|") if g.strip())
 
 
-def items(prefix):
-    """{setting: value} for every setting starting with prefix (for a run key)."""
-    return {k: v for k, v in sorted(settings().items()) if k.startswith(prefix)}
+def flag(key):
+    """An on/off setting, read one way everywhere: true, on, yes or 1 is on; false, off, no or 0 is
+    off; anything else is an error, so a value a person mistyped is never read as on."""
+    v = require(key)
+    word = str(v).strip().lower()
+    if word in ("true", "on", "yes", "1"):
+        return True
+    if word in ("false", "off", "no", "0"):
+        return False
+    raise SystemExit(f"panel: {key} is {v!r}; write true or false")
 
 
 def sql_value(key):

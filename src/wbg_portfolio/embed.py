@@ -18,6 +18,7 @@ import numpy
 
 from wbg_portfolio.paths import REPO as ROOT
 from wbg_portfolio import api  # noqa: E402
+from wbg_portfolio import common  # noqa: E402
 from wbg_portfolio.paths import data_root, where  # noqa: E402
 from wbg_portfolio import units  # noqa: E402
 
@@ -292,9 +293,10 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
 
 
 def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
-                  workers=EMBED_WORKERS):
+                  workers=EMBED_WORKERS, spend=None):
     """Embed and cache every text in todo, several requests in flight at
-    once. Returns (stats, failures)."""
+    once; each request's cost goes into `spend` (an api.Spend) as it is paid.
+    Returns (stats, failures)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     stats = {"requests": 0, "tokens": 0, "stored": 0, "retried_singly": 0}
     rate_limit, served = {}, ""
@@ -304,8 +306,22 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
         futures = [pool.submit(_embed_batch, n, len(batches), batch, unique, root, dim,
                                model=model, api_key=api_key, base_url=base_url, log=log)
                    for n, batch in enumerate(batches, 1)]
-        for done, f in enumerate(as_completed(futures), 1):
+        progress = common.Progress("  embed: requests", len(batches), log)
+        counted = set()
+        for f in as_completed(futures):
+            counted.add(f)
             r, t, st, sg, rl, sv, fl = f.result()
+            if spend is not None and r:
+                try:
+                    spend.add(t / 1e6 * PRICE_PER_MTOK, calls=r)
+                except api.CapReached:
+                    pool.shutdown(wait=True, cancel_futures=True)       # nothing more is asked
+                    for g in futures:                                   # what was in flight is paid: record it
+                        if g not in counted and g.done() and not g.cancelled() and g.exception() is None:
+                            r2, t2 = g.result()[:2]
+                            if r2:
+                                spend.add(t2 / 1e6 * PRICE_PER_MTOK, calls=r2, check=False)
+                    raise
             stats["requests"] += r
             stats["tokens"] += t
             stats["stored"] += st
@@ -313,8 +329,7 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
             rate_limit = rl or rate_limit
             served = sv or served
             failures.extend(fl)
-            if done % 10 == 0 or done == len(batches):
-                log(f"  {done}/{len(batches)} requests, {stats['stored']:,} vectors cached")
+            progress.step(f"{stats['stored']:,} vectors cached")
     stats["rate_limit"] = rate_limit
     stats["served_model"] = served
     return stats, failures
@@ -434,9 +449,16 @@ def main():
     started = time.time()
     if todo:
         log("")
-        stats, failures = fetch_missing(todo, unique, root, args.dim,
-                                        model=args.model, api_key=api_key,
-                                        base_url=args.base_url, log=log)
+        from wbg_portfolio import db
+        # Checked against --max-spend before the first request and counted in the ledger as each
+        # request is paid, so a stop keeps the record of what was spent.
+        with db.connect() as conn:
+            db.ensure(conn)
+            with api.Spend(conn, "embed", args.unit, args.model) as sp:
+                sp.check(hi / 1e6 * PRICE_PER_MTOK)
+                stats, failures = fetch_missing(todo, unique, root, args.dim,
+                                                model=args.model, api_key=api_key,
+                                                base_url=args.base_url, log=log, spend=sp)
     elapsed = time.time() - started
 
     # Rebuilt from disk rather than from what the run believes it stored, so a vector that
@@ -480,12 +502,6 @@ def main():
         os.replace(idx_path + ".part", idx_path)
 
     spend = stats["tokens"] / 1e6 * PRICE_PER_MTOK
-    if stats["requests"]:
-        from wbg_portfolio import db
-        with db.connect() as conn:
-            db.ensure(conn)
-            with api.Spend(conn, "embed", args.unit, args.model) as sp:
-                sp.calls, sp.cost = stats["requests"], spend
     manifest = {
         "model_requested": args.model,
         "model_served": stats["served_model"] or None,
@@ -512,9 +528,7 @@ def main():
     # A run that embedded nothing keeps the manifest of the run that did: the provenance of
     # the vectors is what was paid for and served, not the cache hit that read them back.
     if stats["requests"] or not os.path.exists(man_path):
-        with open(man_path, "w", encoding="utf-8") as fh:
-            json.dump(manifest, fh, indent=2, sort_keys=True)
-            fh.write("\n")
+        common.write_atomic(man_path, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     else:
         log(f"  {os.path.basename(man_path)} kept (nothing embedded this run)")
 

@@ -15,6 +15,9 @@ A label set is two or three CSV files, kept by people and only read here:
                       "conducted"; an acronym that must keep its case goes in
                       (?-i:...), or "UPS" also matches "start-ups". The candidates stage takes every unit a
                       pattern matches, whatever its embedding score.
+  flags.csv           the two flags of a sentence: digital (graded 0-3 by the decision
+                      model) and policy (investment or policy, by the chat model):
+                      flag_id, flag_name, definition, version. Not a set.
   <set>_types.csv     the types of a label (optional): <x>_id, type_id,
                       type_name, definition, pattern, active, and two
                       presentation columns a person may add at any time:
@@ -28,8 +31,11 @@ A label set is two or three CSV files, kept by people and only read here:
 Two folders hold them, with one difference between them:
 
   inputs/taxonomy/    the pipeline's own sets (the assets). Changed rarely
-                      and deliberately: a change invalidates every label a
-                      person gave under the old wording (AGENTS.md rule 3).
+                      and deliberately: a changed definition is a new question,
+                      so the model is asked again (its earlier answers stay stored,
+                      unread); a person's grades are keyed on the item and the
+                      label, not the wording, so they are kept and read against
+                      the new wording, and may no longer fit it (AGENTS.md rule 3).
   analysis/labels/    analysis sets (the measures, and anything tried). Added
                       and revised freely; every run keys its output on the
                       set's exact wording, so trying a new set costs only the
@@ -45,7 +51,8 @@ import re
 
 from wbg_portfolio.paths import REPO as ROOT
 LABEL_DIRS = (os.path.join(ROOT, "inputs", "taxonomy"), os.path.join(ROOT, "analysis", "labels"))
-_SUFFIXES = ("_queries", "_scale", "_patterns", "_types")
+_SUFFIXES = ("_queries", "_scale", "_patterns", "_types", "_subtypes")
+NOT_SETS = ("scale", "flags")
 
 
 def scratch_dir():
@@ -73,7 +80,7 @@ def _dirs(dirs, scratch=True):
 
 def _is_set(path):
     name = os.path.basename(path)[:-4]
-    return name != "scale" and not name.endswith(_SUFFIXES)
+    return name not in NOT_SETS and not name.endswith(_SUFFIXES)
 
 
 def label_sets(dirs=None, include_inactive=False):
@@ -144,17 +151,72 @@ def load_set(name, dirs=None, taxonomy=None):
     return out
 
 
+def load_flags(dirs=None):
+    """{flag_id: {id, name, definition, version}} from flags.csv, the yes/no
+    questions asked of a committed sentence whatever its measure (digital,
+    policy). Kept by people beside the assets; read here, never written."""
+    dirs = _dirs(dirs, scratch=False)
+    found = [d for d in dirs if os.path.exists(os.path.join(d, "flags.csv"))]
+    if not found:
+        raise SystemExit("labels: flags.csv is missing from " + " or ".join(os.path.relpath(d, ROOT) for d in dirs))
+    out = {}
+    for r in rows(os.path.join(found[0], "flags.csv")):
+        out[r["flag_id"].strip()] = {"id": r["flag_id"].strip(), "name": " ".join(r["flag_name"].split()),
+                                     "definition": " ".join(r["definition"].split()),
+                                     "version": (r.get("version") or "").strip()}
+    return out
+
+
+def load_subtypes(name="assets", dirs=None, taxonomy=None):
+    """{asset_id: [{id, name, definition, version}]} from <set>_subtypes.csv,
+    the types of each asset (assets_subtypes.csv), active ones in file
+    order. {} when the set has no such file. A subtype of an asset the set
+    does not have is an error. Kept by people beside the assets; read here,
+    never written."""
+    d = taxonomy or folder(name, dirs)
+    path = os.path.join(d, f"{name}_subtypes.csv")
+    if not os.path.exists(path):
+        return {}
+    known = {x["id"] for x in load_set(name, taxonomy=d)}
+    out = {}
+    for r in rows(path):
+        parent = (r.get("asset_id") or r.get("label_id") or "").strip()
+        if parent not in known:
+            raise SystemExit(f"labels: {path}: subtype {r.get('subtype_id')!r} belongs to {parent!r}, "
+                             f"which is not an asset of {name}.csv")
+        if not is_active(r):
+            continue
+        out.setdefault(parent, []).append({
+            "id": r["subtype_id"].strip(), "name": " ".join(r["subtype_name"].split()),
+            "definition": " ".join(r["definition"].split()), "version": (r.get("version") or "").strip()})
+    return out
+
+
+def flag(flag_id, dirs=None):
+    """One flag of flags.csv, or a clear error."""
+    flags = load_flags(dirs)
+    if flag_id not in flags:
+        raise SystemExit(f"labels: flags.csv has no {flag_id!r} row")
+    return flags[flag_id]
+
+
 def family(name, dirs=None):
-    """The family a measure belongs to: the `family` column of its file
-    (climate, cloud_data, ...), one per measure. Measures of different
-    families never meet: the pair checks test a sentence only between two
-    measures of one family, and the app shows one family at a time, so a
-    change to one family's measures asks nothing about another's. '' for a
-    set with no such column (the assets, a scratch measure)."""
+    """The family column of a measure's file as written: one family
+    (climate, cloud_data, ...) or several joined by "|" for a measure that
+    belongs to more than one (families() splits it). A measure is searched,
+    asked and stored once whatever its families, so belonging to two costs
+    nothing and counts no sentence twice; the family only says where the
+    app shows it. '' for a set with no such column (the assets, a scratch
+    measure)."""
     found = {r["family"] for r in load_set(name, dirs)}
     if len(found) > 1:
-        raise SystemExit(f"labels: {name}.csv names more than one family: {', '.join(sorted(found))}")
+        raise SystemExit(f"labels: {name}.csv gives different families on different rows: {', '.join(sorted(found))}")
     return found.pop()
+
+
+def families(name, dirs=None):
+    """The set of families a measure belongs to (empty for a set with none)."""
+    return {f.strip() for f in family(name, dirs).split("|") if f.strip()}
 
 
 def _optional(name, suffix, dirs, taxonomy):
@@ -206,9 +268,9 @@ def load_patterns(name, dirs=None, taxonomy=None):
 
 def load_types(name, dirs=None, taxonomy=None):
     """Active types: [{label_id, type_id, type_name, definition, pattern,
-    regex}]. A type approved from the decision model's proposals
-    (src/wbg_portfolio/kinds.py) has a definition and usually no pattern; its regex is
-    then None and the candidates stage does not tag by it."""
+    regex}]. A proposed type (the chat model's list, used when no person wrote one: checks.propose)
+    has a definition and usually no pattern; its regex is then None and the candidates stage does
+    not tag by it."""
     path, found = _optional(name, "_types", dirs, taxonomy)
     out = []
     for r in found:

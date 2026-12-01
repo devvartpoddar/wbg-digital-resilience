@@ -1,0 +1,12 @@
+measure_id,query_id,query,type_id,active
+rural_connectivity,search_parent,Rural and remote communities will be connected through new mobile and broadband coverage.,,true
+rural_connectivity,search_rural_coverage,New towers and shared infrastructure will extend mobile broadband to unserved rural villages.,rural_coverage,true
+rural_connectivity,search_satellite_alternative,Satellite and fixed wireless links will connect remote communities beyond the reach of fiber.,satellite_alternative,true
+rural_connectivity,search_school_connectivity,Rural schools will receive internet connections and installation support.,school_connectivity,true
+rural_connectivity,search_health_facility_connectivity,Hospitals and clinics in remote districts will be connected to broadband.,health_facility_connectivity,true
+rural_connectivity,search_access_financing_policy,A universal access fund will subsidize network rollout in underserved rural areas through reverse auctions.,access_financing_policy,true
+rural_connectivity,search_electrified_facilities,Newly electrified rural schools and clinics will be connected to the internet through satellite and fixed wireless links.,electrified_facilities,true
+rural_connectivity,search_school_networks_bandwidth,The project will finance school Wi-Fi networks and bandwidth subscriptions for secondary schools.,school_networks_bandwidth,true
+rural_connectivity,search_remote_learning_access,Community learning hubs will give rural learners the connectivity they need for distance learning.,remote_learning_access,true
+rural_connectivity,search_health_facility_networks,Primary health centres will be connected to broadband to report through the national digital health information system.,health_facility_networks,true
+rural_connectivity,search_telemedicine_links,Connectivity will be installed at remote health posts to enable telemedicine consultations and referrals.,telemedicine_links,true

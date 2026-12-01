@@ -20,7 +20,9 @@ from wbg_portfolio.paths import REPO as ROOT
 from wbg_portfolio.paths import data_root, where, write_fetch_status  # noqa: E402
 
 from wbg_portfolio import plan_table                                     # noqa: E402
-from wbg_portfolio.fetch import get, now_stamp, read_cohort, write_atomic  # noqa: E402
+from wbg_portfolio.fetch import (get, now_stamp, read_cohort, write_atomic,  # noqa: E402
+                                 complete_pdf)
+from wbg_portfolio import common  # noqa: E402
 from wbg_portfolio.common import read_csv, sha_text, write_csv  # noqa: E402
 from wbg_portfolio.dates import iso_date                    # noqa: E402
 from wbg_portfolio.clean_procurement import (                        # noqa: E402
@@ -33,6 +35,9 @@ AWARDS = "https://search.worldbank.org/api/contractdata"
 PLAN_DOCTY = "Procurement Plan"
 PAGE = 500          # records per page from the notices and awards interfaces
 PLAN_PAGE = 200     # documents per page from the documents interface
+# When a fetch that failed is tried again (cli.prepare: a project not fully fetched is fetched again on
+# the next day's run, or at once with --update), as a skipped item's line says it.
+FETCH_RETRY = "the project is fetched again on the next day's run, or now with --update"
 
 
 def last_page(batch, records, response, offset, cap=20000, page=PAGE):
@@ -176,6 +181,7 @@ def list_plans(project_id, log, delay):
             "disclosure_date": (val.get("disclosure_date") or "")[:10],
             "lang": val.get("lang") or "",
             "txturl": val.get("txturl") or "",
+            "pdfurl": val.get("pdfurl") or "",
         })
     time.sleep(delay)
     return docs
@@ -551,7 +557,8 @@ def _first_token(text, tokens):
 
 # ---------------------------------------------------------------- main stages
 
-def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None):
+def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None,
+                  referenced=None):
     """List every project's plans, download the renditions, then parse them."""
     previous = previous or {}
     raw_dir = where(data, "plans")
@@ -575,6 +582,8 @@ def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None)
         print(f"[{n}/{total}] {pid}: {len(docs)} plans listed, "
               f"{len(tasks)} renditions to have", flush=True)
 
+    pdf_report = fetch_plan_pdfs(tasks, data, log, refresh, delay, workers,
+                                 referenced=referenced)
     rows, fetch_failures, free_text_chars, bundle_docs = [], [], [], []
     empty_docs = []
     blobs, stamps = {}, {}
@@ -634,7 +643,95 @@ def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None)
     print(f"  parsed {len(rows):,} package rows from {len(blobs):,} renditions",
           flush=True)
     return (rows, listing_failures, no_plan, fetch_failures, free_text_chars,
-            bundle_docs, empty_docs)
+            bundle_docs, empty_docs, pdf_report)
+
+
+def _fetch_plan_pdf(path, url, refresh, delay):
+    """(sha256, True) of a plan PDF downloaded now, ("", False) when the file was already on
+    disk. Only a whole PDF is stored (fetch.complete_pdf): a throttled interface answers an
+    HTML page with status 200, a cut connection truncates."""
+    if os.path.exists(path) and not refresh:
+        return "", False
+    blob = get(url, timeout=180).content
+    if not complete_pdf(blob):
+        raise RuntimeError(f"plan PDF {os.path.basename(path)}: not a whole PDF "
+                           f"({len(blob)} bytes), not stored")
+    store_keeping_old(path, blob)
+    time.sleep(delay)
+    return sha_text(blob), True
+
+
+def fetch_plan_pdfs(tasks, data, log, refresh, delay, workers, referenced=None):
+    """Download the PDF beside each plan rendition (same document id), data/raw/plan_pdf/
+    <doc id>.pdf. A plan with no PDF address or whose PDF cannot be fetched is listed and
+    skipped: the pipeline reads its text rendition alone, as before. Returns
+    {"fetched": n, "cached": n, "no_pdf": [doc ids], "failed": [(project, doc, why)],
+     "not_referenced": [doc ids]}.
+
+    `referenced` is the set of plan document ids the cleaned packages table draws on
+    (referenced_plan_docs). Only those plans' PDFs are downloaded: a plan version the
+    published table never reads can fill nothing, and the corpus lists about thirteen
+    thousand renditions against a few hundred referenced documents. None (the default)
+    downloads every plan that has a PDF address."""
+    out = {"fetched": 0, "cached": 0, "no_pdf": [], "failed": [], "not_referenced": []}
+    pdf_dir = where(data, "plan_pdf")
+    jobs = []
+    for pid, d in tasks:
+        if not d.get("pdfurl"):
+            out["no_pdf"].append(d["doc_id"])
+        elif referenced is not None and d["doc_id"] not in referenced:
+            out["not_referenced"].append(d["doc_id"])
+        else:
+            jobs.append((pid, d))
+    if not jobs:
+        return out
+    os.makedirs(pdf_dir, exist_ok=True)
+    progress = common.Progress("  plan PDFs", len(jobs), retry=FETCH_RETRY)
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {pool.submit(_fetch_plan_pdf, os.path.join(pdf_dir, f"{d['doc_id']}.pdf"),
+                               d["pdfurl"], refresh, delay): (pid, d) for pid, d in jobs}
+        for fut in as_completed(futures):
+            pid, d = futures[fut]
+            try:
+                sha, new = fut.result()
+            except Exception as exc:                   # noqa: BLE001
+                out["failed"].append((pid, d["doc_id"], str(exc)[:200]))
+                progress.skip(d["doc_id"], f"not downloaded: {str(exc)[:100]}")
+                continue
+            progress.step(f"{out['fetched'] + new} downloaded, {out['cached'] + (not new)} on disk")
+            if new:
+                out["fetched"] += 1
+                log.record("plan_pdf", d["pdfurl"], f"doc={d['doc_id']}", 1, sha)
+            else:
+                out["cached"] += 1
+    progress.end()
+    out["no_pdf"].sort()
+    out["failed"].sort()
+    out["not_referenced"].sort()
+    return out
+
+
+def fully_fetched(asked, plans_ok, notices_ok, awards_ok, pdf_report, skip_plans=False):
+    """The projects a fetch read in full: their plans (unless skipped), notices and awards, and every
+    plan PDF they reference. A failed PDF download leaves its project not fully fetched, so it is fetched
+    again on the schedule of every failed fetch (FETCH_RETRY)."""
+    pdf_failed = {f[0] for f in pdf_report["failed"]}
+    return ((set(asked) if skip_plans else set(plans_ok)) & set(notices_ok) & set(awards_ok)) - pdf_failed
+
+
+def referenced_plan_docs(data):
+    """The plan document ids the cleaned packages table draws on: the distinct plan_version
+    values of data/procurement/packages.csv (one row per package, its newest plan version).
+
+    A plan version the published table never reads can fill nothing, so its PDF is not worth
+    downloading or parsing. The set comes from the last clean, which is a step behind the
+    plan listing being fetched; a run therefore downloads the referenced plans' PDFs and the
+    next run (after the clean has written the new packages.csv) picks up the documents a new
+    plan version brought in. Empty when the table has not been cleaned yet."""
+    path = os.path.join(where(data, "procurement"), "packages.csv")
+    if not os.path.exists(path):
+        return set()
+    return {r["plan_version"] for r in read_csv(path) if r.get("plan_version")}
 
 
 def store_keeping_old(path, blob):
@@ -734,6 +831,7 @@ def _collect(projects, data, folder, refresh, delay, fetch, to_row):
     raw_dir = where(data, folder)
     os.makedirs(raw_dir, exist_ok=True)
     rows, failures = [], []
+    progress = common.Progress(f"  {folder}", len(projects), retry=FETCH_RETRY)
     for proj in projects:
         pid = proj["project_id"]
         try:
@@ -741,8 +839,11 @@ def _collect(projects, data, folder, refresh, delay, fetch, to_row):
                                       lambda: fetch(pid))
         except Exception as exc:                       # noqa: BLE001
             failures.append((pid, str(exc)))
+            progress.skip(pid, str(exc)[:100])
             continue
         rows.extend(to_row(rec, pid) for rec in records)
+        progress.step(pid)
+    progress.end()
     return rows, failures
 
 
@@ -851,6 +952,9 @@ def main():
                     help="request notices and awards again (they change); plan "
                          "renditions already on disk are kept")
     ap.add_argument("--skip-plans", action="store_true")
+    ap.add_argument("--all-plan-pdfs", action="store_true",
+                    help="download the PDF of every listed plan rendition; by default only "
+                         "the plans the cleaned packages table draws on are downloaded")
     args = ap.parse_args()
 
     projects = read_cohort(args.cohort)
@@ -867,13 +971,18 @@ def main():
 
     plan_rows, listing_fail, no_plan, plan_fail, free_chars = [], [], [], [], []
     bundle_docs, empty_docs = [], []
+    pdf_report = {"fetched": 0, "cached": 0, "no_pdf": [], "failed": [], "not_referenced": []}
     if not args.skip_plans:
+        # Only the plan documents the cleaned packages draw on: the rest can fill nothing.
+        referenced = None if args.all_plan_pdfs else referenced_plan_docs(args.data)
         previous = {}
         for r in read_csv(os.path.join(proc_dir, "packages_raw.csv")):
             previous.setdefault(r["plan_doc_id"], (r["content_sha256"], r["fetched_at"]))
         (plan_rows, listing_fail, no_plan, plan_fail, free_chars, bundle_docs,
-         empty_docs) = collect_plans(projects, args.data, log, args.refresh,
-                                     args.delay, workers=args.workers, previous=previous)
+         empty_docs, pdf_report) = collect_plans(projects, args.data, log, args.refresh,
+                                                 args.delay, workers=args.workers,
+                                                 previous=previous,
+                                                 referenced=referenced)
 
     # Prepare at output, not at input: nothing is dropped for looking irrelevant.
     seen_hash = {}
@@ -919,8 +1028,10 @@ def main():
         write_csv(path, cols, rows)
     log.write()
     # With --skip-plans the plan rows are kept as they were, which is not a failed fetch:
-    # the status covers only what this run asked for.
-    done = (asked if args.skip_plans else plans_ok) & notices_ok & awards_ok
+    # the status covers only what this run asked for. A project with a plan PDF that could not be
+    # downloaded is not fully fetched: its rows are written, and it is fetched again on the schedule of
+    # every failed fetch (FETCH_RETRY), so the PDF is asked for again.
+    done = fully_fetched(asked, plans_ok, notices_ok, awards_ok, pdf_report, args.skip_plans)
     write_fetch_status(args.data, "procurement", sorted(done), sorted(asked - done))
 
     distinct_versions = len({(r["project_id"], r["plan_version"]) for r in prep})
@@ -989,6 +1100,15 @@ def main():
         fh.write(f"plan listing failures ({len(listing_fail)}):\n")
         for pid, exc in listing_fail:
             fh.write(f"  {pid}\t{exc}\n")
+        fh.write(f"plan PDFs: {pdf_report['fetched']} downloaded, {pdf_report['cached']} already on "
+                 f"disk, {len(pdf_report['no_pdf'])} plans list no PDF address, "
+                 f"{len(pdf_report['failed'])} could not be fetched (skipped; the text rendition "
+                 f"is read alone)\n")
+        fh.write(f"plan PDFs skipped: {len(pdf_report['not_referenced'])} listed plans are not a "
+                 f"plan document the cleaned packages draw on (their PDFs are not downloaded; "
+                 f"--all-plan-pdfs downloads every one)\n")
+        for pid, did, exc in pdf_report["failed"]:
+            fh.write(f"  {pid}\t{did}\t{exc}\n")
         fh.write(f"plan fetch failures ({len(plan_fail)}):\n")
         for pid, did, exc in plan_fail:
             fh.write(f"  {pid}\t{did}\t{exc}\n")
@@ -999,6 +1119,9 @@ def main():
         for pid, exc in award_fail:
             fh.write(f"  {pid}\t{exc}\n")
 
+    print(f"plan PDFs: {pdf_report['fetched']} downloaded, {pdf_report['cached']} on disk, "
+          f"{len(pdf_report['failed'])} failed (logged, skipped), "
+          f"{len(pdf_report['not_referenced'])} not referenced by the cleaned packages")
     print(f"\nplan documents: {len(seen_hash)}  packages: {len(prep):,}  "
           f"notices: {len(notices):,}  awards: {len(awards):,}")
     print(f"wrote {proc_dir}/{{packages_raw,notices_raw,awards_raw}}.csv")

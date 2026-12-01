@@ -4,6 +4,7 @@ import os
 
 from wbg_portfolio import db
 from wbg_portfolio import labels
+from wbg_portfolio import panel
 from wbg_portfolio import questions as Q
 from wbg_portfolio.paths import main_checkout
 
@@ -26,11 +27,24 @@ def brief(data=None):
         S, T = db.SCHEMA, db.STORE
         sets = [n for n in labels.label_sets() if n != Q.ASSETS]
         off = [n for n in labels.label_sets(include_inactive=True) if n not in sets and n != Q.ASSETS]
+        try:
+            lines.append(f"cohort:   {len(Q.included_projects()):,} included project(s) (inputs/config/cohort.csv), "
+                         f"the scope of fetching and of every paid question")
+        except OSError:
+            lines.append("cohort:   file not found")
         lines.append(f"measures: {len(sets)} active ({', '.join(sets)})" + (f"; off: {', '.join(off)}" if off else ""))
-        for kind in ("asset", "measure", "type", "pair", "package_asset", "link", "scratch"):
+        for kind in ("asset", "asset_second", "asset_subtype", "measure", "measure_ctx", "measure_second",
+                     "digital", "policy", "type", "package_asset", "package_asset_second",
+                     "package_asset_subtype", "package_measure", "scratch"):
             r = _n(conn, f"SELECT count(*), count(DISTINCT label_set) FROM {S}.scores WHERE kind = %s", (kind,))
             if r and r[0]:
                 lines.append(f"scores:   {kind:<14} {r[0]:>9,} rows, {r[1]} set(s)")
+        r = _n(conn, f"SELECT count(*) FILTER (WHERE kind = 'measure_ctx' AND score >= %s), "
+                     f"count(*) FILTER (WHERE kind = 'measure_ctx') FROM {S}.scores",
+               (float(panel.require("band.context")),))
+        if r and r[1]:
+            lines.append(f"band:     {r[1]:,} pair(s) given a second look, {r[0]:,} with a context score "
+                         f"at band.context or more")
         r = _n(conn, f"SELECT count(*), count(DISTINCT model) FROM {T}.answers")
         if r:
             lines.append(f"answers:  {r[0]:,} stored, {r[1]} model(s)")
@@ -46,6 +60,15 @@ def brief(data=None):
             lines.append(f"spend:    US${float(r[0]):.2f} in all, US${float(r[1]):.2f} this week, {r[2]} step(s)")
         r = _n(conn, f"SELECT max(loaded_at) FROM {S}.loads WHERE table_name = 'measure_findings'")
         lines.append(f"publish:  {r[0].strftime('%Y-%m-%d %H:%M') if r and r[0] else 'never'}")
+        r = _n(conn, f"SELECT count(*) FILTER (WHERE strength = 'strong'), count(*) FILTER (WHERE strength = 'asset'), "
+                     f"(SELECT count(*) FROM {S}.commitments) FROM {S}.commitment_package_links")
+        if r and (r[0] or r[1] or r[2]):
+            lines.append(f"links:    {r[0]:,} strong, {r[1]:,} asset-level (sentence x package); {r[2]:,} commitments")
+        r = _n(conn, f"SELECT count(*) FILTER (WHERE component_matched_by = 'plan_pdf'), "
+                     f"count(*) FILTER (WHERE amount_source = 'plan_pdf'), count(*) FROM {S}.packages")
+        if r and r[2]:
+            lines.append(f"plan pdf: {r[0]:,} of {r[2]:,} packages gained a component and {r[1]:,} an "
+                         f"estimated amount from the plan PDF (docs/method/procurement.md 3.4)")
         r = _n(conn, f"SELECT count(*) FROM {S}.commitments")
         if r and r[0] is not None:
             lines.append(f"dashboards: {r[0]:,} commitments")

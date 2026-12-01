@@ -16,6 +16,7 @@ import argparse, hashlib, os, re, sys
 from collections import Counter
 
 from wbg_portfolio.paths import data_root, file_sha256, where  # noqa: E402
+from wbg_portfolio import common  # noqa: E402
 from wbg_portfolio.common import read_csv, sha_text, write_csv  # noqa: E402
 from wbg_portfolio.pdf_layout import SECTION_TITLE_MAX_CHARS  # noqa: E402
 from wbg_portfolio.text_rules import TOKEN, ROMAN, annex_match  # noqa: E402
@@ -48,7 +49,7 @@ MODEL_BLOCKS = {"narrative", "annex", "footnote"}
 CITATION_MAX_WORDS = 15
 # The PDF reader's own version: bump it when pdf_layout.py or text_rules.py change how a PDF
 # is read in a way their constants do not show.
-PARSER = "pdf-layout-2"
+PARSER = "pdf-layout-3"
 
 
 def citation_only(text, block):
@@ -117,25 +118,25 @@ def parser_version():
             f"/pdfminer-{pdfminer.__version__}")
 
 
-def _layout_job(args):
-    """Worker: read one PDF. Runs in a separate process."""
-    doc_id, path = args
+def _layout_job(path):
+    """Read one PDF by layout (run in a child process, common.limited)."""
     import pdfplumber
     from wbg_portfolio import pdf_layout
-    try:
-        raw = []
-        with pdfplumber.open(path) as pdf:
-            text, spans, stats = pdf_layout.extract(pdf, raw)
-        return doc_id, text, [list(s) for s in spans], dict(stats), raw[0], ""
-    except Exception as exc:                       # a broken PDF is a fallback, not a crash
-        return doc_id, "", [], {}, "", f"{type(exc).__name__}: {exc}"
+    raw = []
+    with pdfplumber.open(path) as pdf:
+        text, spans, stats = pdf_layout.extract(pdf, raw)
+    return text, [list(s) for s in spans], dict(stats), raw[0]
 
 
 def layout_cached(data, docs, workers):
     """{doc_id: (text, spans, stats, error, raw)} for every document with a PDF;
-    raw is the PDF's text as read, before cleaning."""
+    raw is the PDF's text as read, before cleaning.
+
+    Each PDF is read in a child process with a time limit (common.limited, common.pdf_seconds),
+    up to `workers` at once, and its read is cached as soon as it finishes, so a stop keeps
+    every PDF already read. A PDF that cannot be read or is not read in time is reported with
+    its error and tried again on the next run; a steady "n of total" line is logged."""
     import json
-    from concurrent.futures import ProcessPoolExecutor
     version = parser_version()
     out, todo = {}, []
     for doc in docs:
@@ -145,39 +146,59 @@ def layout_cached(data, docs, workers):
         sha = doc.get("pdf_sha256") or file_sha256(pdf, remember=False)
         cache = where(data, "cache", f"{doc['doc_id']}.layout.json")
         if os.path.exists(cache):
-            with open(cache, encoding="utf-8") as fh:
-                c = json.load(fh)
+            try:
+                with open(cache, encoding="utf-8") as fh:
+                    c = json.load(fh)
+            except ValueError:
+                c = {}                             # unreadable: read the PDF again
             if c.get("pdf_sha256") == sha and c.get("parser") == version:
                 out[doc["doc_id"]] = (c["text"], c["spans"], c["stats"], c.get("error", ""),
                                       c.get("raw", ""))
                 continue
         todo.append((doc["doc_id"], pdf, sha, cache))
     if todo:
-        print(f"  reading {len(todo)} PDFs with {workers} workers "
-              f"({len(out)} cached)", flush=True)
-        meta = {d: (sha, cache) for d, _, sha, cache in todo}
-        with ProcessPoolExecutor(max_workers=workers) as ex:
-            for n, (did, text, spans, stats, raw, err) in enumerate(
-                    ex.map(_layout_job, [(d, p) for d, p, _, _ in todo]), 1):
-                sha, cache = meta[did]
-                out[did] = (text, spans, stats, err, raw)
-                if err:
-                    # Not cached: a failed read may be the box, not the PDF (memory, a half-
-                    # written file), and is tried again.
-                    continue
-                tmp = cache + ".part"
-                with open(tmp, "w", encoding="utf-8") as fh:
-                    json.dump({"pdf_sha256": sha, "parser": version, "text": text,
-                               "spans": spans, "stats": stats, "raw": raw}, fh)
-                os.replace(tmp, cache)
-                if n % 10 == 0:
-                    print(f"    ...{n}/{len(todo)} PDFs read", flush=True)
+        common.say(f"  reading {len(todo)} PDFs with {workers} workers ({len(out)} cached)")
+        progress = common.Progress("  clean: PDFs read", len(todo))
+        for (did, pdf, sha, cache), got, err in common.limited(
+                lambda t: _layout_job(t[1]), todo, lambda t: common.pdf_seconds(t[1]), workers):
+            if err:
+                # Not cached: a failed read may be the box, not the PDF (memory, a half-
+                # written file), and is tried again.
+                out[did] = ("", [], {}, err, "")
+                progress.skip(did, err[:120])
+                continue
+            text, spans, stats, raw = got
+            out[did] = (text, spans, stats, "", raw)
+            common.write_atomic(cache, json.dumps({"pdf_sha256": sha, "parser": version, "text": text,
+                                                   "spans": spans, "stats": stats, "raw": raw}))
+            progress.step(did)
+        progress.end()
     return out
 
 
 def previous_hashes(path):
     """paragraph_id -> (text_sha256, parser) from the last run, if there was one."""
     return {r["paragraph_id"]: (r["text_sha256"], r.get("parser", "")) for r in read_csv(path)}
+
+
+def translations(docs):
+    """{doc_id: the English document's id} for every document that is another language's version of an
+    English document of the same kind for one of the same projects. Such a document is not read: it
+    would say everything the English one says a second time, as different sentences. A document with
+    no English version is read as it is."""
+    english = {}
+    for d in docs:
+        if (d.get("lang") or "").strip().lower() == "english":
+            for p in d["project_ids"].split("|"):
+                english.setdefault((p, d.get("doc_kind")), d["doc_id"])
+    out = {}
+    for d in docs:
+        if (d.get("lang") or "").strip().lower() not in ("", "english"):
+            twin = [english[(p, d.get("doc_kind"))] for p in d["project_ids"].split("|")
+                    if (p, d.get("doc_kind")) in english]
+            if twin:
+                out[d["doc_id"]] = min(twin)
+    return out
 
 
 def main():
@@ -198,8 +219,9 @@ def main():
     if not os.path.exists(docs_path):
         raise SystemExit(f"clean: {docs_path} is missing; run src/wbg_portfolio/fetch.py first")
     docs = read_csv(docs_path)
+    twins = translations(docs)
 
-    layouts = layout_cached(args.data, docs, args.workers)
+    layouts = layout_cached(args.data, [d for d in docs if d["doc_id"] not in twins], args.workers)
     version = parser_version()
     paras_path = where(args.data, "appraisal", "paragraphs.csv")
     before = previous_hashes(paras_path)
@@ -213,6 +235,9 @@ def main():
 
     for n, doc in enumerate(docs, 1):
         did = doc["doc_id"]
+        if did in twins:
+            not_cleaned.append((did, f"translation ({doc.get('lang') or 'language not recorded'}) of English document {twins[did]}"))
+            continue
         lay = layouts.get(did)
         if lay is None:
             not_cleaned.append((did, "no PDF"))
@@ -238,7 +263,8 @@ def main():
                               "char_end": end, "project_ids": owners, "assigned_by": how,
                               "listed_project_ids": doc["project_ids"]})
         kept, doc_paras = 0, []
-        tagger = components.Tagger()
+        tagger = components.Tagger(letters=components.document_letters(
+            (clean[a:b], block) for a, b, _p, _t, block, *_ in spans))
         for ordinal, (a, b, path, title, block, p0, p1, meta) in enumerate(spans, 1):
             body = clean[a:b]
             pid = f"{did}:p{ordinal:05d}"
@@ -366,8 +392,19 @@ def main():
     print(f"\n{len(paras)} paragraphs, {len(sents)} sentences from {len(per_doc)} documents "
           f"({len(rejected)} dropped; {len(not_cleaned)} documents not cleaned)")
     print("  blocks: " + "  ".join(f"{k}={v}" for k, v in blocks.most_common()))
+    # An appraisal document read with no narrative at all gives the pipeline nothing to ask about:
+    # its section headings were not recognised (or it is not in a language the reader handles). Said
+    # here, on the run's own output, so it is seen without opening reports/clean.txt.
+    empty = sorted(d for d, kind, _t, _k, narr, _p in per_doc if narr == 0 and kind in ("pad", "additional_financing"))
+    if empty:
+        print(f"  clean: {len(empty)} appraisal document(s) read with no narrative paragraph, so nothing in them "
+              f"is searched or asked (reports/clean.txt lists them): {', '.join(empty[:20])}"
+              + (" ..." if len(empty) > 20 else ""))
+    by_reason = Counter(why.split(" of English document")[0].split(": ")[0] for _d, why in not_cleaned)
+    if not_cleaned:
+        print("  clean: not read: " + "; ".join(f"{n} {why}" for why, n in by_reason.most_common()))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(common.exit_status(main()))

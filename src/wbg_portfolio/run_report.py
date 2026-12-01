@@ -4,8 +4,8 @@
 Reads  data/reports/{fetch,clean,audit,fetch_procurement,clean_procurement,
        audit_procurement}.txt, the last run's stage times (run_stages.jsonl, as
        ./wbg_portfolio run writes them), and from Postgres the spend of that run's window
-       (wbg_store.spend) and the evaluation's precision and recall per measure
-       (wbg.measure_quality). A missing database leaves those sections empty
+       (<store>.spend) and the evaluation's precision and recall per measure
+       (<schema>.measure_quality). A missing database leaves those sections empty
        rather than failing the note.
 Writes data/reports/{date} {topic}.md
 
@@ -24,6 +24,7 @@ output, because a script cannot know what is surprising.
 import argparse, json, os, re, subprocess, sys
 from datetime import date
 
+from wbg_portfolio import db
 from wbg_portfolio.paths import REPO as ROOT
 from wbg_portfolio.paths import data_root, where  # noqa: E402
 
@@ -62,8 +63,35 @@ def commit():
         return ""
 
 
-SPEND_GROUP = (("asset:", "classify"), ("types:", "measure"), ("pairs", "measure"),
-               ("link:", "link"))
+SPEND_GROUP = (
+    ("asset_second", "classify"),
+    ("asset_subtype", "classify"),
+    ("asset:", "classify"),
+    ("types:", "measure"),
+    ("type_place", "measure"),
+    ("second:", "measure"),
+    ("policy", "measure"),
+    ("digital", "measure"),
+    ("link:", "link"),
+    ("package_asset", "link"),
+    ("package_measure", "link"),
+)
+
+
+def fold_spend(rows):
+    """(stage, calls, US$) of a run's ledger, folded into the pipeline stage that paid.
+
+    The ledger names the step that paid (`types:<set>`, `asset_second`, `second:<set>:chat`,
+    `link:assets`, `package_measure:<set>`); the note's table prints only the pipeline
+    stage names, so every step must fold into one of them - a step left under its own
+    name is silently dropped from the table and the run's cost is understated.
+    """
+    got = {}
+    for stage, _steps, calls, cost in rows or []:
+        group = next((g for pre, g in SPEND_GROUP if stage.startswith(pre)), stage.split(":")[0])
+        c, k = got.get(group, (0, 0.0))
+        got[group] = (c + int(calls), k + float(cost))
+    return [(g, c, k) for g, (c, k) in got.items()]
 
 
 def runs(data):
@@ -84,11 +112,6 @@ def runs(data):
     return out
 
 
-def last_run(data):
-    got = runs(data)
-    return got[-1] if got else None
-
-
 def earlier(run, all_runs, keep=5):
     """(started, total seconds, stages) for the runs before the one reported, so
     a note written after a repeat run still shows what the earlier ones cost.
@@ -105,27 +128,23 @@ def earlier(run, all_runs, keep=5):
 
 def spend_by_stage(run):
     """(stage, calls, US$) from the spend ledger, for the run's own window. The
-    ledger records one row per step (types:<set>, pairs, link: pairs); a step is
+    ledger records one row per step (types:<set>, link:assets); a step is
     folded into the pipeline stage that asked it."""
     if not run:
         return []
+    from wbg_portfolio import db
     sql = ("SELECT stage, coalesce(count(*), 0), coalesce(sum(calls), 0), coalesce(sum(cost_usd), 0) "
-           "FROM wbg_store.spend WHERE at >= %s AND at <= %s GROUP BY stage")
+           f"FROM {db.STORE}.spend WHERE at >= %s AND at <= %s GROUP BY stage")
     rows = _query(sql, (run["started"], run["ended"]))
-    got = {}
-    for stage, _steps, calls, cost in rows or []:
-        group = next((g for pre, g in SPEND_GROUP if stage.startswith(pre)), stage.split(":")[0])
-        c, k = got.get(group, (0, 0.0))
-        got[group] = (c + int(calls), k + float(cost))
-    return [(g, c, k) for g, (c, k) in got.items()]
+    return fold_spend(rows)
 
 
 def quality():
-    """(sheet, rows) from wbg.measure_quality: precision and recall per measure
+    """(sheet, rows) from <schema>.measure_quality (db.SCHEMA): precision and recall per measure
     at its floor. The evaluation sheet is the figure to quote; a training sheet
     is an upper estimate."""
-    rows = _query("SELECT label_set, sheet, graded_units, precision, recall FROM wbg.measure_quality "
-                  "ORDER BY sheet, label_set")
+    rows = _query("SELECT label_set, sheet, graded_units, precision, recall "
+                  f"FROM {db.SCHEMA}.measure_quality ORDER BY sheet, label_set")
     if not rows:
         return None, []
     sheet = "evaluation" if any(r[1] == "evaluation" for r in rows) else rows[0][1]
@@ -135,7 +154,7 @@ def quality():
 def _query(sql, params=()):
     try:
         import psycopg
-        with psycopg.connect("postgresql:///work") as conn:
+        with psycopg.connect(db.DSN) as conn:
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 return [r for r in cur.fetchall()]

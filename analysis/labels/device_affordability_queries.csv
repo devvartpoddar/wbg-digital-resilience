@@ -1,0 +1,22 @@
+measure_id,query_id,query,type_id,active
+device_affordability,search_parent,Actions will make internet-enabled devices more affordable for underserved people.,,true
+device_affordability,search_device_financing,Low-income users will buy smartphones through installment plans backed by a credit guarantee.,device_financing,true
+device_affordability,search_refurbishing,Used smartphones and laptops will be refurbished and resold at lower prices.,refurbishing,true
+device_affordability,search_it_equipment_procurement,The ministry will procure laptops for secondary schools through a competitive tender.,it_equipment_procurement,true
+device_affordability,search_fiscal_trade_policy,Import duties on entry-level handsets will be reduced.,fiscal_trade_policy,true
+device_affordability,search_local_manufacturing,Entry-level smartphones will be assembled locally to lower retail prices.,local_manufacturing,true
+device_affordability,search_subsidies_vouchers,Vouchers will help women entrepreneurs buy a smartphone.,subsidies_vouchers,true
+device_affordability,search_derisking_refinancing,A credit guarantee facility will de-risk device lending to first-time smartphone users.,derisking_refinancing,true
+device_affordability,search_derisking_refinancing_2,Eligible handset receivables will be refinanced through a regional facility to mobilize private capital.,derisking_refinancing,true
+device_affordability,search_subsidies_vouchers_2,Results-based grants will encourage providers to offer subsidized smartphones in underserved rural areas.,subsidies_vouchers,true
+device_affordability,search_refurbishment_enabling,Regulations on importing used devices will be reviewed to scale local refurbishment.,refurbishment_enabling,true
+device_affordability,search_refurbishment_markets,The project will finance collection points and a digital marketplace for refurbished smartphones.,refurbishment_markets,true
+device_affordability,search_repair_skills,Technicians will be trained in smartphone repair and refurbishing.,repair_skills,true
+device_affordability,search_fiscal_trade_policy_2,Excise duties on smartphones will be removed to lower retail prices.,fiscal_trade_policy,true
+device_affordability,search_device_specifications,Manufacturers will be convened to agree on affordable entry-level device specifications.,device_specifications,true
+device_affordability,search_supply_chain_finance,Supply chain finance will be extended to handset suppliers to lower device costs.,supply_chain_finance,true
+device_affordability,search_devices_education,Tablets will be distributed to students in underserved districts for digital learning.,devices_education,true
+device_affordability,search_devices_education_2,Laptops will be provided to secondary school teachers through an installment loan scheme.,devices_education,true
+device_affordability,search_bundled_energy_device,Pay-as-you-go solar customers will be able to finance a smartphone alongside their solar home system.,bundled_energy_device,true
+device_affordability,search_devices_health_workers,Community health workers will receive tablets to register patients and report digitally.,devices_health_workers,true
+device_affordability,search_shared_device_access,Computer labs with shared laptops will be established in rural schools.,shared_device_access,true

@@ -1,270 +1,729 @@
-project_id,country_code,region,approval_fy,practice,included,exclusion_reason,cohort_set,cohort_version
-P160766,TZ,Eastern and Southern Africa,2021,,true,,digital,2026-09-15
-P161086,BD,South Asia,2020,,true,,digital,2026-09-15
-P162599,BJ,Western and Central Africa,2019,,true,,digital,2026-09-15
-P167183,NG,Western and Central Africa,2020,,true,,digital,2026-09-15
-P167543,NE,Western and Central Africa,2020,,true,,digital,2026-09-15
-P167588,GD,Latin America and Caribbean,2020,,true,,digital,2026-09-15
-P169698,GE,Europe and Central Asia,2021,,true,,digital,2026-09-15
-P169945,,,,,true,,digital,2026-09-15
-P170658,PE,Latin America and Caribbean,2020,,true,,digital,2026-09-15
-P170718,FM,East Asia and Pacific,2020,,true,,digital,2026-09-15
-P170910,,,,,true,,digital,2026-09-15
-P170941,KE,Eastern and Southern Africa,2023,,true,,digital,2026-09-15
-P171034,ET,Eastern and Southern Africa,2021,,true,,digital,2026-09-15
-P171099,CV,Western and Central Africa,2021,,true,,digital,2026-09-15
-P171305,UG,Eastern and Southern Africa,2021,,true,,digital,2026-09-15
-P171517,MH,East Asia and Pacific,2022,,true,,digital,2026-09-15
-P171528,6R,Latin America and Caribbean,2020,,true,,digital,2026-09-15
-P171791,6R,Latin America and Caribbean,2020,,true,,digital,2026-09-15
-P171976,HT,Latin America and Caribbean,2021,,true,,digital,2026-09-15
-P172350,MZ,Eastern and Southern Africa,2022,,true,,digital,2026-09-15
-P172524,SN,Western and Central Africa,2023,,true,,digital,2026-09-15
-P173240,CM,Western and Central Africa,2022,,true,,digital,2026-09-15
-P173373,RW,Eastern and Southern Africa,2022,,true,,digital,2026-09-15
-P174402,PK,South Asia,2024,,true,,digital,2026-09-15
-P174461,DJ,Middle East and North Africa,2022,,false,no_appraisal_document_disclosed,digital,2026-09-15
-P174620,CF,Western and Central Africa,2022,,true,,digital,2026-09-15
-P175218,ID,East Asia and Pacific,2023,,true,,digital,2026-09-15
-P175592,CG,Western and Central Africa,2022,,true,,digital,2026-09-15
-P175987,GA,Western and Central Africa,2021,,true,,digital,2026-09-15
-P176108,KI,East Asia and Pacific,2022,,true,,digital,2026-09-15
-P176126,GH,Western and Central Africa,2022,,true,,digital,2026-09-15
-P176181,3E,Eastern and Southern Africa,2023,,true,,digital,2026-09-15
-P176317,PH,East Asia and Pacific,2025,,true,,digital,2026-09-15
-P176396,BI,Eastern and Southern Africa,2022,,true,,digital,2026-09-15
-P176459,MZ,Eastern and Southern Africa,2022,,true,,digital,2026-09-15
-P176543,NP,South Asia,2022,,true,,digital,2026-09-15
-P176631,MN,East Asia and Pacific,2022,,true,,digital,2026-09-15
-P176733,IN,South Asia,2023,,true,,digital,2026-09-15
-P176932,3W,Western and Central Africa,2024,,true,,digital,2026-09-15
-P177022,BF,Western and Central Africa,2024,,true,,digital,2026-09-15
-P177040,MV,South Asia,2022,,true,,digital,2026-09-15
-P177077,SL,Western and Central Africa,2022,,true,,digital,2026-09-15
-P177158,ST,Eastern and Southern Africa,2022,,true,,digital,2026-09-15
-P177478,LR,Western and Central Africa,2024,,true,,digital,2026-09-15
-P178609,AR,Latin America and Caribbean,2023,,true,,digital,2026-09-15
-P179040,ET,Eastern and Southern Africa,2024,,true,,digital,2026-09-15
-P179108,UZ,Europe and Central Asia,2024,,true,,digital,2026-09-15
-P179138,TG,Western and Central Africa,2025,,true,,digital,2026-09-15
-P179204,KZ,Europe and Central Asia,2024,,true,,digital,2026-09-15
-P179265,CV,Western and Central Africa,2024,,false,instrument_dpo,digital,2026-09-15
-P180000,TD,Western and Central Africa,2025,,true,,digital,2026-09-15
-P180059,CI,Western and Central Africa,,,true,,digital,2026-09-15
-P180462,BR,Latin America and Caribbean,2024,,true,,digital,2026-09-15
-P180495,ZR,Eastern and Southern Africa,2024,,true,,digital,2026-09-15
-P180693,AO,Eastern and Southern Africa,2024,,true,,digital,2026-09-15
-P180807,WS,East Asia and Pacific,2025,,true,,digital,2026-09-15
-P180931,3E,Eastern and Southern Africa,2024,,true,,digital,2026-09-15
-P180987,BI,Eastern and Southern Africa,2024,,true,,digital,2026-09-15
-P181146,VN,East Asia and Pacific,2023,,false,instrument_dpo,digital,2026-09-15
-P181324,HN,Latin America and Caribbean,2024,,true,,digital,2026-09-15
-P181416,7C,Europe and Central Asia,2024,,true,,digital,2026-09-15
-P181682,CF,Western and Central Africa,,,false,no_documents_disclosed,digital,2026-09-15
-P181707,AL,Europe and Central Asia,,,false,no_documents_disclosed,digital,2026-09-15
-P500570,BR,Latin America and Caribbean,,,true,,digital,2026-09-15
-P500628,3W,Western and Central Africa,,,true,,digital,2026-09-15
-P502532,3E,Eastern and Southern Africa,2024,,true,,digital,2026-09-15
-P505094,ZM,Eastern and Southern Africa,,,true,,digital,2026-09-15
-P505095,MW,Eastern and Southern Africa,2024,,true,,digital,2026-09-15
-P506611,TJ,Europe and Central Asia,2025,,true,,digital,2026-09-15
-P506791,LB,Middle East and North Africa,,,true,,digital,2026-09-15
-P507788,SD,Eastern and Southern Africa,,,false,appraisal_not_yet_disclosed,digital,2026-09-15
-P508317,,,,,true,,digital,2026-09-15
-P508363,BR,Latin America and Caribbean,,,true,,digital,2026-09-15
-P508383,NG,Western and Central Africa,,,true,,digital,2026-09-15
-P508607,,,,,false,no_documents_disclosed,digital,2026-09-15
-P508948,,,,,true,,digital,2026-09-15
-P511767,,,,,true,,digital,2026-09-15
-P511786,,,,,false,appraisal_not_yet_disclosed,digital,2026-09-15
-P512158,,,,,false,appraisal_not_yet_disclosed,digital,2026-09-15
-P513038,,,,,false,no_documents_disclosed,digital,2026-09-15
-P513208,,,,,false,appraisal_not_yet_disclosed,digital,2026-09-15
-P513786,,,,,false,instrument_pforr,digital,2026-09-15
-P513936,,,,,false,instrument_pforr,digital,2026-09-15
-P514497,,,,,false,appraisal_not_yet_disclosed,digital,2026-09-15
-P515305,,,,,false,no_documents_disclosed,digital,2026-09-15
-P516517,,,,,false,appraisal_not_yet_disclosed,digital,2026-09-15
-P518944,,,,,false,appraisal_not_yet_disclosed,digital,2026-09-15
-P510979,,,,,true,,digital,2026-10-19
-P519389,,,,,true,,digital,2026-10-19
-P148850,ET,Eastern and Southern Africa,2015,,true,,digital_contributor,2026-10-19
-P150937,TZ,Eastern and Southern Africa,2017,,true,,digital_contributor,2026-10-19
-P161305,KE,Eastern and Southern Africa,2021,,true,,digital_contributor,2026-10-19
-P161877,ZR,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P164435,BI,Eastern and Southern Africa,2020,,true,,digital_contributor,2026-10-19
-P167790,MD,Europe and Central Asia,2020,,true,,digital_contributor,2026-10-19
-P168634,BR,Latin America and Caribbean,2022,,true,,digital_contributor,2026-10-19
-P169330,MA,Middle East and North Africa,2022,,true,,digital_contributor,2026-10-19
-P169594,3W,Western and Central Africa,2020,,true,,digital_contributor,2026-10-19
-P171238,MR,Western and Central Africa,2021,,true,,digital_contributor,2026-10-19
-P171997,LR,Western and Central Africa,2022,,true,,digital_contributor,2026-10-19
-P172422,SN,Western and Central Africa,2021,,true,,digital_contributor,2026-10-19
-P172800,CI,Western and Central Africa,2022,,true,,digital_contributor,2026-10-19
-P173019,BD,South Asia,2022,,true,,digital_contributor,2026-10-19
-P173119,SO,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P173150,GM,Western and Central Africa,2022,,true,,digital_contributor,2026-10-19
-P173399,PK,South Asia,2020,,true,,digital_contributor,2026-10-19
-P173640,MZ,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P174171,LS,Eastern and Southern Africa,2024,,true,,digital_contributor,2026-10-19
-P174246,ZA,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P174367,KZ,Europe and Central Asia,2022,,true,,digital_contributor,2026-10-19
-P174485,3E,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P174684,MG,Eastern and Southern Africa,2021,,true,,digital_contributor,2026-10-19
-P175235,3T,Western and Central Africa,2023,,true,,digital_contributor,2026-10-19
-P175295,MZ,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P175801,CO,Latin America and Caribbean,2022,,true,,digital_contributor,2026-10-19
-P176303,ET,Eastern and Southern Africa,2024,,true,,digital_contributor,2026-10-19
-P176776,CI,Western and Central Africa,2023,,true,,digital_contributor,2026-10-19
-P176803,AM,Europe and Central Asia,2022,,true,,digital_contributor,2026-10-19
-P176867,KE,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P176935,NG,Western and Central Africa,2022,,true,,digital_contributor,2026-10-19
-P176956,SO,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P177442,NG,Western and Central Africa,2023,,true,,digital_contributor,2026-10-19
-P177492,RW,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P177807,DM,Latin America and Caribbean,2022,,true,,digital_contributor,2026-10-19
-P177825,UZ,Europe and Central Asia,2023,,true,,digital_contributor,2026-10-19
-P177845,AL,Europe and Central Asia,2023,,true,,digital_contributor,2026-10-19
-P178018,ST,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P178040,AO,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P178303,KZ,Europe and Central Asia,2024,,true,,digital_contributor,2026-10-19
-P178362,CI,Western and Central Africa,2023,,true,,digital_contributor,2026-10-19
-P178517,ID,East Asia and Pacific,2023,,true,,digital_contributor,2026-10-19
-P178599,RO,Europe and Central Asia,2023,,true,,digital_contributor,2026-10-19
-P178658,MZ,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P178684,ZR,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P178701,MG,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P178842,PE,Latin America and Caribbean,2025,,true,,digital_contributor,2026-10-19
-P178886,SO,Eastern and Southern Africa,2022,,true,,digital_contributor,2026-10-19
-P178957,LA,East Asia and Pacific,2024,,true,,digital_contributor,2026-10-19
-P179006,CI,Western and Central Africa,2024,,true,,digital_contributor,2026-10-19
-P179141,ZR,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P179154,,,,,true,,digital_contributor,2026-10-19
-P179357,IN,South Asia,2024,,true,,digital_contributor,2026-10-19
-P179361,PH,East Asia and Pacific,2024,,true,,digital_contributor,2026-10-19
-P179534,AR,Latin America and Caribbean,2023,,true,,digital_contributor,2026-10-19
-P179543,,,,,true,,digital_contributor,2026-10-19
-P179595,AR,Latin America and Caribbean,2023,,true,,digital_contributor,2026-10-19
-P179670,KE,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P179786,RO,Europe and Central Asia,2023,,true,,digital_contributor,2026-10-19
-P179808,LK,South Asia,2023,,true,,digital_contributor,2026-10-19
-P179817,PA,Latin America and Caribbean,2023,,true,,digital_contributor,2026-10-19
-P179950,GE,Europe and Central Asia,2024,,true,,digital_contributor,2026-10-19
-P180064,NE,Western and Central Africa,2023,,true,,digital_contributor,2026-10-19
-P180234,CI,Western and Central Africa,2025,,true,,digital_contributor,2026-10-19
-P180260,3W,Western and Central Africa,,,true,,digital_contributor,2026-10-19
-P180288,MG,Eastern and Southern Africa,2023,,true,,digital_contributor,2026-10-19
-P180302,DO,Latin America and Caribbean,2024,,true,,digital_contributor,2026-10-19
-P180534,CO,Latin America and Caribbean,2024,,true,,digital_contributor,2026-10-19
-P180549,LK,South Asia,2025,,true,,digital_contributor,2026-10-19
-P180696,DJ,Middle East and North Africa,,,true,,digital_contributor,2026-10-19
-P180801,ZM,Eastern and Southern Africa,2024,,true,,digital_contributor,2026-10-19
-P181031,PK,South Asia,,,true,,digital_contributor,2026-10-19
-P181050,RW,Eastern and Southern Africa,2025,,true,,digital_contributor,2026-10-19
-P181127,PH,East Asia and Pacific,2025,,true,,digital_contributor,2026-10-19
-P181278,BT,South Asia,,,true,,digital_contributor,2026-10-19
-P181310,CV,Western and Central Africa,2025,,true,,digital_contributor,2026-10-19
-P181456,WS,East Asia and Pacific,2025,,true,,digital_contributor,2026-10-19
-P181679,MA,Middle East and North Africa,2024,,true,,digital_contributor,2026-10-19
-P500469,BR,Latin America and Caribbean,,,true,,digital_contributor,2026-10-19
-P500567,GW,Western and Central Africa,,,true,,digital_contributor,2026-10-19
-P500764,ID,East Asia and Pacific,2025,,true,,digital_contributor,2026-10-19
-P501015,TJ,Europe and Central Asia,,,true,,digital_contributor,2026-10-19
-P501071,IN,South Asia,,,true,,digital_contributor,2026-10-19
-P501648,KE,Eastern and Southern Africa,2025,,true,,digital_contributor,2026-10-19
-P501662,SO,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P501985,NP,South Asia,,,true,,digital_contributor,2026-10-19
-P501992,,,,,true,,digital_contributor,2026-10-19
-P502471,MZ,Eastern and Southern Africa,2024,,true,,digital_contributor,2026-10-19
-P502472,BF,Western and Central Africa,,,true,,digital_contributor,2026-10-19
-P503369,JO,Middle East and North Africa,2024,,true,,digital_contributor,2026-10-19
-P503941,ZM,Eastern and Southern Africa,2025,,true,,digital_contributor,2026-10-19
-P504171,UA,Europe and Central Asia,2025,,true,,digital_contributor,2026-10-19
-P504281,ET,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P505158,AO,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P505187,MW,Eastern and Southern Africa,2024,,true,,digital_contributor,2026-10-19
-P506072,GN,Western and Central Africa,2025,,true,,digital_contributor,2026-10-19
-P506476,UA,Europe and Central Asia,2025,,true,,digital_contributor,2026-10-19
-P506551,TN,Middle East and North Africa,,,true,,digital_contributor,2026-10-19
-P506815,ZR,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P507001,NG,Western and Central Africa,,,true,,digital_contributor,2026-10-19
-P507209,TN,Middle East and North Africa,,,true,,digital_contributor,2026-10-19
-P507220,3E,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P507279,SX,Latin America and Caribbean,,,true,,digital_contributor,2026-10-19
-P507938,,,,,true,,digital_contributor,2026-10-19
-P507944,,,,,true,,digital_contributor,2026-10-19
-P508106,TZ,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P508114,DM,Latin America and Caribbean,,,true,,digital_contributor,2026-10-19
-P508191,,,,,true,,digital_contributor,2026-10-19
-P508213,,,,,true,,digital_contributor,2026-10-19
-P508323,ID,East Asia and Pacific,,,true,,digital_contributor,2026-10-19
-P508348,,,,,true,,digital_contributor,2026-10-19
-P508674,,,,,true,,digital_contributor,2026-10-19
-P508695,,,,,true,,digital_contributor,2026-10-19
-P508911,,,,,true,,digital_contributor,2026-10-19
-P508960,SZ,Eastern and Southern Africa,,,true,,digital_contributor,2026-10-19
-P509079,,,,,true,,digital_contributor,2026-10-19
-P509243,MR,Western and Central Africa,,,true,,digital_contributor,2026-10-19
-P509487,,,,,true,,digital_contributor,2026-10-19
-P509855,,,,,true,,digital_contributor,2026-10-19
-P509925,,,,,true,,digital_contributor,2026-10-19
-P509948,,,,,true,,digital_contributor,2026-10-19
-P510027,,,,,true,,digital_contributor,2026-10-19
-P510381,,,,,true,,digital_contributor,2026-10-19
-P510547,,,,,true,,digital_contributor,2026-10-19
-P510575,,,,,true,,digital_contributor,2026-10-19
-P510576,,,,,true,,digital_contributor,2026-10-19
-P510605,,,,,true,,digital_contributor,2026-10-19
-P510613,,,,,true,,digital_contributor,2026-10-19
-P510637,,,,,true,,digital_contributor,2026-10-19
-P511558,,,,,true,,digital_contributor,2026-10-19
-P511651,,,,,true,,digital_contributor,2026-10-19
-P511844,,,,,true,,digital_contributor,2026-10-19
-P511920,,,,,true,,digital_contributor,2026-10-19
-P511921,,,,,true,,digital_contributor,2026-10-19
-P511960,,,,,true,,digital_contributor,2026-10-19
-P512069,,,,,true,,digital_contributor,2026-10-19
-P512332,,,,,true,,digital_contributor,2026-10-19
-P512384,,,,,true,,digital_contributor,2026-10-19
-P512516,,,,,true,,digital_contributor,2026-10-19
-P512526,,,,,true,,digital_contributor,2026-10-19
-P512892,,,,,true,,digital_contributor,2026-10-19
-P513072,,,,,true,,digital_contributor,2026-10-19
-P513427,,,,,true,,digital_contributor,2026-10-19
-P513704,,,,,true,,digital_contributor,2026-10-19
-P514272,,,,,true,,digital_contributor,2026-10-19
-P514519,,,,,true,,digital_contributor,2026-10-19
-P514604,,,,,true,,digital_contributor,2026-10-19
-P514745,,,,,true,,digital_contributor,2026-10-19
-P514808,,,,,true,,digital_contributor,2026-10-19
-P515028,,,,,true,,digital_contributor,2026-10-19
-P515210,,,,,true,,digital_contributor,2026-10-19
-P515272,,,,,true,,digital_contributor,2026-10-19
-P515452,,,,,true,,digital_contributor,2026-10-19
-P515510,,,,,true,,digital_contributor,2026-10-19
-P515521,,,,,true,,digital_contributor,2026-10-19
-P515935,,,,,true,,digital_contributor,2026-10-19
-P516057,,,,,true,,digital_contributor,2026-10-19
-P516062,,,,,true,,digital_contributor,2026-10-19
-P516075,,,,,true,,digital_contributor,2026-10-19
-P516520,,,,,true,,digital_contributor,2026-10-19
-P516906,,,,,true,,digital_contributor,2026-10-19
-P516952,,,,,true,,digital_contributor,2026-10-19
-P516972,,,,,true,,digital_contributor,2026-10-19
-P516983,,,,,true,,digital_contributor,2026-10-19
-P517069,,,,,true,,digital_contributor,2026-10-19
-P517246,,,,,true,,digital_contributor,2026-10-19
-P517267,,,,,true,,digital_contributor,2026-10-19
-P517399,,,,,true,,digital_contributor,2026-10-19
-P517479,,,,,true,,digital_contributor,2026-10-19
-P517511,,,,,true,,digital_contributor,2026-10-19
-P517871,,,,,true,,digital_contributor,2026-10-19
-P518098,,,,,true,,digital_contributor,2026-10-19
-P518178,,,,,true,,digital_contributor,2026-10-19
-P518325,,,,,true,,digital_contributor,2026-10-19
-P518373,,,,,true,,digital_contributor,2026-10-19
-P518972,,,,,true,,digital_contributor,2026-10-19
-P519338,,,,,true,,digital_contributor,2026-10-19
-P519425,,,,,true,,digital_contributor,2026-10-19
-P519832,,,,,true,,digital_contributor,2026-10-19
-P516379,,,,,true,,digital_contributor,2026-11-10
+project_id,country_code,region,approval_fy,practice,included,exclusion_reason,cohort_set,sector,cohort_version
+P160766,TZ,Eastern and Southern Africa,2021,,true,,digital,,2026-09-15
+P161086,BD,South Asia,2020,,true,,digital,,2026-09-15
+P162599,BJ,Western and Central Africa,2019,,true,,digital,,2026-09-15
+P167183,NG,Western and Central Africa,2020,,true,,digital,,2026-09-15
+P167543,NE,Western and Central Africa,2020,,true,,digital,,2026-09-15
+P167588,GD,Latin America and Caribbean,2020,,true,,digital,,2026-09-15
+P169698,GE,Europe and Central Asia,2021,,true,,digital,,2026-09-15
+P169945,,,,,false,no_project_record,digital,,2026-09-15
+P170658,PE,Latin America and Caribbean,2020,,true,,digital,,2026-09-15
+P170718,FM,East Asia and Pacific,2020,,true,,digital,,2026-09-15
+P170910,,,,,false,no_project_record,digital,,2026-09-15
+P170941,KE,Eastern and Southern Africa,2023,,true,,digital,,2026-09-15
+P171034,ET,Eastern and Southern Africa,2021,,true,,digital,,2026-09-15
+P171099,CV,Western and Central Africa,2021,,true,,digital,,2026-09-15
+P171305,UG,Eastern and Southern Africa,2021,,true,,digital,,2026-09-15
+P171517,MH,East Asia and Pacific,2022,,true,,digital,,2026-09-15
+P171528,6R,Latin America and Caribbean,2020,,true,,digital,,2026-09-15
+P171791,6R,Latin America and Caribbean,2020,,true,,digital,,2026-09-15
+P171976,HT,Latin America and Caribbean,2021,,true,,digital,,2026-09-15
+P172350,MZ,Eastern and Southern Africa,2022,,true,,digital,,2026-09-15
+P172524,SN,Western and Central Africa,2023,,true,,digital,,2026-09-15
+P173240,CM,Western and Central Africa,2022,,true,,digital,,2026-09-15
+P173373,RW,Eastern and Southern Africa,2022,,true,,digital,,2026-09-15
+P174402,PK,South Asia,2024,,true,,digital,,2026-09-15
+P174461,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,false,no_appraisal_document_disclosed,digital,,2026-09-15
+P174620,CF,Western and Central Africa,2022,,true,,digital,,2026-09-15
+P175218,ID,East Asia and Pacific,2023,,true,,digital_contributor,,2026-11-30
+P175592,CG,Western and Central Africa,2022,,true,,digital,,2026-09-15
+P175987,GA,Western and Central Africa,2021,,true,,digital,,2026-09-15
+P176108,KI,East Asia and Pacific,2022,,true,,digital,,2026-09-15
+P176126,GH,Western and Central Africa,2022,,true,,digital,,2026-09-15
+P176181,3E,Eastern and Southern Africa,2023,,true,,digital,,2026-09-15
+P176317,PH,East Asia and Pacific,2025,,true,,digital,,2026-09-15
+P176396,BI,Eastern and Southern Africa,2022,,true,,digital,,2026-09-15
+P176459,MZ,Eastern and Southern Africa,2022,,true,,digital,,2026-09-15
+P176543,NP,South Asia,2022,,true,,digital,,2026-09-15
+P176631,MN,East Asia and Pacific,2022,,true,,digital,,2026-09-15
+P176733,IN,South Asia,2023,,true,,digital,,2026-09-15
+P176932,3W,Western and Central Africa,2024,,true,,digital,,2026-09-15
+P177022,BF,Western and Central Africa,2024,,true,,digital,,2026-09-15
+P177040,MV,South Asia,2022,,true,,digital,,2026-09-15
+P177077,SL,Western and Central Africa,2022,,true,,digital,,2026-09-15
+P177158,ST,Eastern and Southern Africa,2022,,true,,digital,,2026-09-15
+P177478,LR,Western and Central Africa,2024,,true,,digital,,2026-09-15
+P178609,AR,Latin America and Caribbean,2023,,true,,digital,,2026-09-15
+P179040,ET,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
+P179108,UZ,Europe and Central Asia,2024,,true,,digital,,2026-09-15
+P179138,TG,Western and Central Africa,2025,,true,,digital,,2026-09-15
+P179204,KZ,Europe and Central Asia,2024,,true,,digital,,2026-09-15
+P179265,CV,Western and Central Africa,2024,,false,instrument_dpo,digital,,2026-09-15
+P180000,TD,Western and Central Africa,2025,,true,,digital,,2026-09-15
+P180059,CI,Western and Central Africa,,,true,,digital,,2026-09-15
+P180462,BR,Latin America and Caribbean,2024,,true,,digital,,2026-09-15
+P180495,ZR,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
+P180693,AO,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
+P180807,WS,East Asia and Pacific,2025,,true,,digital,,2026-09-15
+P180931,3E,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
+P180987,BI,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
+P181146,VN,East Asia and Pacific,2023,,false,instrument_dpo,digital,,2026-09-15
+P181324,HN,Latin America and Caribbean,2024,,true,,digital,,2026-09-15
+P181416,7C,Europe and Central Asia,2024,,true,,digital,,2026-09-15
+P181682,CF,Western and Central Africa,,,false,no_documents_disclosed,digital,,2026-09-15
+P181707,AL,Europe and Central Asia,,,false,no_documents_disclosed,digital_contributor,,2026-11-30
+P500570,BR,Latin America and Caribbean,,,true,,digital,,2026-09-15
+P500628,3W,Western and Central Africa,,,true,,digital,,2026-09-15
+P502532,3E,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
+P505094,ZM,Eastern and Southern Africa,,,true,,digital,,2026-09-15
+P505095,MW,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
+P506611,TJ,Europe and Central Asia,2025,,true,,digital,,2026-09-15
+P506791,LB,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital,,2026-09-15
+P507788,SD,Eastern and Southern Africa,,,false,appraisal_not_yet_disclosed,digital_contributor,energy,2026-11-30
+P508317,,,,,true,,digital,,2026-09-15
+P508363,BR,Latin America and Caribbean,,,true,,digital,,2026-09-15
+P508383,NG,Western and Central Africa,,,true,,digital,,2026-09-15
+P508607,,,,,false,no_documents_disclosed,digital,,2026-09-15
+P508948,,,,,true,,digital,,2026-09-15
+P511767,,,,,true,,digital,,2026-09-15
+P511786,,,,,false,appraisal_not_yet_disclosed,digital,,2026-09-15
+P512158,,,,,false,appraisal_not_yet_disclosed,digital,,2026-09-15
+P513038,,,,,false,no_documents_disclosed,digital,,2026-09-15
+P513208,,,,,false,appraisal_not_yet_disclosed,digital,,2026-09-15
+P513786,,,,,false,instrument_pforr,digital,,2026-09-15
+P513936,,,,,false,instrument_pforr,digital,,2026-09-15
+P514497,,,,,false,appraisal_not_yet_disclosed,digital,,2026-09-15
+P515305,,,,,false,no_documents_disclosed,digital,,2026-09-15
+P516517,,,,,false,appraisal_not_yet_disclosed,digital,,2026-09-15
+P518944,,,,,false,appraisal_not_yet_disclosed,digital,,2026-09-15
+P510979,,,,,true,,digital,,2026-10-19
+P519389,,,,,true,,digital,,2026-10-19
+P148850,ET,Eastern and Southern Africa,2015,,true,,digital_contributor,,2026-10-19
+P150937,TZ,Eastern and Southern Africa,2017,,true,,digital_contributor,,2026-10-19
+P161305,KE,Eastern and Southern Africa,2021,,true,,digital_contributor,,2026-10-19
+P161877,ZR,Eastern and Southern Africa,2022,,true,,digital_contributor,,2026-10-19
+P164435,BI,Eastern and Southern Africa,2020,,true,,digital_contributor,energy,2026-10-19
+P167790,MD,Europe and Central Asia,2020,,true,,digital_contributor,education,2026-10-19
+P168634,BR,Latin America and Caribbean,2022,,false,instrument_pforr,digital_contributor,health,2026-10-19
+P169330,MA,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,false,instrument_pforr,digital_contributor,,2026-10-19
+P169594,3W,Western and Central Africa,2020,,true,,digital_contributor,,2026-10-19
+P171238,MR,Western and Central Africa,2021,,false,instrument_dpo,digital_contributor,,2026-11-30
+P171997,LR,Western and Central Africa,2022,,true,,digital_contributor,,2026-10-19
+P172422,SN,Western and Central Africa,2021,,true,,digital_contributor,urban,2026-10-19
+P172800,CI,Western and Central Africa,2022,,true,,digital_contributor,education,2026-10-19
+P173019,BD,South Asia,2022,,true,,digital_contributor,,2026-10-19
+P173119,SO,Eastern and Southern Africa,2023,,true,,digital_contributor,,2026-10-19
+P173150,GM,Western and Central Africa,2022,,false,instrument_dpo,digital_contributor,,2026-11-30
+P173399,PK,South Asia,2020,,false,instrument_pforr,digital_contributor,education,2026-10-19
+P173640,MZ,Eastern and Southern Africa,2022,,true,,digital_contributor,,2026-10-19
+P174171,LS,Eastern and Southern Africa,2024,,true,,digital_contributor,,2026-10-19
+P174246,ZA,Eastern and Southern Africa,2022,,false,instrument_dpo,digital_contributor,,2026-11-30
+P174367,KZ,Europe and Central Asia,2022,,false,instrument_dpo,digital_contributor,,2026-11-30
+P174485,3E,Eastern and Southern Africa,2023,,true,,digital_contributor,,2026-10-19
+P174684,MG,Eastern and Southern Africa,2021,,true,,digital_contributor,,2026-10-19
+P175235,3T,Western and Central Africa,2023,,true,,digital_contributor,,2026-10-19
+P175295,MZ,Eastern and Southern Africa,2022,,true,,digital_contributor,energy,2026-10-19
+P175801,CO,Latin America and Caribbean,2022,,false,instrument_dpo,digital_contributor,,2026-11-30
+P176303,ET,Eastern and Southern Africa,2024,,false,instrument_pforr,digital_contributor,,2026-11-30
+P176776,CI,Western and Central Africa,2023,,false,instrument_pforr,digital_contributor,energy,2026-11-30
+P176803,AM,Europe and Central Asia,2022,,true,,digital_contributor,,2026-10-19
+P176867,KE,Eastern and Southern Africa,2022,,false,instrument_pforr,digital_contributor,education,2026-10-19
+P176935,NG,Western and Central Africa,2022,,true,,digital_contributor,,2026-10-19
+P176956,SO,Eastern and Southern Africa,2022,,true,,digital_contributor,health,2026-10-19
+P177442,NG,Western and Central Africa,2023,,false,instrument_pforr,digital_contributor,,2026-10-19
+P177492,RW,Eastern and Southern Africa,2023,,true,,digital_contributor,,2026-10-19
+P177807,DM,Latin America and Caribbean,2022,,false,instrument_dpo,digital_contributor,urban,2026-11-30
+P177825,UZ,Europe and Central Asia,2023,,true,,digital_contributor,,2026-10-19
+P177845,AL,Europe and Central Asia,2023,,false,instrument_pforr,digital_contributor,,2026-11-30
+P178018,ST,Eastern and Southern Africa,2022,,true,,digital_contributor,,2026-10-19
+P178040,AO,Eastern and Southern Africa,2023,,true,,digital_contributor,,2026-10-19
+P178303,KZ,Europe and Central Asia,2024,,false,instrument_dpo,digital_contributor,,2026-11-30
+P178362,CI,Western and Central Africa,2023,,true,,digital_contributor,,2026-10-19
+P178517,ID,East Asia and Pacific,2023,,false,instrument_pforr,digital_contributor,health,2026-10-19
+P178599,RO,Europe and Central Asia,2023,,true,,digital_contributor,,2026-10-19
+P178658,MZ,Eastern and Southern Africa,2023,,true,,digital_contributor,,2026-10-19
+P178684,ZR,Eastern and Southern Africa,2023,,true,,digital_contributor,education,2026-10-19
+P178701,MG,Eastern and Southern Africa,2023,,true,,digital_contributor,energy,2026-10-19
+P178842,PE,Latin America and Caribbean,2025,,true,,digital_contributor,,2026-10-19
+P178886,SO,Eastern and Southern Africa,2022,,true,,digital_contributor,health,2026-10-19
+P178957,LA,East Asia and Pacific,2024,,true,,digital_contributor,health,2026-10-19
+P179006,CI,Western and Central Africa,2024,,false,instrument_dpo,digital_contributor,,2026-11-30
+P179141,ZR,Eastern and Southern Africa,2023,,false,instrument_dpo,digital_contributor,,2026-11-30
+P179154,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P179357,IN,South Asia,2024,,true,,digital_contributor,,2026-10-19
+P179361,PH,East Asia and Pacific,2024,,false,instrument_dpo,digital_contributor,,2026-11-30
+P179534,AR,Latin America and Caribbean,2023,,true,,digital_contributor,health,2026-10-19
+P179543,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P179595,AR,Latin America and Caribbean,2023,,false,instrument_pforr,digital_contributor,health,2026-10-19
+P179670,KE,Eastern and Southern Africa,,,false,instrument_pforr,digital_contributor,education,2026-11-30
+P179786,RO,Europe and Central Asia,2023,,true,,digital_contributor,,2026-10-19
+P179808,LK,South Asia,2023,,false,instrument_dpo,digital_contributor,,2026-11-30
+P179817,PA,Latin America and Caribbean,2023,,false,instrument_dpo,digital_contributor,energy,2026-11-30
+P179950,GE,Europe and Central Asia,2024,,true,,digital_contributor,energy,2026-10-19
+P180064,NE,Western and Central Africa,2023,,true,,digital_contributor,education,2026-10-19
+P180234,CI,Western and Central Africa,2025,,false,instrument_dpo,digital_contributor,,2026-11-30
+P180260,3W,Western and Central Africa,,,true,,digital_contributor,education,2026-10-19
+P180288,MG,Eastern and Southern Africa,2023,,false,instrument_dpo,digital_contributor,,2026-11-30
+P180302,DO,Latin America and Caribbean,2024,,true,,digital_contributor,,2026-10-19
+P180534,CO,Latin America and Caribbean,2024,,false,instrument_pforr,digital_contributor,health,2026-10-19
+P180549,LK,South Asia,2025,,false,instrument_dpo,digital_contributor,,2026-11-30
+P180696,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital_contributor,,2026-10-19
+P180801,ZM,Eastern and Southern Africa,2024,,true,,digital_contributor,,2026-10-19
+P181031,PK,South Asia,,,false,instrument_pforr,digital_contributor,education,2026-11-30
+P181050,RW,Eastern and Southern Africa,2025,,false,instrument_pforr,digital_contributor,education,2026-11-30
+P181127,PH,East Asia and Pacific,2025,,false,instrument_dpo,digital_contributor,,2026-11-30
+P181278,BT,South Asia,,,true,,digital_contributor,,2026-10-19
+P181310,CV,Western and Central Africa,2025,,false,instrument_dpo,digital_contributor,,2026-11-30
+P181456,WS,East Asia and Pacific,2025,,true,,digital_contributor,,2026-10-19
+P181679,MA,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,false,instrument_pforr,digital_contributor,,2026-10-19
+P500469,BR,Latin America and Caribbean,,,true,,digital_contributor,,2026-10-19
+P500567,GW,Western and Central Africa,,,false,instrument_dpo,digital_contributor,,2026-11-30
+P500764,ID,East Asia and Pacific,2025,,true,,digital_contributor,health,2026-10-19
+P501015,TJ,Europe and Central Asia,,,false,instrument_dpo,digital_contributor,,2026-11-30
+P501071,IN,South Asia,,,true,,digital_contributor,,2026-10-19
+P501648,KE,Eastern and Southern Africa,2025,,false,instrument_pforr,digital_contributor,education,2026-11-30
+P501662,SO,Eastern and Southern Africa,,,true,,digital_contributor,,2026-10-19
+P501985,NP,South Asia,,,true,,digital_contributor,energy,2026-10-19
+P501992,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P502471,MZ,Eastern and Southern Africa,2024,,true,,digital_contributor,,2026-10-19
+P502472,BF,Western and Central Africa,,,true,,digital_contributor,education,2026-10-19
+P503369,JO,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,false,instrument_pforr,digital_contributor,education,2026-11-30
+P503941,ZM,Eastern and Southern Africa,2025,,true,,digital_contributor,,2026-10-19
+P504171,UA,Europe and Central Asia,2025,,false,instrument_pforr,digital_contributor,education,2026-10-19
+P504281,ET,Eastern and Southern Africa,,,true,,digital_contributor,health,2026-10-19
+P505158,AO,Eastern and Southern Africa,,,true,,digital_contributor,,2026-10-19
+P505187,MW,Eastern and Southern Africa,2024,,true,,digital_contributor,health,2026-10-19
+P506072,GN,Western and Central Africa,2025,,true,,digital_contributor,health,2026-10-19
+P506476,UA,Europe and Central Asia,2025,,true,,digital_contributor,,2026-10-19
+P506551,TN,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital_contributor,education,2026-10-19
+P506815,ZR,Eastern and Southern Africa,,,true,,digital_contributor,,2026-10-19
+P507001,NG,Western and Central Africa,,,false,instrument_pforr,digital_contributor,education,2026-10-19
+P507209,TN,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital_contributor,health,2026-10-19
+P507220,3E,Eastern and Southern Africa,,,false,instrument_pforr,digital_contributor,education,2026-10-19
+P507279,SX,Latin America and Caribbean,,,true,,digital_contributor,,2026-10-19
+P507938,,,,,false,instrument_not_recorded,digital_contributor,energy,2026-11-30
+P507944,,,,,false,instrument_not_recorded,digital_contributor,urban,2026-11-30
+P508106,TZ,Eastern and Southern Africa,,,false,instrument_pforr,digital_contributor,education,2026-11-30
+P508114,DM,Latin America and Caribbean,,,false,instrument_dpo,digital_contributor,,2026-11-30
+P508191,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P508213,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P508323,ID,East Asia and Pacific,,,false,instrument_dpo,digital_contributor,,2026-11-30
+P508348,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P508674,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P508695,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P508911,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P508960,SZ,Eastern and Southern Africa,,,true,,digital_contributor,energy,2026-10-19
+P509079,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P509243,MR,Western and Central Africa,,,false,instrument_pforr,digital_contributor,education,2026-10-19
+P509487,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P509855,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P509925,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P509948,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P510027,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P510381,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P510547,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P510575,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P510576,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P510605,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P510613,,,,,false,no_project_record,digital_contributor,,2026-10-19
+P510637,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P511558,,,,,false,instrument_not_recorded,digital_contributor,health,2026-11-30
+P511651,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P511844,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P511920,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P511921,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P511960,,,,,false,instrument_not_recorded,digital_contributor,education,2026-11-30
+P512069,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P512332,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P512384,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P512516,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P512526,,,,,false,instrument_not_recorded,digital_contributor,energy,2026-11-30
+P512892,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P513072,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P513427,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P513704,,,,,false,instrument_not_recorded,digital_contributor,health,2026-11-30
+P514272,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P514519,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P514604,,,,,false,no_project_record,digital_contributor,education,2026-11-30
+P514745,,,,,false,instrument_not_recorded,digital_contributor,urban,2026-11-30
+P514808,,,,,false,instrument_not_recorded,digital_contributor,health,2026-11-30
+P515028,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P515210,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P515272,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P515452,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P515510,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P515521,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P515935,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P516057,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P516062,,,,,false,instrument_not_recorded,digital_contributor,health,2026-11-30
+P516075,,,,,false,no_project_record,digital_contributor,,2026-11-30
+P516520,,,,,false,instrument_not_recorded,digital_contributor,energy,2026-11-30
+P516906,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P516952,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P516972,,,,,false,instrument_not_recorded,digital_contributor,energy,2026-11-30
+P516983,,,,,false,instrument_not_recorded,sectoral,health,2026-11-30
+P517069,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P517246,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P517267,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P517399,,,,,false,no_project_record,digital_contributor,,2026-10-19
+P517479,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P517511,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P517871,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P518098,,,,,false,instrument_not_recorded,digital_contributor,health,2026-11-30
+P518178,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P518325,,,,,false,instrument_not_recorded,digital_contributor,health,2026-11-30
+P518373,,,,,false,instrument_not_recorded,digital_contributor,health,2026-11-30
+P518972,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P519338,,,,,false,no_project_record,digital_contributor,,2026-11-30
+P519425,,,,,false,no_project_record,digital_contributor,,2026-11-30
+P519832,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
+P516379,,,,,false,instrument_not_recorded,sectoral,urban,2026-11-30
+P519424,UA,Europe and Central Asia,2027,,false,appraisal_not_yet_disclosed,digital,,2026-11-30
+P519865,,,,,false,no_project_record,digital,,2026-11-30
+P115893,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2012,,true,,sectoral,energy,2026-11-30
+P133610,BI,Eastern and Southern Africa,2014,,true,,sectoral,energy,2026-11-30
+P152755,CM,Western and Central Africa,2017,,true,,sectoral,energy,2026-11-30
+P156719,HT,Latin America and Caribbean,2018,,true,,sectoral,energy,2026-11-30
+P159974,BD,South Asia,2018,,true,,sectoral,energy,2026-11-30
+P161316,LC,Latin America and Caribbean,2021,,true,,sectoral,energy,2026-11-30
+P161319,SB,East Asia and Pacific,2017,,true,,sectoral,energy,2026-11-30
+P163752,TZ,Eastern and Southern Africa,2018,,true,,sectoral,energy,2026-11-30
+P163870,MG,Eastern and Southern Africa,2019,,true,,sectoral,energy,2026-11-30
+P165704,MW,Eastern and Southern Africa,2025,,true,,sectoral,energy,2026-11-30
+P166685,UG,Eastern and Southern Africa,2022,,true,,sectoral,energy,2026-11-30
+P166785,BF,Western and Central Africa,2021,,true,,sectoral,energy,2026-11-30
+P166796,ML,Western and Central Africa,2019,,true,,sectoral,energy,2026-11-30
+P167569,3W,Western and Central Africa,2021,,true,,sectoral,energy,2026-11-30
+P169561,TZ,Eastern and Southern Africa,2021,,true,,sectoral,energy,2026-11-30
+P170132,TJ,Europe and Central Asia,2019,,true,,sectoral,energy,2026-11-30
+P170230,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,energy,2026-11-30
+P170236,CV,Western and Central Africa,2022,,true,,sectoral,energy,2026-11-30
+P170590,IN,South Asia,2022,,true,,sectoral,energy,2026-11-30
+P171059,SL,Western and Central Africa,2021,,true,,sectoral,energy,2026-11-30
+P172256,ID,East Asia and Pacific,2022,,true,,sectoral,energy,2026-11-30
+P172594,RW,Eastern and Southern Africa,2021,,true,,sectoral,energy,2026-11-30
+P172827,TR,Europe and Central Asia,2022,,true,,sectoral,energy,2026-11-30
+P173088,SO,Eastern and Southern Africa,2022,,true,,sectoral,energy,2026-11-30
+P173194,PG,East Asia and Pacific,2025,,true,,sectoral,energy,2026-11-30
+P173506,ZR,Eastern and Southern Africa,2022,,true,,sectoral,energy,2026-11-30
+P173763,5M,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,energy,2026-11-30
+P174034,NE,Western and Central Africa,2022,,true,,sectoral,energy,2026-11-30
+P174322,UZ,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P174323,UZ,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P174495,TD,Western and Central Africa,2022,,true,,sectoral,energy,2026-11-30
+P174576,GW,Western and Central Africa,2024,,true,,sectoral,energy,2026-11-30
+P174708,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,energy,2026-11-30
+P174812,PE,Latin America and Caribbean,2022,,true,,sectoral,energy,2026-11-30
+P176040,BA,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P176060,UZ,Europe and Central Asia,2022,,true,,sectoral,energy,2026-11-30
+P176114,UA,Europe and Central Asia,2021,,true,,sectoral,energy,2026-11-30
+P176620,SN,Western and Central Africa,2022,,true,,sectoral,energy,2026-11-30
+P176633,ML,Western and Central Africa,2023,,true,,sectoral,energy,2026-11-30
+P176683,CF,Western and Central Africa,2022,,true,,sectoral,energy,2026-11-30
+P176707,RW,Eastern and Southern Africa,2022,,true,,sectoral,energy,2026-11-30
+P176731,ET,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P176769,TG,Western and Central Africa,2024,,true,,sectoral,energy,2026-11-30
+P176770,RS,Europe and Central Asia,2022,,true,,sectoral,energy,2026-11-30
+P177099,ST,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P177328,NA,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P177398,ZA,Eastern and Southern Africa,2023,,true,,sectoral,energy,2026-11-30
+P177533,CL,Latin America and Caribbean,2023,,true,,sectoral,energy,2026-11-30
+P177609,TJ,Europe and Central Asia,2022,,true,,sectoral,energy,2026-11-30
+P177646,KM,Eastern and Southern Africa,2022,,true,,sectoral,energy,2026-11-30
+P177841,CN,East Asia and Pacific,2024,,true,,sectoral,energy,2026-11-30
+P177871,KG,Europe and Central Asia,2022,,true,,sectoral,energy,2026-11-30
+P178190,MN,East Asia and Pacific,2025,,true,,sectoral,energy,2026-11-30
+P178286,KG,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P178347,RY,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,energy,2026-11-30
+P178477,LA,East Asia and Pacific,2023,,true,,sectoral,energy,2026-11-30
+P178553,AR,Latin America and Caribbean,2023,,true,,sectoral,energy,2026-11-30
+P178677,SL,Western and Central Africa,2023,,true,,sectoral,energy,2026-11-30
+P178819,TJ,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P178891,SS,Eastern and Southern Africa,2023,,true,,sectoral,energy,2026-11-30
+P178914,MW,Eastern and Southern Africa,2022,,true,,sectoral,energy,2026-11-30
+P178923,3W,Western and Central Africa,2025,,true,,sectoral,energy,2026-11-30
+P179009,BD,South Asia,2023,,true,,sectoral,energy,2026-11-30
+P179235,TR,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P179240,TN,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,energy,2026-11-30
+P179267,3W,Western and Central Africa,2023,,true,,sectoral,energy,2026-11-30
+P179383,MR,Western and Central Africa,2025,,true,,sectoral,energy,2026-11-30
+P179519,6R,Latin America and Caribbean,2025,,true,,sectoral,energy,2026-11-30
+P179520,BZ,Latin America and Caribbean,2025,,true,,sectoral,energy,2026-11-30
+P179687,NG,Western and Central Africa,2024,,true,,sectoral,energy,2026-11-30
+P179797,MZ,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P179845,DM,Latin America and Caribbean,2024,,true,,sectoral,energy,2026-11-30
+P179867,TR,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P180027,BO,Latin America and Caribbean,2024,,true,,sectoral,energy,2026-11-30
+P180332,UA,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P180418,UA,Europe and Central Asia,2024,,true,,sectoral,energy,2026-11-30
+P180432,UZ,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P180465,KE,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P180498,LR,Western and Central Africa,2024,,true,,sectoral,energy,2026-11-30
+P180501,LB,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,energy,2026-11-30
+P180512,DO,Latin America and Caribbean,2024,,true,,sectoral,energy,2026-11-30
+P180547,3E,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P180575,RW,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P180748,KG,Europe and Central Asia,2023,,true,,sectoral,energy,2026-11-30
+P180831,6R,Latin America and Caribbean,2025,,true,,sectoral,energy,2026-11-30
+P181029,TJ,Europe and Central Asia,2025,,true,,sectoral,energy,2026-11-30
+P181086,KG,Europe and Central Asia,2024,,true,,sectoral,energy,2026-11-30
+P181218,1M,Other,2024,,true,,sectoral,energy,2026-11-30
+P181219,1M,Other,2024,,true,,sectoral,energy,2026-11-30
+P181221,BW,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P181250,MH,East Asia and Pacific,2025,,true,,sectoral,energy,2026-11-30
+P181253,FM,East Asia and Pacific,2025,,true,,sectoral,energy,2026-11-30
+P181328,3E,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P181341,SO,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P181384,BD,South Asia,2025,,true,,sectoral,energy,2026-11-30
+P181410,BI,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P181423,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,true,,sectoral,energy,2026-11-30
+P181434,UZ,Europe and Central Asia,2024,,true,,sectoral,energy,2026-11-30
+P181494,BI,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P181511,BR,Latin America and Caribbean,2026,,true,,sectoral,energy,2026-11-30
+P181555,4E,East Asia and Pacific,2025,,true,,sectoral,energy,2026-11-30
+P181584,HT,Latin America and Caribbean,2025,,true,,sectoral,energy,2026-11-30
+P181605,MK,Europe and Central Asia,2025,,true,,sectoral,energy,2026-11-30
+P181625,3W,Western and Central Africa,2025,,true,,sectoral,energy,2026-11-30
+P181627,UZ,Europe and Central Asia,2025,,true,,sectoral,energy,2026-11-30
+P181811,BD,South Asia,2025,,true,,sectoral,energy,2026-11-30
+P500560,MD,Europe and Central Asia,2024,,true,,sectoral,energy,2026-11-30
+P500777,TR,Europe and Central Asia,2024,,true,,sectoral,energy,2026-11-30
+P501271,BT,South Asia,2026,,true,,sectoral,energy,2026-11-30
+P501343,CG,Western and Central Africa,2024,,true,,sectoral,energy,2026-11-30
+P505052,LK,South Asia,2025,,true,,sectoral,energy,2026-11-30
+P505173,MR,Western and Central Africa,2025,,true,,sectoral,energy,2026-11-30
+P505208,AZ,Europe and Central Asia,2025,,true,,sectoral,energy,2026-11-30
+P505856,SC,Eastern and Southern Africa,2025,,true,,sectoral,energy,2026-11-30
+P505964,ME,Europe and Central Asia,2025,,true,,sectoral,energy,2026-11-30
+P506109,SV,Latin America and Caribbean,2025,,true,,sectoral,energy,2026-11-30
+P506269,ST,Eastern and Southern Africa,2024,,true,,sectoral,energy,2026-11-30
+P506320,BR,Latin America and Caribbean,2026,,true,,sectoral,energy,2026-11-30
+P506430,AR,Latin America and Caribbean,2025,,true,,sectoral,energy,2026-11-30
+P506438,ZR,Eastern and Southern Africa,2025,,true,,sectoral,energy,2026-11-30
+P507033,ZM,Eastern and Southern Africa,2025,,true,,sectoral,energy,2026-11-30
+P507628,BR,Latin America and Caribbean,2026,,true,,sectoral,energy,2026-11-30
+P507629,BR,Latin America and Caribbean,2027,,true,,sectoral,energy,2026-11-30
+P507759,MZ,Eastern and Southern Africa,2025,,true,,sectoral,energy,2026-11-30
+P508354,TR,Europe and Central Asia,2026,,true,,sectoral,energy,2026-11-30
+P163399,3E,Eastern and Southern Africa,2019,,true,,sectoral,education,2026-11-30
+P163714,LK,South Asia,2018,,true,,sectoral,education,2026-11-30
+P164765,PH,East Asia and Pacific,2023,,true,,sectoral,education,2026-11-30
+P165557,GH,Western and Central Africa,2020,,true,,sectoral,education,2026-11-30
+P166059,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",2020,,true,,sectoral,education,2026-11-30
+P167897,SL,Western and Central Africa,2020,,true,,sectoral,education,2026-11-30
+P169168,TJ,Europe and Central Asia,2020,,true,,sectoral,education,2026-11-30
+P169222,ST,Eastern and Southern Africa,2021,,true,,sectoral,education,2026-11-30
+P169916,SN,Western and Central Africa,2022,,true,,sectoral,education,2026-11-30
+P170178,HR,Europe and Central Asia,2022,,true,,sectoral,education,2026-11-30
+P170480,TZ,Eastern and Southern Africa,2020,,true,,sectoral,education,2026-11-30
+P170542,KG,Europe and Central Asia,2020,,true,,sectoral,education,2026-11-30
+P171316,SV,Latin America and Caribbean,2020,,true,,sectoral,education,2026-11-30
+P171973,MK,Europe and Central Asia,2021,,true,,sectoral,education,2026-11-30
+P172341,ZR,Eastern and Southern Africa,2020,,true,,sectoral,education,2026-11-30
+P172674,TG,Western and Central Africa,2022,,true,,sectoral,education,2026-11-30
+P172753,SX,Latin America and Caribbean,2022,,true,,sectoral,education,2026-11-30
+P172774,LA,East Asia and Pacific,2022,,true,,sectoral,education,2026-11-30
+P172834,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2021,,true,,sectoral,education,2026-11-30
+P173151,SZ,Eastern and Southern Africa,2022,,true,,sectoral,education,2026-11-30
+P173318,AM,Europe and Central Asia,2022,,true,,sectoral,education,2026-11-30
+P173407,LA,East Asia and Pacific,2021,,true,,sectoral,education,2026-11-30
+P174012,ZM,Eastern and Southern Africa,2022,,true,,sectoral,education,2026-11-30
+P174329,MW,Eastern and Southern Africa,2022,,true,,sectoral,education,2026-11-30
+P174335,KH,East Asia and Pacific,2022,,true,,sectoral,education,2026-11-30
+P174707,HT,Latin America and Caribbean,2021,,true,,sectoral,education,2026-11-30
+P175065,LS,Eastern and Southern Africa,2022,,true,,sectoral,education,2026-11-30
+P175464,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,education,2026-11-30
+P175483,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,education,2026-11-30
+P175768,BJ,Western and Central Africa,2022,,true,,sectoral,education,2026-11-30
+P175803,TD,Western and Central Africa,2022,,true,,sectoral,education,2026-11-30
+P175828,CV,Western and Central Africa,2022,,true,,sectoral,education,2026-11-30
+P176105,UY,Latin America and Caribbean,2022,,true,,sectoral,education,2026-11-30
+P176263,UG,Eastern and Southern Africa,2025,,true,,sectoral,education,2026-11-30
+P176406,HT,Latin America and Caribbean,2022,,true,,sectoral,education,2026-11-30
+P176594,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,true,,sectoral,education,2026-11-30
+P176744,3E,Eastern and Southern Africa,2022,,true,,sectoral,education,2026-11-30
+P176898,SO,Eastern and Southern Africa,2022,,true,,sectoral,education,2026-11-30
+P177299,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,education,2026-11-30
+P177371,SV,Latin America and Caribbean,2023,,true,,sectoral,education,2026-11-30
+P177475,TJ,Europe and Central Asia,2023,,true,,sectoral,education,2026-11-30
+P177741,GY,Latin America and Caribbean,2022,,true,,sectoral,education,2026-11-30
+P177768,MV,South Asia,2023,,true,,sectoral,education,2026-11-30
+P177881,ET,Eastern and Southern Africa,2024,,true,,sectoral,education,2026-11-30
+P177917,IN,South Asia,2023,,true,,sectoral,education,2026-11-30
+P177959,JO,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,education,2026-11-30
+P177983,RW,Eastern and Southern Africa,2022,,true,,sectoral,education,2026-11-30
+P178077,BD,South Asia,2023,,true,,sectoral,education,2026-11-30
+P178157,TZ,Eastern and Southern Africa,2023,,true,,sectoral,education,2026-11-30
+P178592,KG,Europe and Central Asia,2024,,true,,sectoral,education,2026-11-30
+P178595,JM,Latin America and Caribbean,2023,,true,,sectoral,education,2026-11-30
+P178654,SS,Eastern and Southern Africa,2023,,true,,sectoral,education,2026-11-30
+P178704,SL,Western and Central Africa,2024,,true,,sectoral,education,2026-11-30
+P178750,SN,Western and Central Africa,2023,,true,,sectoral,education,2026-11-30
+P178758,AF,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,education,2026-11-30
+P178993,BR,Latin America and Caribbean,2024,,true,,sectoral,education,2026-11-30
+P179210,6R,Latin America and Caribbean,2024,,true,,sectoral,education,2026-11-30
+P179233,GM,Western and Central Africa,2024,,true,,sectoral,education,2026-11-30
+P179281,NG,Western and Central Africa,2024,,true,,sectoral,education,2026-11-30
+P179363,MD,Europe and Central Asia,2023,,true,,sectoral,education,2026-11-30
+P179656,XK,Europe and Central Asia,2024,,true,,sectoral,education,2026-11-30
+P179804,3E,Eastern and Southern Africa,2024,,true,,sectoral,education,2026-11-30
+P180015,PY,Latin America and Caribbean,2023,,true,,sectoral,education,2026-11-30
+P180401,ZM,Eastern and Southern Africa,2023,,true,,sectoral,education,2026-11-30
+P180664,KH,East Asia and Pacific,2025,,true,,sectoral,education,2026-11-30
+P180688,EC,Latin America and Caribbean,2024,,true,,sectoral,education,2026-11-30
+P180925,BI,Eastern and Southern Africa,2024,,true,,sectoral,education,2026-11-30
+P181063,ZR,Eastern and Southern Africa,2024,,true,,sectoral,education,2026-11-30
+P181174,CR,Latin America and Caribbean,2025,,true,,sectoral,education,2026-11-30
+P181347,KH,East Asia and Pacific,2024,,true,,sectoral,education,2026-11-30
+P181557,RS,Europe and Central Asia,2026,,true,,sectoral,education,2026-11-30
+P181581,MV,South Asia,2025,,true,,sectoral,education,2026-11-30
+P181643,AF,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,education,2026-11-30
+P181681,SS,Eastern and Southern Africa,2025,,true,,sectoral,education,2026-11-30
+P500587,LS,Eastern and Southern Africa,2024,,true,,sectoral,education,2026-11-30
+P502128,CF,Western and Central Africa,2024,,true,,sectoral,education,2026-11-30
+P504621,SD,Eastern and Southern Africa,2025,,true,,sectoral,education,2026-11-30
+P505529,PG,East Asia and Pacific,2025,,true,,sectoral,education,2026-11-30
+P506569,MG,Eastern and Southern Africa,2025,,true,,sectoral,education,2026-11-30
+P507442,LA,East Asia and Pacific,2026,,true,,sectoral,education,2026-11-30
+P507451,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,education,2026-11-30
+P507512,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,education,2026-11-30
+P507717,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,education,2026-11-30
+P508072,BZ,Latin America and Caribbean,2026,,true,,sectoral,education,2026-11-30
+P508313,KH,East Asia and Pacific,2026,,true,,sectoral,education,2026-11-30
+P508559,6R,Latin America and Caribbean,2025,,true,,sectoral,education,2026-11-30
+P508940,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2026,,true,,sectoral,education,2026-11-30
+P166013,KM,Eastern and Southern Africa,2019,,true,,sectoral,health,2026-11-30
+P168756,ZR,Eastern and Southern Africa,2019,,true,,sectoral,health,2026-11-30
+P169629,KH,East Asia and Pacific,2020,,true,,sectoral,health,2026-11-30
+P171144,BD,South Asia,2024,,true,,sectoral,health,2026-11-30
+P171150,BA,Europe and Central Asia,2022,,true,,sectoral,health,2026-11-30
+P171158,CF,Western and Central Africa,2021,,true,,sectoral,health,2026-11-30
+P171767,NE,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P172031,SO,Eastern and Southern Africa,2021,,true,,sectoral,health,2026-11-30
+P172102,SL,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P172504,TD,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P173351,AL,Europe and Central Asia,2022,,true,,sectoral,health,2026-11-30
+P173368,KH,East Asia and Pacific,2022,,true,,sectoral,health,2026-11-30
+P173589,IN,South Asia,2022,,true,,sectoral,health,2026-11-30
+P174259,ZA,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P174266,TG,Western and Central Africa,2021,,true,,sectoral,health,2026-11-30
+P174903,MG,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P175110,MG,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P175170,TV,East Asia and Pacific,2022,,true,,sectoral,health,2026-11-30
+P175298,MZ,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P175493,PH,East Asia and Pacific,2022,,true,,sectoral,health,2026-11-30
+P176141,ZW,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P176306,KI,East Asia and Pacific,2022,,true,,sectoral,health,2026-11-30
+P176403,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,health,2026-11-30
+P176532,HN,Latin America and Caribbean,2022,,true,,sectoral,health,2026-11-30
+P176559,VC,Latin America and Caribbean,2023,,true,,sectoral,health,2026-11-30
+P176630,AO,Eastern and Southern Africa,2021,,true,,sectoral,health,2026-11-30
+P176693,3W,Western and Central Africa,2024,,true,,sectoral,health,2026-11-30
+P177003,CF,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P177008,CG,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P177050,LR,Western and Central Africa,2023,,true,,sectoral,health,2026-11-30
+P177263,GM,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P177273,UG,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P177329,MH,East Asia and Pacific,2022,,true,,sectoral,health,2026-11-30
+P177370,KH,East Asia and Pacific,2023,,true,,sectoral,health,2026-11-30
+P177491,IR,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,health,2026-11-30
+P177679,SX,Latin America and Caribbean,2024,,true,,sectoral,health,2026-11-30
+P177769,BI,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P177836,CI,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P177884,PH,East Asia and Pacific,2022,,true,,sectoral,health,2026-11-30
+P177894,UA,Europe and Central Asia,2022,,true,,sectoral,health,2026-11-30
+P177906,ET,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P177987,BZ,Latin America and Caribbean,2022,,true,,sectoral,health,2026-11-30
+P178011,PA,Latin America and Caribbean,2022,,true,,sectoral,health,2026-11-30
+P178033,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,health,2026-11-30
+P178054,GH,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P178095,MW,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178100,MR,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P178102,SS,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178250,SB,East Asia and Pacific,2022,,true,,sectoral,health,2026-11-30
+P178259,NI,Latin America and Caribbean,2022,,true,,sectoral,health,2026-11-30
+P178279,MG,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178282,RW,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178296,HT,Latin America and Caribbean,2022,,true,,sectoral,health,2026-11-30
+P178320,CR,Latin America and Caribbean,2022,,true,,sectoral,health,2026-11-30
+P178530,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,health,2026-11-30
+P178540,TN,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,health,2026-11-30
+P178567,BR,Latin America and Caribbean,2024,,true,,sectoral,health,2026-11-30
+P178587,LB,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,health,2026-11-30
+P178615,KM,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178633,3E,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178665,RY,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,health,2026-11-30
+P178755,HT,Latin America and Caribbean,2022,,true,,sectoral,health,2026-11-30
+P178775,AF,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,health,2026-11-30
+P178816,ZR,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178817,UA,Europe and Central Asia,2022,,true,,sectoral,health,2026-11-30
+P178821,ET,Eastern and Southern Africa,2022,,true,,sectoral,health,2026-11-30
+P178831,TJ,Europe and Central Asia,2024,,true,,sectoral,health,2026-11-30
+P178876,SO,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P178894,NE,Western and Central Africa,2022,,true,,sectoral,health,2026-11-30
+P179078,3W,Western and Central Africa,2024,,true,,sectoral,health,2026-11-30
+P179337,IN,South Asia,2023,,true,,sectoral,health,2026-11-30
+P179499,RW,Eastern and Southern Africa,2023,,true,,sectoral,health,2026-11-30
+P179509,GW,Western and Central Africa,2025,,true,,sectoral,health,2026-11-30
+P179550,CI,Western and Central Africa,2023,,true,,sectoral,health,2026-11-30
+P179558,MR,Western and Central Africa,2024,,true,,sectoral,health,2026-11-30
+P179592,TP,East Asia and Pacific,2023,,true,,sectoral,health,2026-11-30
+P179698,KE,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P179831,XK,Europe and Central Asia,2024,,true,,sectoral,health,2026-11-30
+P180039,TD,Western and Central Africa,2023,,true,,sectoral,health,2026-11-30
+P180051,ST,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P180127,3E,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P180160,ZW,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P180245,UA,Europe and Central Asia,2023,,true,,sectoral,health,2026-11-30
+P180263,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,health,2026-11-30
+P180277,SS,Eastern and Southern Africa,2023,,true,,sectoral,health,2026-11-30
+P180306,MD,Europe and Central Asia,2024,,true,,sectoral,health,2026-11-30
+P180349,DO,Latin America and Caribbean,2024,,true,,sectoral,health,2026-11-30
+P180475,HN,Latin America and Caribbean,2023,,true,,sectoral,health,2026-11-30
+P180539,BF,Western and Central Africa,2025,,true,,sectoral,health,2026-11-30
+P180619,RS,Europe and Central Asia,2024,,true,,sectoral,health,2026-11-30
+P180631,AO,Eastern and Southern Africa,2023,,true,,sectoral,health,2026-11-30
+P180680,TD,Western and Central Africa,2023,,true,,sectoral,health,2026-11-30
+P180781,TR,Europe and Central Asia,2025,,true,,sectoral,health,2026-11-30
+P180811,ID,East Asia and Pacific,2024,,true,,sectoral,health,2026-11-30
+P180854,SX,Latin America and Caribbean,2024,,true,,sectoral,health,2026-11-30
+P180965,TO,East Asia and Pacific,2025,,true,,sectoral,health,2026-11-30
+P181056,SN,Western and Central Africa,2023,,true,,sectoral,health,2026-11-30
+P181161,GM,Western and Central Africa,2023,,true,,sectoral,health,2026-11-30
+P181317,RY,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,true,,sectoral,health,2026-11-30
+P181378,AF,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,true,,sectoral,health,2026-11-30
+P181385,SS,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P181529,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,true,,sectoral,health,2026-11-30
+P181561,CF,Western and Central Africa,2024,,true,,sectoral,health,2026-11-30
+P181564,LK,South Asia,2024,,true,,sectoral,health,2026-11-30
+P181574,CF,Western and Central Africa,2024,,true,,sectoral,health,2026-11-30
+P181633,RY,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,health,2026-11-30
+P181659,GM,Western and Central Africa,2024,,true,,sectoral,health,2026-11-30
+P503036,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,true,,sectoral,health,2026-11-30
+P503763,PH,East Asia and Pacific,2025,,true,,sectoral,health,2026-11-30
+P503776,ML,Western and Central Africa,2024,,true,,sectoral,health,2026-11-30
+P504531,BI,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P504532,ZR,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P504629,SD,Eastern and Southern Africa,2025,,true,,sectoral,health,2026-11-30
+P504764,RW,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P505188,ZM,Eastern and Southern Africa,2024,,true,,sectoral,health,2026-11-30
+P506486,SV,Latin America and Caribbean,2025,,true,,sectoral,health,2026-11-30
+P507385,AO,Eastern and Southern Africa,2026,,true,,sectoral,health,2026-11-30
+P507935,NG,Western and Central Africa,2025,,true,,sectoral,health,2026-11-30
+P508003,NG,Western and Central Africa,2026,,true,,sectoral,health,2026-11-30
+P508089,MM,East Asia and Pacific,2025,,true,,sectoral,health,2026-11-30
+P508693,GY,Latin America and Caribbean,2025,,true,,sectoral,health,2026-11-30
+P508811,ID,East Asia and Pacific,2026,,true,,sectoral,health,2026-11-30
+P508837,3W,Western and Central Africa,2026,,true,,sectoral,health,2026-11-30
+P508917,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,health,2026-11-30
+P162635,KG,Europe and Central Asia,2018,,true,,sectoral,urban,2026-11-30
+P164906,TZ,Eastern and Southern Africa,2022,,true,,sectoral,urban,2026-11-30
+P165017,RW,Eastern and Southern Africa,2021,,true,,sectoral,urban,2026-11-30
+P165870,HT,Latin America and Caribbean,2019,,true,,sectoral,urban,2026-11-30
+P166538,SN,Western and Central Africa,2018,,true,,sectoral,urban,2026-11-30
+P167428,KG,Europe and Central Asia,2020,,true,,sectoral,urban,2026-11-30
+P169425,TZ,Eastern and Southern Africa,2023,,true,,sectoral,urban,2026-11-30
+P169669,LA,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P169718,LR,Western and Central Africa,2022,,true,,sectoral,urban,2026-11-30
+P170922,SO,Eastern and Southern Africa,2020,,true,,sectoral,urban,2026-11-30
+P171040,MZ,Eastern and Southern Africa,2020,,true,,sectoral,urban,2026-11-30
+P171189,TZ,Eastern and Southern Africa,2022,,true,,sectoral,urban,2026-11-30
+P171361,KM,Eastern and Southern Africa,2020,,true,,sectoral,urban,2026-11-30
+P171438,AL,Europe and Central Asia,2022,,true,,sectoral,urban,2026-11-30
+P171658,ML,Western and Central Africa,2023,,true,,sectoral,urban,2026-11-30
+P172945,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,urban,2026-11-30
+P173025,TR,Europe and Central Asia,2023,,true,,sectoral,urban,2026-11-30
+P173278,VU,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P173312,BD,South Asia,2022,,true,,sectoral,urban,2026-11-30
+P173316,CN,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P173446,ID,East Asia and Pacific,2023,,true,,sectoral,urban,2026-11-30
+P173671,ID,East Asia and Pacific,2023,,true,,sectoral,urban,2026-11-30
+P174157,VN,East Asia and Pacific,2023,,true,,sectoral,urban,2026-11-30
+P174434,TO,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P174937,BD,South Asia,2022,,true,,sectoral,urban,2026-11-30
+P175266,MZ,Eastern and Southern Africa,2022,,true,,sectoral,urban,2026-11-30
+P175320,PY,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P175404,SX,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P175587,KG,Europe and Central Asia,2022,,true,,sectoral,urban,2026-11-30
+P175720,GD,Latin America and Caribbean,2022,,true,,sectoral,urban,2026-11-30
+P175728,IN,South Asia,2023,,true,,sectoral,urban,2026-11-30
+P175791,RY,"Middle East, North Africa, Afghanistan, and Pakistan",2021,,true,,sectoral,urban,2026-11-30
+P175857,NE,Western and Central Africa,2022,,true,,sectoral,urban,2026-11-30
+P175977,HN,Latin America and Caribbean,2021,,true,,sectoral,urban,2026-11-30
+P176327,ET,Eastern and Southern Africa,2023,,true,,sectoral,urban,2026-11-30
+P176577,LB,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,urban,2026-11-30
+P176581,DO,Latin America and Caribbean,2022,,true,,sectoral,urban,2026-11-30
+P176608,TR,Europe and Central Asia,2022,,true,,sectoral,urban,2026-11-30
+P176702,KI,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P176943,VC,Latin America and Caribbean,2022,,true,,sectoral,urban,2026-11-30
+P177031,SL,Western and Central Africa,2022,,true,,sectoral,urban,2026-11-30
+P177044,TD,Western and Central Africa,2023,,true,,sectoral,urban,2026-11-30
+P177062,CI,Western and Central Africa,2023,,true,,sectoral,urban,2026-11-30
+P177093,SS,Eastern and Southern Africa,2022,,true,,sectoral,urban,2026-11-30
+P177124,MH,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P177146,BI,Eastern and Southern Africa,2024,,true,,sectoral,urban,2026-11-30
+P177163,TD,Western and Central Africa,2023,,true,,sectoral,urban,2026-11-30
+P177185,KH,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P177247,RW,Eastern and Southern Africa,2022,,true,,sectoral,urban,2026-11-30
+P177372,GA,Western and Central Africa,2025,,true,,sectoral,urban,2026-11-30
+P177779,TJ,Europe and Central Asia,2022,,true,,sectoral,urban,2026-11-30
+P178049,CR,Latin America and Caribbean,2024,,true,,sectoral,urban,2026-11-30
+P178070,MZ,Eastern and Southern Africa,2022,,true,,sectoral,urban,2026-11-30
+P178072,BR,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P178270,RY,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,true,,sectoral,urban,2026-11-30
+P178710,6L,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P178723,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,urban,2026-11-30
+P178747,HT,Latin America and Caribbean,2022,,true,,sectoral,urban,2026-11-30
+P178774,CF,Western and Central Africa,2025,,true,,sectoral,urban,2026-11-30
+P178778,GH,Western and Central Africa,2023,,true,,sectoral,urban,2026-11-30
+P178848,TO,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P178849,TO,East Asia and Pacific,2022,,true,,sectoral,urban,2026-11-30
+P178887,SO,Eastern and Southern Africa,2022,,true,,sectoral,urban,2026-11-30
+P178985,BD,South Asia,2024,,true,,sectoral,urban,2026-11-30
+P179056,SX,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P179190,CG,Western and Central Africa,2026,,true,,sectoral,urban,2026-11-30
+P179217,TR,Europe and Central Asia,2023,,true,,sectoral,urban,2026-11-30
+P179292,ZR,Eastern and Southern Africa,2023,,true,,sectoral,urban,2026-11-30
+P179636,AR,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P179642,JM,Latin America and Caribbean,2024,,true,,sectoral,urban,2026-11-30
+P179749,IN,South Asia,2024,,true,,sectoral,urban,2026-11-30
+P179775,SO,Eastern and Southern Africa,2023,,true,,sectoral,urban,2026-11-30
+P179981,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,urban,2026-11-30
+P180008,PK,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,urban,2026-11-30
+P180163,DO,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P180203,SN,Western and Central Africa,2023,,true,,sectoral,urban,2026-11-30
+P180298,TZ,Eastern and Southern Africa,2024,,true,,sectoral,urban,2026-11-30
+P180361,EC,Latin America and Caribbean,2024,,true,,sectoral,urban,2026-11-30
+P180365,KG,Europe and Central Asia,2023,,true,,sectoral,urban,2026-11-30
+P180409,BA,Europe and Central Asia,2024,,true,,sectoral,urban,2026-11-30
+P180531,RO,Europe and Central Asia,2023,,true,,sectoral,urban,2026-11-30
+P180605,HR,Europe and Central Asia,2024,,true,,sectoral,urban,2026-11-30
+P180785,SS,Eastern and Southern Africa,2023,,true,,sectoral,urban,2026-11-30
+P180849,TR,Europe and Central Asia,2023,,true,,sectoral,urban,2026-11-30
+P180860,ID,East Asia and Pacific,2025,,true,,sectoral,urban,2026-11-30
+P180884,CM,Western and Central Africa,2025,,true,,sectoral,urban,2026-11-30
+P180936,PH,East Asia and Pacific,2024,,true,,sectoral,urban,2026-11-30
+P181053,RY,"Middle East, North Africa, Afghanistan, and Pakistan",2023,,true,,sectoral,urban,2026-11-30
+P181090,TO,East Asia and Pacific,2025,,true,,sectoral,urban,2026-11-30
+P181157,NI,Latin America and Caribbean,2023,,true,,sectoral,urban,2026-11-30
+P181200,UA,Europe and Central Asia,2024,,true,,sectoral,urban,2026-11-30
+P181243,SC,Eastern and Southern Africa,2024,,true,,sectoral,urban,2026-11-30
+P181248,NG,Western and Central Africa,2026,,true,,sectoral,urban,2026-11-30
+P181308,MW,Eastern and Southern Africa,2024,,true,,sectoral,urban,2026-11-30
+P181311,MR,Western and Central Africa,2024,,true,,sectoral,urban,2026-11-30
+P181374,MZ,Eastern and Southern Africa,2024,,true,,sectoral,urban,2026-11-30
+P181512,SO,Eastern and Southern Africa,2024,,true,,sectoral,urban,2026-11-30
+P181645,DM,Latin America and Caribbean,2025,,true,,sectoral,urban,2026-11-30
+P181650,MG,Eastern and Southern Africa,2024,,true,,sectoral,urban,2026-11-30
+P181678,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,true,,sectoral,urban,2026-11-30
+P500392,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,urban,2026-11-30
+P500611,RS,Europe and Central Asia,2024,,true,,sectoral,urban,2026-11-30
+P501274,BD,South Asia,2024,,true,,sectoral,urban,2026-11-30
+P503393,GY,Latin America and Caribbean,2024,,true,,sectoral,urban,2026-11-30
+P504278,MD,Europe and Central Asia,2025,,true,,sectoral,urban,2026-11-30
+P504282,AM,Europe and Central Asia,2025,,true,,sectoral,urban,2026-11-30
+P504548,SR,Latin America and Caribbean,2025,,true,,sectoral,urban,2026-11-30
+P504998,LC,Latin America and Caribbean,2026,,true,,sectoral,urban,2026-11-30
+P506340,IN,South Asia,2027,,true,,sectoral,urban,2026-11-30
+P506803,UZ,Europe and Central Asia,2025,,true,,sectoral,urban,2026-11-30
+P506807,CN,East Asia and Pacific,2025,,true,,sectoral,urban,2026-11-30
+P507190,BB,Latin America and Caribbean,2025,,true,,sectoral,urban,2026-11-30
+P507316,VC,Latin America and Caribbean,2025,,true,,sectoral,urban,2026-11-30
+P507514,GZ,"Middle East, North Africa, Afghanistan, and Pakistan",2026,,true,,sectoral,urban,2026-11-30
+P507749,WS,East Asia and Pacific,2026,,true,,sectoral,urban,2026-11-30
+P508058,BD,South Asia,2025,,true,,sectoral,urban,2026-11-30
+P508170,TR,Europe and Central Asia,2026,,true,,sectoral,urban,2026-11-30
+P508221,BR,Latin America and Caribbean,2027,,true,,sectoral,urban,2026-11-30
+P508310,AM,Europe and Central Asia,2026,,true,,sectoral,urban,2026-11-30
+P508410,ZR,Eastern and Southern Africa,2025,,true,,sectoral,urban,2026-11-30
+P509428,LB,"Middle East, North Africa, Afghanistan, and Pakistan",2025,,true,,sectoral,urban,2026-11-30

@@ -19,11 +19,13 @@ from wbg_portfolio import common  # noqa: E402
 from wbg_portfolio.paths import data_root, where  # noqa: E402
 
 from wbg_portfolio.text_rules import fold_chars                       # noqa: E402
-from wbg_portfolio.keys import name_key                                 # noqa: E402
+from wbg_portfolio.keys import name_key, normal_number, COMPONENT_PREFIX   # noqa: E402
 from wbg_portfolio.dates import iso_date                                # noqa: E402
 from wbg_portfolio import plan_table                                        # noqa: E402
 from wbg_portfolio import glue                                              # noqa: E402
 from wbg_portfolio import links                                             # noqa: E402
+from wbg_portfolio import panel                                             # noqa: E402
+from wbg_portfolio import plan_pdf                                          # noqa: E402
 
 CLEAN_VERSION = "proc-clean-11"
 
@@ -117,8 +119,50 @@ CELL_HEAD = re.compile(
     rf"^\s*(?:(?:Single Stage\s*-\s*(?:One|Two)(?:\s*E(?:nvelope)?)?|{_APPROACH_WORDS}l?)\s*)+")
 COMP_NUMBER = re.compile(r"^(?:(?:Component|Composante|Componente|Comp\.?)\s*)?"
                          r"(\d{1,2}(?:\.\d{1,2})?)\s*[.:)\-–]?\s+(?=\S)", re.I)
+# A lettered number ('Component A', 'A.1 Name', 'A. Name'): a letter alone is a number only
+# after the word 'Component' or with a dot or colon, since 'A plan for ...' is not one.
+COMP_LETTER = re.compile(
+    r"^(?:(?:Component|Composante|Componente|Comp\.?)\s*"
+    r"((?-i:[A-Z](?:\.?\d{1,2})?|[IVX]{2,4}(?:\.\d{1,2})?))(?![A-Za-z\d])\s*[.:)\-–]?\s+(?=\S)"
+    r"|((?-i:[A-Z]\.\d{1,2}|[A-Z](?=[.:)])|[IVX]{2,4}(?=[.:)])))[.:)\-–]?\s+(?=\S))", re.I)
 COMP_NAMED = re.compile(r"\b(?:Component|Composante|Componente|Comp\.)\s*"
                         r"(\d{1,2}(?:\.\d{1,2})?)\b", re.I)
+COMP_NAMED_LETTER = re.compile(
+    r"\b(?:Component|Composante|Componente|Comp\.)\s*"
+    r"((?-i:[A-Z](?:\.?\d{1,2})?|[IVX]{2,4}(?:\.\d{1,2})?))(?![A-Za-z\d])", re.I)
+
+
+class _Num:
+    """A plan's component number found in text: what match.group(1) and .end() give."""
+
+    def __init__(self, m, group, bare=False):
+        self.m, self._g = m, group
+        self.bare = bare                       # a letter read without the word 'Component'
+
+    def group(self, _=1):
+        return normal_number(self.m.group(self._g))
+
+    def end(self):
+        return self.m.end()
+
+
+def comp_number(text):
+    """The component number a plan cell opens with ('Component 2', '2.1 Name', 'Component
+    A', 'A.1 Name', 'A. Name'), as an object with group(1) and end(), or None."""
+    m = COMP_NUMBER.match(text)
+    if m:
+        return _Num(m, 1)
+    m = COMP_LETTER.match(text)
+    return _Num(m, 1 if m.group(1) else 2, bare=not m.group(1)) if m else None
+
+
+def comp_named(text):
+    """The first 'Component N' (N digits, a letter or a numeral) a text names."""
+    m = COMP_NAMED.search(text)
+    n = COMP_NAMED_LETTER.search(text)
+    if m and (not n or m.start() <= n.start()):
+        return _Num(m, 1)
+    return _Num(n, 1) if n else None
 
 
 def split_cells(desc):
@@ -159,8 +203,7 @@ class Components:
         self.by_project = defaultdict(list)
         seen = set()
         for r in sorted(rows, key=lambda r: (r.get("disclosure_date") or ""), reverse=True):
-            name = re.sub(r"^(?:Component|Sub-?component)\s*\d+(?:\.\d+)?\s*[.:\-\u2013]?\s*",
-                          "", r.get("name") or "", flags=re.I).strip()
+            name = COMPONENT_PREFIX.sub("", r.get("name") or "", count=1).strip()
             for pid in (r.get("project_ids") or "").split("|"):
                 key = (pid, name_key(name))
                 if not pid or len(key[1]) < 4 or key in seen:
@@ -192,12 +235,30 @@ class Components:
         num, (name, doc) = next(iter(found.items()))
         return num, name, doc
 
+    def plan_number(self, pid, text):
+        """comp_number(text) for this project's plan. A bare lettered start ('J. Smith Consulting',
+        'A. Supply of laptops', 'B) Works') is a component only when the project's appraisal
+        documents have that lettered component, and never when only one capitalised word follows
+        it (a person's initial and surname)."""
+        m = comp_number(text)
+        if m is None or not m.bare:
+            return m
+        letter = m.group(1).split(".")[0]
+        if letter.isdigit():
+            return m
+        rest = text[m.end():].strip()
+        initial = m.group(1).isalpha() and text[:m.end()].lstrip()[1:2] == "."          # 'J. Smith'
+        if initial and re.fullmatch(r"(?-i:[A-Z][a-zà-ÿ'’\-]+)", rest):
+            return None
+        have = {n.split(".")[0].upper() for n, *_ in self.by_project.get(pid, ())}
+        return m if letter.upper() in have else None
+
     def strip_tail(self, pid, desc):
         """A component at the end of a description: (description, component)."""
         starts = [m.start() for m in re.finditer(r"(?:(?<=\s)|^)\S", desc)]
         for p in starts[2:]:
             seg = desc[p:]
-            m = COMP_NUMBER.match(seg)
+            m = self.plan_number(pid, seg)
             rest = seg[m.end():] if m else seg
             flat = _flat(rest)
             if len(flat) < 12:
@@ -215,7 +276,7 @@ class Components:
         hit = self._by_name(pid, _flat(cells), partial_ok=True)
         if hit:
             return hit[0], hit[1], "name_match", hit[2]
-        m = COMP_NAMED.search(cells) or COMP_NUMBER.match(cells)
+        m = comp_named(cells) or self.plan_number(pid, cells)
         if not m:
             return None
         # The plan's own number.
@@ -651,6 +712,98 @@ def clean_packages(rows, counters, vocab=None, names=None, comps=None):
     return out
 
 
+PDF_KEYS = ("plan_pdf_plans_read", "plan_pdf_plans_accepted", "plan_pdf_plans_rejected_by_guard",
+            "packages_component_from_plan_pdf", "packages_amount_from_plan_pdf",
+            "packages_plan_pdf_component_disagrees")
+PDF_LINE = ("plan PDF: {plan_pdf_plans_read} plans read, {plan_pdf_plans_accepted} accepted, "
+            "{plan_pdf_plans_rejected_by_guard} rejected by the guard; packages that gained a component "
+            "{packages_component_from_plan_pdf}, an amount {packages_amount_from_plan_pdf}; "
+            "component disagreements kept as the text reading had them "
+            "{packages_plan_pdf_component_disagrees}\n")
+
+
+def _components_differ(today_number, today_name, found):
+    """Whether the PDF's component (number, name, ...) names another component than the text
+    reading's: by number when both have one, else by name."""
+    if today_number and found[0]:
+        return today_number != found[0]
+    if today_name and found[1]:
+        return _flat(today_name) != _flat(found[1])
+    return False
+
+
+def merge_plan_pdf(packages, pdf, comps, min_share, counters):
+    """Fill what the text reading left blank from the plan PDF's own columns.
+
+    packages: the cleaned rows of every plan version (before dedupe); pdf: {plan document id:
+    {"rows": [...], "unread": n}} from plan_pdf.read_all. A package is matched to a PDF row
+    by plan document and normalised borrower reference. Per plan document:
+
+    - Guard: the PDF's table is used only when at least min_share of its data rows carry a
+      reference that is one of this plan's packages (rows whose reference could not be read
+      count against it). A plan whose cell text is scrambled reads no reference and is
+      rejected.
+    - A reference printed twice in the PDF, or by two packages of the plan, is not matched
+      (nothing is linked on a guess).
+    - Component: only where the text reading found none. The PDF's cell goes through
+      Components.in_cells, the matcher the text reading uses; component_source is "plan_pdf".
+      Where the text reading has one and the PDF names another, the text reading stays and
+      the disagreement is counted.
+    - Estimated amount: only where the text reading has none (neither the plan's cell nor the
+      description's figure); amount_source is "plan_pdf". A different amount is counted.
+    Nothing the text reading produced is overwritten."""
+    by_doc = defaultdict(list)
+    for r in packages:
+        by_doc[r["plan_version"]].append(r)
+    for doc in sorted(pdf):
+        rows = by_doc.get(doc)
+        if not rows:
+            counters["plan_pdf_not_in_any_plan"] += 1
+            continue
+        counters["plan_pdf_plans_read"] += 1
+        data_rows = pdf[doc]["rows"]
+        keys = Counter(plan_pdf.ref_key(norm_ref(r["borrower_ref"])) for r in rows)
+        total = len(data_rows) + int(pdf[doc].get("unread") or 0)
+        hit = sum(1 for d in data_rows if d["ref_key"] in keys)
+        counters["plan_pdf_rows_read"] += total
+        counters[f"plan_pdf_plan {doc}: rows read"] = total
+        counters[f"plan_pdf_plan {doc}: rows matched"] = hit
+        counters[f"plan_pdf_plan {doc}: packages"] = len(rows)
+        if not total or hit / total < min_share:
+            counters[f"plan_pdf_plan {doc}: rejected by the guard"] = 1
+            counters["plan_pdf_plans_rejected_by_guard"] += 1
+            counters["plan_pdf_rows_in_rejected_plans"] += total
+            continue
+        counters["plan_pdf_plans_accepted"] += 1
+        counters["plan_pdf_rows_matched"] += hit
+        printed = Counter(d["ref_key"] for d in data_rows)
+        by_key = {d["ref_key"]: d for d in data_rows if printed[d["ref_key"]] == 1}
+        for r in rows:
+            key = plan_pdf.ref_key(norm_ref(r["borrower_ref"]))
+            d = by_key.get(key)
+            if d is None or keys[key] != 1:
+                if key in printed:
+                    counters["plan_pdf_rows_ambiguous_reference"] += 1
+                continue
+            cell = d["component_cell"]
+            found = comps.in_cells(r["project_id"], cell) if cell else None
+            if r["component_number"] or r["component"]:
+                if found and _components_differ(r["component_number"], r["component"], found):
+                    r["_plan_pdf_disagrees"] = 1
+                    counters[f"plan_pdf_plan {doc}: component disagreements"] += 1
+            elif found:
+                r["component_number"], r["component"] = found[0], found[1]
+                r["component_source"], r["component_doc_id"] = "plan_pdf", found[3]
+                counters[f"plan_pdf_plan {doc}: components filled"] += 1
+            if d["amount"]:
+                if not r["estimated_amount"]:
+                    r["estimated_amount"] = d["amount"]
+                    r["amount_source"] = "plan_pdf"
+                    counters[f"plan_pdf_plan {doc}: amounts filled"] += 1
+                elif float(r["estimated_amount"]) != float(d["amount"]):
+                    r["_plan_pdf_amount_differs"] = 1
+
+
 def dedupe_packages(rows, counters):
     """One row per package: the newest plan version's row, whole."""
     # The key is the normalised reference ('EDGE- G13' and 'EDGE-G13' are one package).
@@ -843,7 +996,20 @@ def main():
         + [r["description"] for r in awards_raw], args.data)
     comps = read_components(args.data)
     packages = clean_packages(pkg_raw, counters, vocab, names, comps)
+    # The plan PDFs worth reading: the plan documents the published table draws on, one row
+    # per package. A plan version the table never keeps can fill nothing. Found with the
+    # dedupe's own grouping, on a copy, so this run's rows and counters are untouched.
+    docs = {r["plan_version"] for r in
+            dedupe_packages([dict(r) for r in packages], Counter())[0]}
+    # The plan PDF's own columns fill what the text reading left blank (never overwrite).
+    merge_plan_pdf(packages, plan_pdf.read_all(args.data, only=docs), comps,
+                   float(panel.require("plan_pdf.min_match_share")), counters)
     kept, superseded = dedupe_packages(packages, counters)
+    for r in kept:
+        counters["packages_component_from_plan_pdf"] += r["component_source"] == "plan_pdf"
+        counters["packages_amount_from_plan_pdf"] += r["amount_source"] == "plan_pdf"
+        counters["packages_plan_pdf_component_disagrees"] += r.get("_plan_pdf_disagrees", 0)
+        counters["packages_plan_pdf_amount_differs"] += r.get("_plan_pdf_amount_differs", 0)
     notices = clean_notices(notices_raw, counters, vocab, names)
     awards = clean_awards(awards_raw, counters, vocab, names)
     links.link_all(notices, kept, counters, "notices")
@@ -876,6 +1042,7 @@ def main():
                  f"{counters['amount_read_from_text']:,}\n")
         fh.write(f"dates read out of the description text:   "
                  f"{counters['date_read_from_text']:,}\n")
+        fh.write(PDF_LINE.format(**{k: counters[k] for k in PDF_KEYS}))
         fh.write("\nvalue coverage on the packages written:\n")
         for field in ("category", "method", "status"):
             fh.write(f"  {field:<10} distinct={counters[f'{field}_values']:<5}"
@@ -889,9 +1056,10 @@ def main():
     print(f"packages {counters['packages_out']:,} (from {counters['packages_in']:,} "
           f"rows), superseded {counters['package_versions_superseded']:,}")
     print(f"notices {counters['notices_in']:,}  awards {counters['awards_in']:,}")
+    print(PDF_LINE.format(**{k: counters[k] for k in PDF_KEYS}), end="")
     print(f"wrote {proc}/{{packages,notices,awards,superseded_packages}}.csv")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(common.exit_status(main()))

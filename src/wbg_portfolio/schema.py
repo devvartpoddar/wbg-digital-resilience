@@ -41,7 +41,7 @@ RENAME = {
     "raw_start": "pdf_text_start_offset", "raw_end": "pdf_text_end_offset",
     "for_model": "is_for_model", "list_item": "is_list_item", "active": "is_active",
     "code_dirty": "has_uncommitted_code", "sent": "was_sent_to_model", "asked": "was_asked",
-    "committed": "is_committed",
+    "committed": "is_committed", "measure_rule": "passes_measure_rule",
     "part": "part_number",
     "borrower_ref": "borrower_reference", "borrower_ref_norm": "borrower_reference_normalised",
     "description_match": "description_match_key", "description_lang": "description_language",
@@ -83,14 +83,16 @@ RENAME_IN = {
 
 # Types by column name (after renaming). Anything not here is text, except
 # *_date -> date and *_at -> timestamptz.
-INTEGER = {"ordinal", "asset_rank", "text_start_offset", "text_end_offset", "pdf_text_start_offset",
+INTEGER = {"ordinal", "asset_rank", "level_rank", "best_link_rank", "sentences", "documents",
+           "linked_packages", "strong_packages", "text_start_offset", "text_end_offset", "pdf_text_start_offset",
            "pdf_text_end_offset", "word_count", "character_count", "row_count", "page_from",
            "page_to", "page_number", "part_number", "approval_fiscal_year", "pdf_size_bytes",
            "word_repair_count", "embedding_rank", "query_count", "queries_agreeing_count",
-           "units_hit_count", "most_likely_grade", "feedback_round",
+           "units_hit_count", "most_likely_grade", "feedback_round", "second_grade",
            "paragraphs", "packages", "notices", "awards", "sentences_embedded",
-           "template_project_count", "cosine_rank", "graded_units", "measure_rank", "grade",
-           "graded_yes", "graded_no", "positives", "calls", "units_seen", "units_graded"}
+           "template_project_count", "cosine_rank", "graded_units", "grade",
+           "graded_yes", "graded_no", "positives", "calls", "units_seen", "units_graded",
+           "n_sentences"}
 NUMERIC = {"estimated_amount_usd", "actual_amount_usd", "total_amount_usd", "supplier_amount_usd",
            "cost_usd_millions", "cost_before_restructuring_usd_millions",
            "commitment_usd_millions", "commitment_v2_usd_millions", "commitment_v3_usd_millions",
@@ -100,21 +102,21 @@ NUMERIC = {"estimated_amount_usd", "actual_amount_usd", "total_amount_usd", "sup
            "probability_grade_2", "probability_grade_3",
            "posterior_probability", "best_type_probability", "weight", "gate", "share_lost",
            "cost_usd", "seconds", "stratum_size", "stratum_drawn",
-           "model_cost_usd", "precision", "recall", "measure_cosine",
+           "model_cost_usd", "precision", "recall",
            "paragraph_best_asset_probability",
            "unit_best_asset_probability", "linked_asset_probability",
-           "template_wording_share",
-           "cosine", "probability", "p_only_a", "p_only_b", "p_both", "p_neither",
-           "p_keep_a", "p_keep_b", "score_a", "score_b"}
+           "template_wording_share", "score_first", "score_context", "digital_p", "strong_p",
+           "cosine", "probability"}
 BOOLEAN = {"is_for_model", "is_list_item", "is_rebid", "is_placeholder", "in_latest_plan",
            "in_projects_interface", "has_uncommitted_code", "is_active", "included",
-           "was_sent_to_model", "was_asked", "is_committed"}
+           "was_sent_to_model", "was_asked", "is_committed", "passes_measure_rule", "is_digital",
+           "has_asset", "same_type", "package_cancelled", "package_generic"}
 # Pipe-joined lists in the CSV become arrays, which `= ANY(column)` queries without LIKE.
 ARRAY = {"project_ids", "listed_project_ids", "notice_ids", "copy_unit_ids", "matched_patterns",
          "matched_types", "asset_ids_above_threshold", "type_ids_above_threshold",
          "linked_asset_ids",
          "component_mentions",
-         "shared_asset_ids"}
+         "shared_asset_ids", "type_ids", "components"}
 INDEXED = {"document_id", "paragraph_id", "sentence_id", "project_id", "package_id", "notice_id",
            "award_id", "unit_id", "borrower_reference_normalised", "label_id", "label_set",
            "type_id"}
@@ -149,9 +151,9 @@ PROBABILITY_GRADES = {
     "grade_confidence": "The model's own confidence in its answer.",
     "probability_grade_0": "Probability of grade 0 (the passage is not about the label).",
     "probability_grade_1": "Probability of grade 1 (mentioned as background or another party's work).",
-    "probability_grade_2": "Probability of grade 2 (supported, planned or conditional).",
-    "probability_grade_3": "Probability of grade 3 (financed or committed). The four grade probabilities are the model's raw answer, kept as the record: no decision reads them one by one; the decision reads posterior_probability.",
-    "posterior_probability": "The probability every decision reads: the model's probability of grades 2 and 3 through the label's probability layer (src/wbg_portfolio/posterior.py), or that score itself until a sheet graded under the current question has been evaluated. A sentence counts at the label's floor (control panel) or above.",
+    "probability_grade_2": "Probability of grade 2: on the measure scale, the project may finance, deliver or require it (planned, optional or conditional); on the taxonomy scale (assets, digital), partly or as the means. Grade 2 counts (read.grades).",
+    "probability_grade_3": "Probability of grade 3: on the measure scale, the project explicitly finances, delivers or requires it; on the taxonomy scale, what the sentence is about. The four grade probabilities are the model's raw answer, kept as the record: no decision reads them one by one; the decision reads posterior_probability.",
+    "posterior_probability": "The probability every decision reads: the model's probability of grades 2 and 3 (read.grades). The posterior layer is off (posterior.on false), so it equals the first score. A measure decides by the band rule (band.*), an asset at asset.floor.",
     "model_served": "The exact decision-model snapshot that answered.",
 }
 
@@ -161,7 +163,8 @@ TABLES = {
         comment="One row per cohort project: the projects interface record plus the managing "
                 "unit read from its most recent appraisal document.",
         columns={
-            "cohort_set": "Which hand-kept set of the cohort the project is in: digital (its object is a digital asset) or digital_contributor (a digital asset contributes to another sector's object). The filter every report should carry.",
+            "cohort_set": "Which hand-kept set of the cohort the project is in, the first that applies: digital (its object is a digital asset), digital_contributor (a digital asset contributes to another sector's object) or sectoral (an investment project of a sector read in full, whatever it says about digital). The filter every report should carry.",
+            "sector": "The sector lists the project came from, joined by |: energy, education, health, urban. Blank for a digital or digital contributor project on no sector list.",
             "in_projects_interface": "Whether the projects interface had a record for this id.",
             "commitment_usd_millions": "Total commitment, US$ millions, from the projects interface: its v3 form where it gives one, else v2. Not always the current Bank financing: the two forms can disagree, and v3 can show a cancelled amount. See the two columns below.",
             "commitment_v2_usd_millions": "The v2 form's curr_total_commitment, US$ millions: usually the amount at approval, not updated after a cancellation.",
@@ -278,7 +281,7 @@ TABLES = {
             "lot_or_phase_label": "'Lot 2', 'Phase II' or similar taken out of the description.",
             "component_number": "The component the plan names, in the appraisal document's numbering.",
             "component_name": "That component's name.",
-            "component_matched_by": "name_match (the plan's component cell matched a name), number_only (only a number was printed), or blank.",
+            "component_matched_by": "name_match (the plan's component cell matched a name), number_only (only a number was printed), plan_pdf (the text reading found none; the plan PDF's own Component column gave it), or blank.",
             "component_document_id": "The document whose component list gave the number.",
             "word_repair_count": "Words re-joined by the word repair (src/wbg_portfolio/glue.py).",
             "is_rebid": "The description said rebid, re-tender or relance.",
@@ -296,7 +299,7 @@ TABLES = {
             "planned_date": "What the plan records.",
             "revised_date": "The revised date the plan records.",
             "estimated_amount_usd": "The plan's estimated amount; see amount_source. US$ when currency is USD.",
-            "amount_source": "plan (the Estimated Amount cell) or description (a figure inside the description).",
+            "amount_source": "plan (the Estimated Amount cell), description (a figure inside the description) or plan_pdf (neither of those; the plan PDF's Estimated Amount column).",
             "actual_amount_usd": "The plan's actual amount, newest version; a blank stays blank and a zero stays zero.",
             "plan_document_id": "The newest plan version that lists the package.",
             "plan_disclosure_date": "That plan's disclosure date.",
@@ -350,7 +353,7 @@ TABLES = {
             "is_active": "Whether the label is searched and graded.",
             "version": "The hand-kept version of the row.",
             "family": "The family the measure belongs to (climate, cloud_data): measures of different "
-                      "families are never pair-checked against each other and are shown apart. Empty for the assets.",
+                      "the app shows measures of one family together. Empty for the assets.",
             "folder": "Where the set lives in git.",
         }),
     "search_paragraphs": dict(
@@ -386,9 +389,10 @@ TABLES = {
         foreign=[("unit_id", "search_units", "unit_id"),
                  ("paragraph_id", "paragraphs", "paragraph_id")],
         comment="One unit seen by a measure run: the decision model's answer (the probability "
-                "of each grade: 0 not described, 1 background, 2 planned, 3 committed), the "
-                "posterior probability of grades 2 and 3 every decision reads, whether it "
-                "counts (is_committed), and the asset it links to.",
+                "of each grade: 0 not described, 1 background, 2 the project may finance it, 3 it explicitly "
+                "does), the probability of grades 2 and 3 every decision reads, whether it "
+                "is kept (is_committed: it passes the measure rule and is digital; a kept pair is planned or "
+                "committed, since grade 2 counts), and the asset it links to.",
         columns=dict(PROBABILITY_GRADES, **{
             "route": "pattern, embedding, both, or feedback (found by a relevance-feedback round).",
             "feedback_round": "0 for the candidate pool; 1 and up for relevance-feedback rounds.",
@@ -397,7 +401,8 @@ TABLES = {
             "matched_patterns": "Pattern ids that matched.",
             "firmness": "activity, outcome or none, from wording lists.",
             "was_sent_to_model": "False when a gate kept the unit from being graded.",
-            "is_committed": "The one decision: posterior_probability at or above the measure's floor (control panel inputs/config/control_panel.csv, floor.<set> else floor.default).",
+            "is_committed": "Kept: the sentence passes the measure rule (passes_measure_rule) and is digital (is_digital). This is what every table, view, download and count of commitments reads.",
+            "passes_measure_rule": "The band rule alone: a first-pass score of band.low or more, with both second looks present, the mean of the first score and the context score at band.context or more and the chat grade at band.second_grade or more (control panel inputs/config/control_panel.csv, band.*). True for a sentence that is not digital too; those are listed in not_digital_findings and are not kept.",
             "paragraph_best_asset_id": "For a sentence whose own best asset is under the control panel's asset.floor: the asset with the highest sum of its own score and the earlier sentences' scores in its paragraph, each weighted by asset.decay per sentence back; empty otherwise.",
             "paragraph_best_asset_probability": "That decayed sum (at most 1).",
             "unit_best_asset_id": "The sentence asset map's best asset for the sentence itself.",
@@ -405,12 +410,19 @@ TABLES = {
             "asset_ids_above_threshold": "The sentence's own assets at the control panel's asset.floor, best first (every one with asset.multiple, else the best).",
             "linked_asset_ids": "Every asset the finding is linked to at its level (asset.multiple), best first; linked_asset_id is the first.",
             "linked_asset_id": "The asset the finding is linked to: the sentence's own (level unit), else the decayed sum over its paragraph's earlier sentences (level paragraph), at the control panel's asset.floor and asset.paragraph_floor.",
-            "linked_asset_level": "unit, paragraph or none.",
+            "linked_asset_level": "unit, second_look (the chat model's second look), paragraph or none.",
             "linked_asset_probability": "The probability behind the link.",
+            "score_first": "The first-pass score the band rule reads: the probability the sentence is graded 2 or 3 (the project may finance it, or explicitly does), asked alone.",
+            "score_context": "The decision model's score for the same question asked with the paragraph beside the sentence; empty unless the pair's first-pass score was asked about (band.ask_low or more). Model-graded, not person-graded.",
+            "second_grade": "The chat model's grade 0 to 3 for the pair, asked in the band; empty otherwise. Reading is the model's: a missing second look never counts as yes.",
+            "is_digital": "True when the digital question (the sentence with its paragraph beside it, asked once whatever the measure) scores digital.floor or more. A sentence is kept (is_committed) only when this is true.",
+            "digital_p": "The digital question's score: P(2)+P(3) on the taxonomy's 0-3 scale (how far the sentence, read with its paragraph, is about a digital technology); empty when not asked. It is asked of every sentence with a first-pass score of band.ask_low or more for some measure.",
+            "instrument": "investment or policy, the chat model's reading of the kept sentence (flags.csv, policy); empty when not asked yet. Policy is not an asset, but a policy sentence can be about an asset and then carries it.",
             "model_cost_usd": "What the stored answers for this unit cost, US$.",
             "type_ids_above_threshold": "The unit's types (one fit question per type in analysis/labels/<set>_types.csv: yes, unsure or no): every type whose P(yes), through the types' layer once fitted, reaches the control panel's floor.types (the likeliest only without types.multiple); empty when none does or no list exists yet.",
             "best_type_id": "The likeliest type.",
             "best_type_probability": "Its probability.",
+            "type_placed": "For a kept sentence no type reached when each was asked on its own: the one type the chat model placed it under when shown the whole list (blank: not asked, or it answered that none fits). It counts as the sentence's type only when types.place_use is on.",
             "template_project_count": "As in search_units: other projects printing the same words.",
             "template_wording_share": "As in search_units: share of six-word runs shared with two or more other projects.",
             "copy_unit_ids": "Units in other documents that print the same text.",
@@ -418,14 +430,39 @@ TABLES = {
         })),
     "measure_types": dict(
         key=("label_set", "label_id", "type_id"), foreign=[],
-        comment="A measure's approved types (its clusters): proposed by a generative model "
-                "from the committed units, approved by a person in analysis/labels/"
-                "<set>_types.csv, assigned by the decision model with one fit question per type, yes, unsure or no (src/wbg_portfolio/kinds.py); a unit has every type whose probability reaches floor.types.",
+        comment="A measure's types: the list a person wrote in analysis/labels/<set>_types.csv, or, where "
+                "there is none, the list the chat model proposed from the kept sentences "
+                "(data/types/<set>_types.csv), used as soon as it is stored; no person approves it first. "
+                "The types the gap step proposes for sentences no listed type reaches are marked as proposed: "
+                "their id and name start with OTH. Each kept sentence is asked one fit question per type "
+                "(yes, unsure or no; questions.type_question) by the decision model; a unit has every type "
+                "whose probability reaches floor.types.",
         columns={"type_name": "The name shown (display_name in the file when given, else "
                               "the name the model was asked with).",
                  "definition": "The definition the decision model was given.",
                  "merged_from": "Type ids the file merges into this one (merge_into), "
                                 "pipe-separated; their yes answers count as this type's."}),
+    "asset_subtypes": dict(
+        key=("asset_id", "subtype_id"), foreign=[],
+        comment="The types of each asset (inputs/taxonomy/assets_subtypes.csv, kept by a person), "
+                "one row per asset and type with its name and definition, so unit_assets.subtype_id "
+                "can be read by name. Inactive types are listed too, marked.",
+        columns={"asset_id": "The asset (a label of the assets set) the type belongs to.",
+                 "subtype_id": "The type's id, as unit_assets.subtype_id carries it.",
+                 "subtype_name": "The type's name.",
+                 "definition": "The definition the chat model was shown for the type.",
+                 "is_active": "Whether the type is offered to the chat model.",
+                 "version": "The hand-kept version of the row."}),
+    "flags": dict(
+        key=("flag_id",), foreign=[],
+        comment="The two flags of a sentence, whatever its measure (inputs/taxonomy/flags.csv, kept by "
+                "a person): digital, graded 0-3 by the decision model (how far the sentence is about a "
+                "digital technology; it counts at digital.floor), and policy, investment or policy "
+                "instrument by the chat model; with the definitions the models were given. They are "
+                "definitions, not label sets.",
+        columns={"flag_name": "What the flag says of a sentence.",
+                 "definition": "The definition the model was given.",
+                 "version": "The hand-kept version of the row."}),
     "measure_quality": dict(
         key=("label_set", "question_sha256", "sheet"), foreign=[],
         comment="How well the pipeline decides a measure, against a sheet a person graded "
@@ -434,14 +471,20 @@ TABLES = {
                 "decision (posterior at the floor) against the person's grade 2 or more, "
                 "weighted back to the pool, with recall within the graded pool, not the "
                 "corpus. Only an evaluation sheet (a random draw) measures the dashboards; a "
-                "training sheet holds the hard cases. Quote graded_units beside them.",
+                "training sheet holds the hard cases. Quote graded_units beside them. A holdout "
+                "sheet (./wbg_portfolio check tune) is the holdout half of the evaluation sample, graded "
+                "by three models, for the current settings: the band rule and the digital rule against "
+                "two of three graders giving 2 or 3; recall among the pairs asked (first score 0.3 or more).",
         columns={"version": "The measure's version (its file's version column) when the "
                             "sheet was evaluated.",
                  "question_sha256": "SHA-256 of the exact question the sheet was graded "
                                     "under: a revised definition is a new row.",
-                 "sheet": "evaluation (a random draw by the decision, which fits nothing) or "
+                 "sheet": "holdout (the evaluation sample's holdout half, graded by three models), "
+                          "evaluation (a random draw by the decision, which fits nothing) or "
                           "training (drawn near the floor).",
-                 "graded_units": "Rows the person graded.",
+                 "graded_units": "Rows graded (scope overall: every holdout pair).",
+                 "scope": "measure (the measure's own graded rows) or overall (a holdout sheet's "
+                          "figures over every measure, for a measure with too few holdout rows of its own).",
                  "precision": "Of the units the pipeline counts, the weighted share the person "
                               "graded 2 or more.",
                  "recall": "Of the units the person graded 2 or more, the weighted share the "
@@ -478,61 +521,21 @@ TABLES = {
         key=("package_id", "label_id"),
         foreign=[("package_id", "packages", "package_id"),
                  ("project_id", "projects", "project_id")],
-        comment="Which digital asset a procurement package buys, builds, installs, connects "
-                "or operates: one row per package and asset asked (its best few by cosine "
-                "over the asset taxonomy's phrases), with the decision model's yes "
-                "probability and its posterior (src/wbg_portfolio/link_packages.py). A package has the "
-                "asset when posterior_probability reaches the control panel's link.asset_yes; "
-                "a package may have several.",
+        comment="Which digital asset a procurement package is for: one row per package and "
+                "asset asked (its best few by cosine over the asset taxonomy's phrases), with the "
+                "decision model's score (how far the package is for the asset, P(grades 2, 3)) and "
+                "its posterior (src/wbg_portfolio/checks.py). A package has the asset (has_asset) "
+                "when posterior_probability reaches the control panel's link.asset_yes, or from "
+                "link.asset_band_low when the chat model's second look says yes; a package may have "
+                "several. subtype_id is the type of an asset it has, by the chat model.",
         columns={
             "label_id": "The asset's id in wbg.labels (label_set assets).",
             "cosine": "The package description's best cosine over the asset's search phrases.",
             "cosine_rank": "The asset's rank among the package's assets by that cosine; 1 is the best.",
-            "probability": "The decision model's probability that the package procures this asset.",
+            "probability": "The decision model's score: the probability of grades 2 and 3 on how far the package is for this asset.",
+            "has_asset": "True when the package has the asset (see the table comment).",
+            "subtype_id": "The asset's type for this package (assets_subtypes.csv), by the chat model; empty where the package does not have the asset or the type was not asked yet.",
             "model_served": "The decision-model snapshot that answered.",
-        }),
-    "unit_pair_checks": dict(
-        key=("unit_id", "set_a", "set_b"), foreign=[],
-        comment="For a unit two measures both commit: a fit question per side, yes, unsure or "
-                "no, does the measure apply with the other's boundary beside it (src/wbg_portfolio/commit_checks.py). The commitment "
-                "views keep the unit in a measure when its side's posterior reaches "
-                "floor.pair_check (dashboard_settings.apply_measure_pair_checks).",
-        columns={"set_a": "The first measure's set (alphabetical).",
-                 "set_b": "The second measure's set.",
-                 "decision": "only_a, only_b, both or neither: which sides reach floor.pair_check.",
-                 "score_a": "The model's P(yes) that the first measure applies.",
-                 "score_b": "The same for the second measure.",
-                 "p_keep_a": "The posterior that the sentence is the first measure (the score through that measure's pair layer when fitted); the views keep it there at floor.pair_check.",
-                 "p_keep_b": "The same for the second measure.",
-                 "prior_probability_a": "Prior input: the first measure's probability for the unit (its probability layer's, else the model's score).",
-                 "prior_phrase_cosine_a": "Prior input: the unit's cosine to the first measure's phrases.",
-                 "prior_probability_b": "Prior input: the second measure's probability for the unit.",
-                 "prior_phrase_cosine_b": "Prior input: the unit's cosine to the second measure's phrases."}),
-    "commitment_packages": dict(
-        key=("label_set", "label_id", "unit_id", "package_id"),
-        foreign=[("package_id", "packages", "package_id"),
-                 ("unit_id", "search_units", "unit_id"),
-                 ("project_id", "projects", "project_id")],
-        comment="Which procurement packages would carry out a commitment: one row per "
-                "committed unit and package of the same project that share an asset, "
-                "or that is among the project's packages nearest the "
-                "measure itself (route), with the decision model's yes probability "
-                "(src/wbg_portfolio/link_packages.py). Many to many: a commitment may link to several "
-                "packages and a package to several commitments. A link counts when "
-                "posterior_probability (the model's yes through the link layer once fitted) "
-                "reaches dashboard.package_link_min_probability.",
-        columns={
-            "label_set": "The measure's set.",
-            "label_id": "The measure.",
-            "unit_id": "The committed unit (wbg.measure_findings).",
-            "shared_asset_ids": "Assets both sides have: the unit's (asset.floor, or asset.paragraph_floor at the link levels counted) and the package's (posterior at link.asset_yes).",
-            "route": "How the pair was made: asset (a shared asset) or measure (the package is among the project's nearest to the measure's phrases; no asset needed).",
-            "measure_rank": "For the measure route, the package's rank by cosine to the measure among the project's packages not paired by asset.",
-            "measure_cosine": "For the measure route, the package description's best cosine to the measure's phrases and definition.",
-            "probability": "The decision model's probability that carrying out the package is where the commitment is delivered or applied.",
-            "model_served": "The decision-model snapshot that answered.",
-            "prior_phrase_cosine": "Prior input: the package description's best cosine to the measure's phrases.",
-            "prior_phrase_match": "Prior input: the share of the package description's information found in the commitment sentence, words weighted by rarity.",
         }),
     "unit_assets": dict(
         key=("unit_id", "asset_rank"),
@@ -545,14 +548,83 @@ TABLES = {
                 "control panel's asset.floor (level unit); else the assets whose sum of their "
                 "own score and the earlier sentences' scores in its paragraph, each weighted by "
                 "asset.decay per sentence back, reaches asset.paragraph_floor (level "
-                "paragraph); else none. Rebuilt at every publish from the current asset map "
+                "paragraph); else none. A committed, digital sentence with no asset at the floor is shown to the "
+                "chat model, which names up to two assets or none (level second_look, no probability). Rebuilt at every publish from the current asset map "
                 "and its probability layers.",
         columns={"asset_id": "The sentence's asset; empty at level none.",
                  "asset_rank": "1 for the sentence's best asset, 2 the next, and so on; 0 for a sentence with none.",
                  "probability": "The posterior (level unit) or the decayed sum (level paragraph).",
-                 "asset_level": "unit, paragraph or none.",
+                 "subtype_id": "The type of the asset (assets_subtypes.csv), chosen by the chat model; empty where it was not asked or its answer was not one of the asset's types.",
+                 "asset_level": "unit (the first pass), second_look (the chat model's second look at a committed, digital sentence the first pass gave no asset), paragraph or none.",
                  "own_best_asset_id": "The sentence's own best asset, whatever its probability.",
-                 "own_best_probability": "Its posterior probability."}),
+                 "own_best_probability": "Its posterior probability.",
+                 "second_look_asset_id": "The assets the chat model named for this sentence (asset.ask_high: asked also where the first pass has an asset), joined by |, in the order it named them; empty where it was not asked or named none. Read it against asset_id to measure how often the two agree; it decides nothing where the first pass has an asset."}),
+    "commitment_package_links": dict(
+        key=("label_set", "unit_id", "package_id"),
+        foreign=[("package_id", "packages", "package_id"),
+                 ("unit_id", "search_units", "unit_id"),
+                 ("project_id", "projects", "project_id")],
+        comment="Which procurement packages a kept sentence is linked to, and how firmly: one row per "
+                "sentence, measure and package of the same project. strength strong: the package, asked "
+                "on its own, is about the sentence's measure (strong_p reaches link.strong_yes). strength "
+                "asset: the package and the sentence share a top-level asset. level orders the links from "
+                "most to least telling: strong (the package names the measure), type_and_component (same "
+                "asset type and same top-level component), type (same asset type), component (same asset "
+                "and same component), asset (same asset only); level_rank is 1 to 5 in that order. The "
+                "levels add nothing and remove nothing: they only order the same links. A same-asset link "
+                "at any level says the package and the sentence concern the same asset, not that "
+                "the package delivers the commitment. Built from the model readings at every publish. The "
+                "models' reading, not a person's; documented is not done.",
+        columns={
+            "strength": "strong or asset: see the table comment.",
+            "shared_asset_ids": "The top-level assets the sentence and the package share (empty for a strong link with none).",
+            "strong_p": "The decision model's P(yes) that the measure applies to the package alone; empty when the package was not asked about this measure (each package is asked only its likeliest measures).",
+            "package_category": "The package's procurement category (Goods, Works, Consulting and so on).",
+            "level": "strong, type_and_component, type, component or asset: see the table comment.",
+            "level_rank": "1 (strong) to 5 (asset): order links by it.",
+            "same_type": "True when the sentence and the package have the same type of a shared asset (unit_assets.subtype_id and package_assets.subtype_id; unspecified never counts).",
+            "component_relation": "same, different or unknown: the sentence's and the package's top-level component numbers, unknown when either is missing.",
+            "sentence_component": "The sentence's top-level component, normalised (2.1 and Component 2 read as 2).",
+            "package_component": "The package's top-level component in its plan, normalised the same way.",
+            "package_cancelled": "True when the package's plan status is Canceled or Terminated (the one rule, decide.CANCELLED, that package_status also reads).",
+            "package_generic": "True when the package description is about running the project (project management, audit, vehicles, office furniture, workshops, per diem, accounting, salaries; src/wbg_portfolio/decide.py GENERIC). A flag to filter on, never a cut.",
+        }),
+    "commitments": dict(
+        key=("commitment_id",),
+        foreign=[("project_id", "projects", "project_id")],
+        comment="The commitments: the kept sentences of a project and measure grouped by what they commit to, "
+                "with no model call (src/wbg_portfolio/decide.py commitment_rows). An investment sentence "
+                "belongs to one commitment per asset type it has (asset_id and subtype_id; a sentence with "
+                "two assets is in two); with no asset, to one per measure type; a policy sentence to one per "
+                "measure type. What is left (no asset and no type, only an unspecified asset type, a policy "
+                "sentence with no type) is grouped by paragraph. commitment_key says which key made it: "
+                "asset_type, type or paragraph (a paragraph group is a bucket, not a finding). Every "
+                "commitment is listed here, whatever the dashboards' filters; commitment_summary is what the "
+                "dashboards read. A commitment in an appraisal document is design intent, not delivery.",
+        columns={
+            "commitment_id": "MD5 of project_id|label_set|instrument|commitment_key|asset_id|subtype_id|type_id|paragraph_id: the same on every publish.",
+            "instrument": "investment or policy (the chat model's reading of the sentences; empty while not asked yet, and then grouped as investment).",
+            "commitment_key": "asset_type, type or paragraph: which key grouped the sentences.",
+            "asset_id": "The asset, for a commitment keyed on asset_type.",
+            "subtype_id": "The asset's type, for a commitment keyed on asset_type.",
+            "type_id": "The measure type, for a commitment keyed on type.",
+            "paragraph_id": "The paragraph, for a commitment keyed on paragraph.",
+            "commitment_label": "A plain name: the asset and its type, the measure type, or 'Sentences of one paragraph'.",
+            "type_ids": "Tags: every measure type of its sentences.",
+            "sentences": "Its kept sentences (distinct units).",
+            "paragraphs": "The paragraphs they sit in.",
+            "documents": "The documents they come from.",
+            "components": "The component numbers its sentences sit under.",
+            "linked_packages": "Packages linked to any of its sentences (commitment_package_links).",
+            "strong_packages": "Of those, packages whose best level is strong.",
+            "best_link_level": "The best level among its links (strong, type_and_component, type, component, asset); empty when none.",
+            "best_link_rank": "That level as 1 (strong) to 5 (asset).",
+        }),
+    "commitment_members": dict(
+        key=("commitment_id", "unit_id"),
+        foreign=[("unit_id", "search_units", "unit_id"), ("project_id", "projects", "project_id")],
+        comment="The sentences of each commitment: one row per commitment and kept sentence.",
+        columns={"unit_id": "A kept sentence of the commitment."}),
     "sentence_vectors": dict(
         key=("unit_id",), foreign=[("unit_id", "search_units", "unit_id")],
         comment="Pipeline bookkeeping: one embedding per search unit (3,072 dimensions), used "
@@ -570,8 +642,3 @@ TABLES = {
         columns={}),
 }
 
-
-def qualified(table):
-    """schema.table for a table name, as created."""
-    from wbg_portfolio import db
-    return f"{db.SCHEMA}.{table}"

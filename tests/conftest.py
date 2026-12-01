@@ -19,9 +19,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 os.environ.setdefault("WBG_ASK_BATCH", "0")
 
 STARTING = {"posterior.on": "true", "floor.default": "0.5", "floor.types": "0.5",
-            "floor.pair_check": "0.5", "asset.floor": "0.3", "asset.decay": "0.4",
-            "asset.multiple": "true", "link.asset_yes": "0.5", "floor.ask": "0.5",
+            "asset.floor": "0.3", "asset.decay": "0.4",
+            "asset.multiple": "true", "link.asset_yes": "0.5", "floor.ask": "0.99",
             "asset.ask_floor": "0.3"}
+# The tests read inputs/config/control_panel.csv with these starting values pinned on top.
 
 
 def _test_panel():
@@ -40,7 +41,21 @@ def _test_panel():
     return path
 
 
-os.environ.setdefault("WBG_PANEL", _test_panel())
+from wbg_portfolio import panel as _panel
+_panel.PATH = _test_panel()
+
+
+@pytest.fixture(autouse=True)
+def cohort_file(tmp_path_factory, monkeypatch):
+    """A cohort file that includes the invented projects (the scope of every paid question
+    is the real file's included rows, and the invented ids are not in it)."""
+    path = tmp_path_factory.mktemp("cohort") / "cohort.csv"
+    ids = ["P1", "P2", "P3", "P5", "P9"] + [f"P{n:06d}" for n in range(1, 10)]
+    path.write_text("project_id,country_code,region,approval_fy,practice,included,exclusion_reason,"
+                    "cohort_set,cohort_version\n" +
+                    "".join(f"{i},KE,Africa,2023,,true,,digital,t\n" for i in ids), encoding="utf-8")
+    monkeypatch.setenv("WBG_COHORT", str(path))
+    return path
 
 
 def write_csv(path, cols, rows):
@@ -130,7 +145,7 @@ def corpus(tmp_path, monkeypatch):
                 "source": "datasheet", "level": "component", "number": "1", "name": "Connectivity",
                 "name_key": "connectivity", "cost_usd_m": "10", "page": "3"}])
     write_csv(str(data / "projects" / "projects.csv"),
-              ["project_id", "cohort_set", "in_projects_interface", "project_name", "status", "approval_date",
+              ["project_id", "cohort_set", "sector", "in_projects_interface", "project_name", "status", "approval_date",
                "approval_fy", "closing_date", "region", "country_code", "country_name", "lending_instrument",
                "commitment_usd_m", "commitment_v2_usd_m", "commitment_v3_usd_m", "record_source", "practice",
                "practice_code", "sectors", "managing_unit", "unit_code", "unit_doc_id", "unit_as_of"],
@@ -214,6 +229,17 @@ def corpus(tmp_path, monkeypatch):
     write_csv(str(lab / "assets_queries.csv"), ["asset_id", "query_id", "query", "active"],
               [{"asset_id": "towers", "query_id": "t1", "query": "towers", "active": "true"},
                {"asset_id": "fiber", "query_id": "f1", "query": "fibre", "active": "true"}])
+    write_csv(str(lab / "assets_subtypes.csv"),
+              ["asset_id", "subtype_id", "subtype_name", "definition", "active", "version"],
+              [{"asset_id": a, "subtype_id": st, "subtype_name": nm, "definition": d, "active": "true",
+                "version": "v1"} for a, st, nm, d in (
+                  ("towers", "mast", "Masts", "tall masts"), ("towers", "unspecified", "Not stated", "no kind stated"),
+                  ("fiber", "backbone", "Backbone", "long distance cable"),
+                  ("fiber", "unspecified", "Not stated", "no kind stated"))])
+    import shutil
+    for f in ("flags.csv", "assets_scale.csv"):
+        shutil.copy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                 "inputs", "taxonomy", f), str(lab / f))
     from wbg_portfolio import labels
     monkeypatch.setattr(labels, "LABEL_DIRS", (str(lab),))
     from wbg_portfolio import questions
@@ -254,7 +280,15 @@ def fake_model(monkeypatch):
     holds 'hazard assessment' or 'tower' for a towers question, 'fibre' for a
     fibre one; no otherwise. Records every request body."""
     from wbg_portfolio import api
-    calls = []
+
+    class Calls(list):
+        also_yes = ()           # texts a test wants the measure question to say yes to as well
+        no_fibre = ()           # texts a test wants the fibre asset question to say no to
+        strong_too = ()         # package texts a test wants the package-measure question to say yes to
+
+    calls = Calls()
+    LIVE.clear()
+    LIVE["model"] = calls
 
     def post(path, b, api_key, **kw):
         calls.append(b)
@@ -265,6 +299,7 @@ def fake_model(monkeypatch):
             text = b["state"][field] if field else json.dumps(b["state"])
             asked = (b["state"].get(f"q {m_.group(2)}") if field else q["instructions"]).lower()
             t = text.lower()
+            sentence = (b["state"].get(field) if field else b["state"].get("sentence", "")).lower()
             if "carrying out" in asked:                       # the link question reads the package
                 m = re.search(r"package[\"']?: ?[\"']?([^\n\"]*)", text)
                 t = m.group(1).lower() if m else ""
@@ -272,10 +307,14 @@ def fake_model(monkeypatch):
                 label = asked.split("does ", 1)[1].split(" apply", 1)[0]
                 yes = (("site" in label and "site" in t) or ("route" in label and "corridor" in t)
                        or ("mobile" in label and "tower" in t) or ("fibre" in label and "fibre" in t)
-                       or ("carrying out" in label and "tower" in t))
+                       or ("carrying out" in label and "tower" in t)
+                       or ("hazard" in label and "procurement package" in asked
+                           and ("tower" in t or any(w in t for w in calls.strong_too))))
             else:                                             # a graded question: relate to <label>
-                yes = (("hazard" in asked and "hazard assessment" in t) or ("mobile" in asked and "tower" in t)
-                       or ("fibre" in asked and "fibre" in t))
+                yes = (("hazard" in asked and ("hazard assessment" in t or any(w in t for w in calls.also_yes)))
+                       or ("mobile" in asked and "tower" in t)
+                       or ("fibre" in asked and "fibre" in t and not any(w in t for w in calls.no_fibre))
+                       or ("digital technology" in asked and any(w in sentence for w in ("tower", "fibre"))))
             n = len(q["criteria"])
             probs = {str(i): 0.0 for i in range(n)}
             probs[str(n - 1) if yes else "0"] = 0.9
@@ -284,3 +323,49 @@ def fake_model(monkeypatch):
         return {"model": "m", "usage": {"cost": 0.0001}, "answers": out}
     monkeypatch.setattr(api, "post", post)
     return calls
+
+
+LIVE = {}       # the fake decision model of the running test, for helpers.looks
+
+
+class _Chat:
+    """The fake chat model's record: every request body, and `reply`, a
+    function from the prompt to the text the model sends back."""
+
+    def __init__(self):
+        self.calls = []
+        self.reply = self.default
+
+    @staticmethod
+    def default(prompt):
+        if '{"grade"' in prompt:
+            return '{"grade": 3}'
+        if '"answer": "<one of: investment, policy>"' in prompt:
+            return '{"answer": "investment"}'
+        if '"answer": "yes"' in prompt:
+            return '{"answer": "yes"}'
+        m = re.search(r'"answer": "<one of: ([^>]*)>"', prompt)
+        if m:
+            return json.dumps({"answer": m.group(1).split(", ")[0]})
+        return '{"labels": []}'
+
+    def prompts(self):
+        return [c["messages"][0]["content"] for c in self.calls]
+
+
+@pytest.fixture
+def fake_chat(monkeypatch, fake_model):
+    """The chat model (/v1/chat/completions) on top of the fake decision model:
+    replies come from fake_chat.reply(prompt), a JSON object by default."""
+    from wbg_portfolio import api
+    inner, chat = api.post, _Chat()
+    LIVE["chat"] = chat
+
+    def post(path, b, api_key, **kw):
+        if path != "/v1/chat/completions":
+            return inner(path, b, api_key, **kw)
+        chat.calls.append(b)
+        return {"model": "chat-served", "usage": {"cost": 0.0002},
+                "choices": [{"message": {"content": chat.reply(b["messages"][-1]["content"])}}]}
+    monkeypatch.setattr(api, "post", post)
+    return chat

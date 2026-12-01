@@ -53,7 +53,8 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE label_set = %s", (slug,))[0] == 0
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.labels WHERE label_set = %s", (slug,))[0] == 0
     lines = scratch.summary(pg, c, slug, 0.5)
-    assert lines[0].startswith(f"{slug}:") and "P1" in lines[1]
+    assert lines[0].startswith(f"{slug}: a first-pass tally only") and "not the published rule" in lines[0]
+    assert "P1" in lines[1]
     assert any(r[0] == slug for r in scratch.listing(pg))
 
 
@@ -62,7 +63,7 @@ def test_expand_parses_the_generative_answer_and_drops_a_bad_pattern(pg, monkeyp
     answer = {"name": "E-waste management", "definition": "Collection, recycling or safe disposal of ICT equipment.",
               "phrases": ["The project will finance e-waste collection.", "  Recycling of obsolete ICT equipment  "],
               "patterns": [r"\be-?waste\b", "(unbalanced"]}
-    monkeypatch.setattr(checks, "generate", lambda conn, body, key, dry: "Here you go:\n" + json.dumps(answer))
+    monkeypatch.setattr(checks, "generate", lambda conn, prompt, key, dry, **kw: "Here you go:\n" + json.dumps(answer))
     got = scratch.expand(pg, "e-waste", "k")
     assert got["name"] == "E-waste management" and got["patterns"] == [r"\be-?waste\b"]
     assert got["phrases"][1] == "Recycling of obsolete ICT equipment"

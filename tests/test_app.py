@@ -25,18 +25,19 @@ def _published(pg, corpus):
     return _q(pg)
 
 
-def test_the_app_reads_commitments_with_stage_place_and_evidence(pg, corpus, fake_model):
+def test_the_app_reads_commitments_with_stage_place_and_evidence(pg, corpus, fake_model, fake_chat):
     q = _published(pg, corpus)
     df = app.commitments(q)
-    assert list(df[["project_id", "label_set", "asset_id", "type_id"]].itertuples(index=False, name=None)) == \
-        [("P1", "cra", "towers", "site")]
+    # an investment sentence on towers of type mast: one commitment keyed on the asset type
+    assert list(df[["project_id", "label_set", "commitment_key", "asset_id", "subtype_id", "type_id"]].itertuples(
+        index=False, name=None)) == [("P1", "cra", "asset_type", "towers", "mast", "(no type)")]
+    assert df["commitment_label"].iloc[0] == "Mobile networks: Masts" and df["instrument"].iloc[0] == "investment"
     assert df["stage"].iloc[0] in app.STAGES and df["place"].iloc[0]
     assert app.commitments(q, cohort="no such set").empty
     assert "family" in df and "family" in app.measures(q)
-    assert app.coming_up(q, family="no such family").empty and app.coming_up(q) is not None
-    pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitments RENAME COLUMN family TO was_family")
+    pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN family TO was_family")
     assert app.commitments(q)["family"].isna().all()        # a store published before families
-    pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitments RENAME COLUMN was_family TO family")
+    pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN was_family TO family")
     ev = app.evidence(q, df["commitment_id"])
     assert len(ev) == 1 and ev["text"].iloc[0] and ev["commitment_id"].iloc[0] == df["commitment_id"].iloc[0]
     assert app.evidence(q, []).empty
@@ -55,7 +56,7 @@ def test_the_app_reads_commitments_with_stage_place_and_evidence(pg, corpus, fak
     assert t["n"].tolist() == [1] and t["of"].tolist() == [len(base)]
 
 
-def test_the_app_reads_measures_types_assets_and_a_project(pg, corpus, fake_model):
+def test_the_app_reads_measures_types_assets_and_a_project(pg, corpus, fake_model, fake_chat):
     q = _published(pg, corpus)
     m = app.measures(q)
     assert "cra" in m["label_set"].tolist()

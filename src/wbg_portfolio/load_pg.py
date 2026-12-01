@@ -28,6 +28,7 @@ from wbg_portfolio.paths import REPO as ROOT
 from wbg_portfolio.paths import data_root, where  # noqa: E402
 from wbg_portfolio.common import file_sha256  # noqa: E402
 from wbg_portfolio import db  # noqa: E402
+from wbg_portfolio import keys  # noqa: E402
 from wbg_portfolio import labels  # noqa: E402
 from wbg_portfolio import schema as S  # noqa: E402
 
@@ -45,30 +46,40 @@ FINDING_COLS = ["label_set", "label_id", "unit_id", "kind", "paragraph_id", "doc
                 "component_number", "subcomponent_number", "component_key", "copies", "route", "round",
                 "score", "patterns", "firmness", "asset_unit", "asset_p_unit", "assets_yes", "asset_link",
                 "asset_link_level", "asset_link_p", "asset_links", "template_projects", "template_share",
-                "sent", "committed", "confidence", "p0", "p1", "p2", "p3", "p_committed_calibrated",
-                "types_yes", "best_type", "best_p", "model_served", "text"]
+                "sent", "committed", "measure_rule", "confidence", "p0", "p1", "p2", "p3", "p_committed_calibrated",
+                "types_yes", "best_type", "best_p", "type_placed", "score_first", "score_context", "second_grade",
+                "is_digital", "digital_p", "instrument", "model_served", "text"]
 GRADE_COLS = ["label_set", "unit_id", "paragraph_id", "doc_id", "project_ids", "component_number",
               "label_id", "asked", "route", "round", "best_cosine", "confidence", "p0", "p1", "p2", "p3",
               "p_committed_calibrated", "model_served"]
-UNIT_ASSET_COLS = ["unit_id", "asset_rank", "paragraph_id", "project_ids", "asset_id", "probability",
-                   "asset_level", "own_best_asset_id", "own_best_probability"]
-PAIR_COLS = ["unit_id", "set_a", "set_b", "decision", "score_a", "score_b", "p_keep_a", "p_keep_b",
-             "model_served"]
+UNIT_ASSET_COLS = ["unit_id", "asset_rank", "paragraph_id", "project_ids", "asset_id", "subtype_id", "probability",
+                   "asset_level", "own_best_asset_id", "own_best_probability", "second_look_asset_id"]
 PACKAGE_ASSET_COLS = ["package_id", "project_id", "label_id", "cosine", "cosine_rank", "probability",
-                      "p_calibrated", "model_served"]
-LINK_COLS = ["label_set", "label_id", "unit_id", "package_id", "project_id", "shared_asset_ids", "route",
-             "measure_rank", "measure_cosine", "probability", "p_calibrated", "model_served"]
+                      "p_calibrated", "has_asset", "subtype_id", "model_served"]
+STRENGTH_COLS = ["project_id", "label_set", "unit_id", "package_id", "strength", "shared_asset_ids",
+                 "strong_p", "package_category", "level", "level_rank", "same_type", "component_relation",
+                 "sentence_component", "package_component", "package_cancelled", "package_generic"]
+COMMITMENT_COLS = ["commitment_id", "project_id", "label_set", "instrument", "commitment_key", "asset_id",
+                   "subtype_id", "type_id", "paragraph_id", "commitment_label", "type_ids", "sentences", "paragraphs",
+                   "documents", "components", "linked_packages", "strong_packages", "best_link_level",
+                   "best_link_rank"]
+MEMBER_COLS = ["commitment_id", "project_id", "label_set", "unit_id", "paragraph_id", "doc_id"]
 LABEL_COLS = ["label_set", "label_id", "name", "definition", "active", "version", "family", "folder"]
 TYPE_COLS = ["label_set", "label_id", "type_id", "type_name", "definition", "merged_from"]
+SUBTYPE_COLS = ["asset_id", "subtype_id", "subtype_name", "definition", "active", "version"]
+FLAG_COLS = ["flag_id", "flag_name", "definition", "version"]
 QUERY_COLS = ["label_set", "label_id", "query_id", "query", "active", "version", "file_sha256"]
 PATTERN_COLS = ["label_set", "label_id", "pattern_id", "pattern", "active", "version", "file_sha256"]
 SCALE_COLS = ["label_set", "label_id", "grade", "description", "version", "file_sha256"]
 QUALITY_COLS = ["label_set", "version", "question_sha256", "sheet", "graded_units", "precision",
-                "recall", "evaluated_at", "report_path"]
+                "recall", "evaluated_at", "report_path", "scope"]
 DECISION_TABLES = {"measure_findings": FINDING_COLS, "paragraph_grades": GRADE_COLS,
-                   "unit_assets": UNIT_ASSET_COLS, "unit_pair_checks": PAIR_COLS,
-                   "package_assets": PACKAGE_ASSET_COLS, "commitment_packages": LINK_COLS,
-                   "labels": LABEL_COLS, "measure_types": TYPE_COLS, "label_queries": QUERY_COLS,
+                   "unit_assets": UNIT_ASSET_COLS,
+                   "package_assets": PACKAGE_ASSET_COLS,
+                   "commitment_package_links": STRENGTH_COLS, "commitments": COMMITMENT_COLS,
+                   "commitment_members": MEMBER_COLS,
+                   "labels": LABEL_COLS, "measure_types": TYPE_COLS,
+                   "asset_subtypes": SUBTYPE_COLS, "flags": FLAG_COLS, "label_queries": QUERY_COLS,
                    "label_patterns": PATTERN_COLS, "label_scale": SCALE_COLS,
                    "measure_quality": QUALITY_COLS}
 ROLLUP_COLS = ["label_set", "run", "label_id", "paragraph_id", "doc_id", "project_ids",
@@ -188,6 +199,26 @@ def load_rows(conn, table, cols, rows, source_sha, types=None, after=()):
     return n, bad
 
 
+def replace_quality(conn, rows, sheets, source):
+    """Replace the measure_quality rows of the named sheets with rows, keeping every other sheet's (the
+    evaluation of person-graded sheets writes evaluation and training; the sample's tuning writes holdout).
+    In the caller's transaction."""
+    prepare(conn)
+    t = ident("measure_quality")
+    have = [c for (c,) in conn.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = %s "
+                                       "AND table_name = 'measure_quality'", (db.SCHEMA,)).fetchall()]
+    names = {S.rename("measure_quality", c): c for c in QUALITY_COLS}
+    keep = []
+    for r in conn.execute(f"SELECT * FROM {t}").fetchall():
+        row = {names.get(k, k): v for k, v in zip(have, r)}
+        if row.get("sheet") in sheets:
+            continue
+        keep.append({c: ("" if row.get(c) is None else str(row[c])) for c in QUALITY_COLS})
+    for r in keep:
+        r["scope"] = r["scope"] or "measure"
+    return load_rows(conn, "measure_quality", QUALITY_COLS, keep + list(rows), source)
+
+
 def last_sha(conn, table):
     row = conn.execute(f"SELECT source_sha256 FROM {loads()} WHERE table_name = %s "
                        "ORDER BY loaded_at DESC LIMIT 1", (table,)).fetchone()
@@ -201,8 +232,23 @@ def prepare(conn):
     conn.execute(f"CREATE TABLE IF NOT EXISTS {loads()} (table_name text, source_sha256 text, "
                  f"row_count integer, loaded_at timestamptz)")
     for table, cols in DECISION_TABLES.items():
+        kind = conn.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            "WHERE n.nspname = %s AND c.relname = %s", (db.SCHEMA, table)).fetchone()
+        if kind and kind[0] in ("v", "m"):
+            # a view of the same name from an earlier publish (commitments was a view until 2026-11-21):
+            # the views are rebuilt after the tables
+            conn.execute(f"DROP {'MATERIALIZED VIEW' if kind[0] == 'm' else 'VIEW'} {ident(table)} CASCADE")
         if not db.exists(conn, ident(table)):
             create_table(conn, table, cols)
+        else:
+            # a table left by an earlier publish can lack columns added since (measure_quality.scope made
+            # the views fail on 2026-11-21): add them, so the views build; the owning load replaces the rows
+            have = {c for (c,) in conn.execute("SELECT column_name FROM information_schema.columns "
+                                               "WHERE table_schema = %s AND table_name = %s", (db.SCHEMA, table))}
+            for c in cols:
+                n = S.rename(table, c)
+                if n not in have:
+                    conn.execute(f'ALTER TABLE {ident(table)} ADD COLUMN "{n}" {S.col_type(n)}')
     db.scores_table(conn)
 
 
@@ -332,6 +378,24 @@ def label_rows():
             for name in labels.label_sets() for r in labels.load_set(name)]
 
 
+def subtype_rows():
+    """Every type of every asset (assets_subtypes.csv), inactive ones
+    too, marked."""
+    path = os.path.join(labels.folder("assets"), "assets_subtypes.csv")
+    if not os.path.exists(path):
+        return []
+    return [{"asset_id": r["asset_id"].strip(), "subtype_id": r["subtype_id"].strip(),
+             "subtype_name": " ".join(r["subtype_name"].split()),
+             "definition": " ".join(r["definition"].split()), "active": labels.is_active(r),
+             "version": (r.get("version") or "").strip()} for r in labels.rows(path)]
+
+
+def flag_rows():
+    """The yes/no flags of flags.csv (digital, policy) with their definitions."""
+    return [{"flag_id": f["id"], "flag_name": f["name"], "definition": f["definition"],
+             "version": f["version"]} for f in labels.load_flags().values()]
+
+
 def type_rows(data):
     """Every type shown for every set: a merged type folded into its target,
     display_name as the name; the OTH types proposed by the gap step after."""
@@ -350,6 +414,13 @@ def type_rows(data):
                     out.append({"label_set": name, "label_id": t["label_id"], "type_id": t["type_id"],
                                 "type_name": t["type_name"], "definition": t["definition"], "merged_from": ""})
     return out
+
+
+def _cancelled_sql():
+    """The plan statuses that mean a package is cancelled (decide.CANCELLED), as a SQL list: the views'
+    wbg.is_cancelled and the published package_cancelled flag read the one list."""
+    from wbg_portfolio import decide
+    return ", ".join(_lit(x) for x in decide.CANCELLED)
 
 
 def definition_rows():
@@ -470,6 +541,8 @@ def finish(conn, log=print):
                 continue
             sql = sql.replace("{VECTOR}", vec)
         sql = re.sub(r"\{\{panel:([a-z0-9_.]+)\}\}", lambda m: panel.sql_value(m.group(1)), sql)
+        sql = sql.replace("{{cancelled_statuses}}", _cancelled_sql())
+        sql = sql.replace("{{same_component_min_chars}}", str(int(keys.SAME_COMPONENT_MIN_CHARS)))
         if db.SCHEMA != "wbg":
             sql = re.sub(r"\bwbg\.", db.SCHEMA + ".", sql).replace("'wbg'", f"'{db.SCHEMA}'")
         try:
@@ -491,7 +564,13 @@ def load(conn, data, *, force=False, log=print):
     def write(table, sha, cols, rows, **kw):
         t0 = time.time()
         if sha is None:
-            log(f"  {table:<20} skipped: no source")
+            # a store that has never held this table gets it empty, so the views over it build on
+            # the first load (before the search has run there is no rollup to load)
+            if not db.exists(conn, f"{db.SCHEMA}.{table}"):
+                load_rows(conn, table, cols, [], "empty", **kw)
+                log(f"  {table:<20} no source yet: created empty")
+            else:
+                log(f"  {table:<20} skipped: no source")
         elif not force and last_sha(conn, table) == sha:
             log(f"  {table:<20} unchanged")
         else:

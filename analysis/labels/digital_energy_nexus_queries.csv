@@ -1,0 +1,14 @@
+measure_id,query_id,query,type_id,active
+digital_energy_nexus,search_parent,Reliable energy supply will be ensured for digital infrastructure and services.,,true
+digital_energy_nexus,search_energy_data_centers,The data center will be powered by a renewable power purchase agreement and on-site solar.,energy_data_centers,true
+digital_energy_nexus,search_energy_telecom_networks,Solar-hybrid systems will power telecom towers in off-grid areas.,energy_telecom_networks,true
+digital_energy_nexus,search_esco,An energy service company will finance and operate efficiency upgrades at network sites.,esco,true
+digital_energy_nexus,search_energy_as_a_service,Energy will be provided as a service under a subscription contract with the provider owning the equipment.,energy_as_a_service,true
+digital_energy_nexus,search_shared_infrastructure,Telecom towers will anchor mini-grids that also serve nearby communities.,shared_infrastructure,true
+digital_energy_nexus,search_digital_energy_services,Smart meters and mobile payments will enable pay-as-you-go energy services.,digital_energy_services,true
+digital_energy_nexus,search_utility_digitalization,"The utility will deploy SCADA, advanced metering and a customer information system to reduce losses.",utility_digitalization,true
+digital_energy_nexus,search_payments_identity,Customers will pay for off-grid solar through mobile money and be enrolled using their digital ID.,payments_identity,true
+digital_energy_nexus,search_fibre_on_energy,Optical fibre will be installed on new transmission lines to provide shared telecom capacity.,fibre_on_energy,true
+digital_energy_nexus,search_building_energy_management,Energy management systems will monitor and reduce electricity use in public hospitals and schools.,building_energy_management,true
+digital_energy_nexus,search_power_schools,Solar systems will power computer labs and internet equipment in rural schools.,power_schools,true
+digital_energy_nexus,search_power_health_facilities,Solar power will run internet equipment and electronic medical records in rural clinics.,power_health_facilities,true

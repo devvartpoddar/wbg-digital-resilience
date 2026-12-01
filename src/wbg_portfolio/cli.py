@@ -6,6 +6,8 @@
     ./wbg_portfolio add <set>...        a measure from its files to Postgres (run --from search --to measure)
     ./wbg_portfolio publish             every decision read again from the scores, then the views
     ./wbg_portfolio check draw|fill|evaluate|spotcheck|import   the grading cycle (src/wbg_portfolio/grading.py)
+    ./wbg_portfolio check sample|grade|tune --seed n             the evaluation sample: draw it, have three models
+        grade it (--max-spend), tune on one part and report on the other (docs/method/evaluation.md)
     ./wbg_portfolio list|prepare|summary [filters]              the cohort, the corpus, where each project stands
     ./wbg_portfolio try <slug> --expand "..." | --definition ... --phrase ...   a scratch measure in minutes (src/wbg_portfolio/scratch.py)
     ./wbg_portfolio status | release | audit | sensitivity
@@ -19,11 +21,11 @@ control panel; no option here moves a number.
 import argparse, csv, datetime, glob, hashlib, json, os, re, subprocess, sys
 from collections import Counter, defaultdict
 
-from wbg_portfolio.paths import REPO as ROOT, data_root, where
+from wbg_portfolio.paths import REPO as ROOT, cohort_path, data_root, where
+from wbg_portfolio import common
 
 SRC = os.path.dirname(os.path.abspath(__file__))
 
-COHORT = os.path.join(ROOT, "inputs", "config", "cohort.csv")
 UPCOMING = ("Pending", "Pending Implementation", "Under Review", "Planned")
 
 
@@ -48,8 +50,9 @@ class Selection:
         return f"Selection({self.name!r}, {len(self)} projects)"
 
 
-def cohort(path=COHORT):
-    with open(path, newline="", encoding="utf-8") as fh:
+def cohort(path=None):
+    from wbg_portfolio.paths import cohort_path
+    with open(path or cohort_path(), newline="", encoding="utf-8") as fh:
         return [r for r in csv.DictReader(fh) if r["included"].strip().lower() == "true"]
 
 
@@ -84,12 +87,13 @@ def _has(values, *fields):
 
 
 def select(project=None, country=None, region=None, fy=None, practice=None, unit=None,
-           cohort_set=None, path=COHORT, data=None):
+           cohort_set=None, path=None, data=None):
     """Cohort projects matching every filter given; all of them when none is.
 
     cohort_set  the cohort's own set ('digital': operations whose object is a
                 digital asset; 'digital_contributor': operations where a
-                digital asset contributes to another sector's object)
+                digital asset contributes to another sector's object; 'sectoral': an
+                investment project of a sector read in full)
     project   project ids, a list or comma-separated ('P171528,P176932')
     country   country codes ('KE', '3W')
     region    region names, or part of one, without regard to case ('western')
@@ -170,13 +174,14 @@ STAGES = [
      [("documents",), ("appraisal", "paragraphs.csv")],
      [("appraisal", "components.csv")]),
     ("clean_procurement", "clean_procurement.py",
-     ["clean_procurement.py", "glue.py", "text_rules.py", "plan_table.py", "links.py",
-      "keys.py", "procurement_vocab.json"],
+     ["clean_procurement.py", "glue.py", "text_rules.py", "plan_table.py", "plan_pdf.py",
+      "links.py", "keys.py", "procurement_vocab.json"],
      [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
       ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),
-      ("appraisal", "paragraphs.csv")],
+      ("appraisal", "paragraphs.csv"), ("plan_pdf", "*.pdf")],
      [("procurement", "packages.csv"), ("procurement", "notices.csv"),
-      ("procurement", "awards.csv"), ("procurement", "superseded_packages.csv")]),
+      ("procurement", "awards.csv"), ("procurement", "superseded_packages.csv"),
+      ("procurement", "plan_pdf_rows.csv")]),
 ]
 
 
@@ -231,26 +236,33 @@ def _stage_cmd(script):
 
 
 def _env(data):
-    """The stages' environment: the data folder, and src/ on the import path
-    so the box's worker Python finds the package without installing it."""
+    """The stages' environment: the data folder, src/ on the import path so the
+    box's worker Python finds the package without installing it, and unbuffered
+    output, so a stage's lines reach a log file or a service's journal as they are
+    printed (a watcher tells a working stage from a stuck one by them)."""
     path = [os.path.dirname(SRC)] + [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p]
-    return dict(os.environ, WBG_DATA=data, PYTHONPATH=os.pathsep.join(path))
+    return dict(os.environ, WBG_DATA=data, PYTHONPATH=os.pathsep.join(path), PYTHONUNBUFFERED="1")
 
 
 def _run(script, *args, data, tail=0):
     """Run one stage. tail=N shows only the last N lines of its output (the
-    audits print their whole report; it is in data/reports/ anyway)."""
+    audits print their whole report; it is in data/reports/ anyway). Returns 0, or
+    common.PARTIAL when the stage finished but left items out; any other failure
+    raises CalledProcessError."""
     env = _env(data)
     cmd = [*_stage_cmd(script), *args]
     print(f"== {script} {' '.join(args)}".rstrip(), flush=True)
     if not tail:
-        subprocess.run(cmd, check=True, env=env, cwd=ROOT)
-        return
+        code = subprocess.run(cmd, env=env, cwd=ROOT).returncode
+        if code not in (0, common.PARTIAL):
+            raise subprocess.CalledProcessError(code, cmd)
+        return code
     done = subprocess.run(cmd, env=env, cwd=ROOT, capture_output=True, text=True)
     print("\n".join(done.stdout.rstrip().splitlines()[-tail:]), flush=True)
-    if done.returncode:
+    if done.returncode not in (0, common.PARTIAL):
         sys.stderr.write(done.stderr)
         raise subprocess.CalledProcessError(done.returncode, cmd)
+    return done.returncode
 
 def _fingerprint(data, code, inputs):
     """SHA-256 over the stage's code and the bytes of its input files. A PDF
@@ -264,7 +276,7 @@ def _fingerprint(data, code, inputs):
             h.update(name.encode() + fh.read())
     for spec in inputs:
         # ("cohort",) is the hand-kept cohort file, outside the data folder.
-        path = COHORT if spec == ("cohort",) else where(data, *spec)
+        path = cohort_path() if spec == ("cohort",) else where(data, *spec)
         label = "cohort" if spec == ("cohort",) else os.path.relpath(path, data)
         if "*" in path:
             for p in sorted(glob.glob(path)):
@@ -394,7 +406,7 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
     data = data or data_root()
     sel = sel if sel is not None else select()
     state = _load_state(data)
-    ran = []
+    ran, new_procurement = [], []
     if fetch:
         # UTC, like every other timestamp the pipeline records.
         today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
@@ -406,45 +418,87 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
             # fetched again once it is PROJECT_REFRESH_DAYS old; a closed
             # one's is not. Documents and procurement are fetched once, and
             # again with --update.
+            failed = state.setdefault("failed", {}).setdefault(kind, {})
             todo = [p for p in sel.ids if update or p not in done
                     or (kind == "projects" and (refresh_projects
                                                 or _record_due(p, done[p], today, data)))]
+            # A project whose fetch failed today is not fetched again today: a restart does
+            # not go back to the interface (and rewrite the fetched tables) for it, again and
+            # again. It is tried on the next day's run, or now with --update.
+            waiting = [p for p in todo if not update and p not in done and failed.get(p) == today]
+            if waiting:
+                print(f"{script}: {len(waiting)} project(s) failed earlier today and are tried "
+                      f"again tomorrow (or now with --update): {', '.join(waiting[:20])}"
+                      + (" ..." if len(waiting) > 20 else ""), flush=True)
+            todo = [p for p in todo if p not in waiting]
             if not todo:
                 continue
             args = ["--projects", ",".join(todo)]
+            if kind == "procurement":
+                new_procurement = list(todo)
             if update and kind == "procurement":
                 args.append("--refresh-records")      # notices and awards change
             _run(script, *args, data=data)
             # Only what the fetch says it fully read counts as fetched; a
-            # project whose request failed is tried again next time.
-            ok, _failed = _fetch_status(data, kind, todo)
+            # project whose request failed is tried again (above).
+            ok, not_ok = _fetch_status(data, kind, todo)
             for p in ok:
                 done[p] = today
+                failed.pop(p, None)
+            for p in not_ok:
+                failed[p] = today
+            if not_ok:
+                print(f"{script}: {len(not_ok)} of {len(todo)} project(s) not fully fetched "
+                      f"(why: reports/{script[:-3]}.txt): {', '.join(not_ok[:20])}"
+                      + (" ..." if len(not_ok) > 20 else ""), flush=True)
             _save_state(data, state)
             ran.append(script)
-    for name, script, code, inputs, outputs in STAGES:
-        fp = _fingerprint(data, code, inputs)
-        rec = state.get("stages", {}).get(name)
-        if isinstance(rec, str):                 # a state file from before outputs
-            rec = {"in": rec, "out": None}
-        out = _outputs(data, outputs)
-        if rec and rec["in"] == fp and out is not None and rec["out"] in (None, out):
-            if rec["out"] is None:
-                state["stages"][name] = {"in": fp, "out": out}
-                _save_state(data, state)
-            continue
-        _run(script, data=data)
-        state.setdefault("stages", {})[name] = {"in": _fingerprint(data, code, inputs),
-                                                "out": _outputs(data, outputs)}
-        _save_state(data, state)
-        ran.append(name)
-    if not ran:
+    def stages():
+        for name, script, code, inputs, outputs in STAGES:
+            fp = _fingerprint(data, code, inputs)
+            rec = state.get("stages", {}).get(name)
+            if isinstance(rec, str):                 # a state file from before outputs
+                rec = {"in": rec, "out": None}
+            out = _outputs(data, outputs)
+            if rec and rec["in"] == fp and out is not None and rec["out"] in (None, out):
+                if rec["out"] is None:
+                    state["stages"][name] = {"in": fp, "out": out}
+                    _save_state(data, state)
+                continue
+            if _run(script, data=data) == common.PARTIAL:
+                # Finished, but left items out (each named in its output): the next run runs it
+                # again, which reads only those items (the rest come from its caches).
+                print(f"-- {name}: some items were left out; this stage runs again next time", flush=True)
+                state.setdefault("stages", {}).pop(name, None)
+            else:
+                state.setdefault("stages", {})[name] = {"in": _fingerprint(data, code, inputs),
+                                                        "out": _outputs(data, outputs)}
+            _save_state(data, state)
+            ran.append(name)
+
+    stages()
+    # A plan's PDF is downloaded only once the cleaned packages draw on that plan, which they cannot
+    # before their first clean. So when procurement was fetched for projects in this run and the clean
+    # then ran, the plan PDFs are fetched now (the listings come from disk) and the stages that read
+    # them run once more, instead of leaving them for a later --update that may never come.
+    if new_procurement and "clean_procurement" in ran:
+        _run("fetch_procurement.py", "--projects", ",".join(new_procurement), data=data)
+        stages()
+    if not ran and not state.get("load_pending"):
         print("nothing to do: every stage is up to date", flush=True)
         return ran
-    # The corpus changed: record it and put it where it is read, in one go.
+    if not ran:
+        print("the stages are up to date but the last load into Postgres did not finish: loading", flush=True)
+    # The corpus changed: record it and put it where it is read, in one go. The load is marked as owed
+    # before it starts and cleared only when it ends, so a load that failed or was stopped runs again
+    # on the next run even though every stage's files are up to date.
+    state["load_pending"] = True
+    _save_state(data, state)
     _run("release.py", data=data)
     _run("load_pg.py", data=data)
-    return ran
+    state.pop("load_pending", None)
+    _save_state(data, state)
+    return ran or ["load"]
 
 
 # ------------------------------------------------------------------ reading
@@ -593,7 +647,9 @@ def _latest_components(rows):
     pick = [r for r in tops if r["disclosure_date"] == latest]
     pref = [r for r in pick if r["source"] in ("datasheet", "restructuring")] or pick
     seen, out = set(), []
-    for r in sorted(pref, key=lambda r: [int(x) for x in r["number"].split(".") if x.isdigit()]):
+    from wbg_portfolio.keys import number_key, uses_roman
+    roman = uses_roman(r["number"] for r in pref)
+    for r in sorted(pref, key=lambda r: number_key(r["number"], roman)):
         if r["number"] not in seen:
             seen.add(r["number"])
             out.append((r["number"], r["name"], r["cost_usd_m"]))
@@ -628,30 +684,12 @@ def upcoming(sel=None, data=None, t=None):
                                        r["package_id"]))
 
 
-def open_notices(sel=None, data=None, today=None, t=None):
-    """Notices whose deadline is today or later, soonest deadline first."""
-    today = today or datetime.date.today().isoformat()
-    t = t or tables(sel, data)
-    cols = ("project_id", "notice_id", "notice_type", "publication_date", "deadline_date",
-            "borrower_ref", "description_clean", "category", "method", "method_name",
-            "package_id", "package_link")
-    pk = {r["package_id"]: r for r in t["packages"]}
-    rows = []
-    for n in t["notices"]:
-        if not (n["deadline_date"] and n["deadline_date"] >= today):
-            continue
-        row = {k: n.get(k, "") for k in cols}
-        p = pk.get(n.get("package_id") or "", {})
-        row["package_status"] = p.get("status", "")
-        row["package_estimated_amount"] = p.get("estimated_amount", "")
-        rows.append(row)
-
 # ------------------------------------------------------------------ command line
 
 def _filters(ap):
     ap.add_argument("--project", action="append", help="project id (repeat or comma-separate)")
     ap.add_argument("--set", action="append", dest="cohort_set",
-                    help="the cohort's set: digital or digital_contributor")
+                    help="the cohort's set: digital, digital_contributor or sectoral")
     ap.add_argument("--country", action="append", help="country code as in the cohort")
     ap.add_argument("--region", action="append", help="region name, or part of one")
     ap.add_argument("--fy", action="append", help="approval fiscal year")
@@ -692,7 +730,13 @@ def _print_rows(rows, cols):
 
 # ------------------------------------------------------------------ the run
 
-RUN_STAGES = ("fetch", "prepare", "embed", "search", "classify", "measure", "link", "publish", "audit")
+RUN_STAGES = ("fetch", "prepare", "embed", "search", "classify", "measure", "link", "publish",
+              "audit")
+
+
+# The stages that can call a model that is paid for (the embedding model included): a run of
+# any of them needs --max-spend.
+PAID_STAGES = ("embed", "search", "classify", "measure", "link")
 
 
 def stages_between(start=None, stop=None, only=None):
@@ -703,6 +747,12 @@ def stages_between(start=None, stop=None, only=None):
     if j < i:
         raise SystemExit(f"run: --to {stop} comes before --from {start}")
     return list(RUN_STAGES[i:j + 1])
+
+
+def _refused_report():
+    """At the end of a run: the items the provider refused and the run skipped, if any."""
+    from wbg_portfolio import ask
+    ask.refused_report(lambda line: print("  " + line, flush=True))
 
 
 def run(args, data):
@@ -718,33 +768,44 @@ def run(args, data):
     stages = stages_between(args.from_stage, args.to_stage, args.only)
     if args.dry_run:
         stages = [s for s in stages if s not in ("fetch", "prepare")]
-    if getattr(args, "max_spend", None) is not None:
-        os.environ["WBG_SPEND_CAP_USD"] = f"{args.max_spend:.4f}"
-        os.environ["WBG_SPEND_SINCE"] = datetime.datetime.now(
-            datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     every = [n for n in labels_mod.label_sets() if n != Q.ASSETS]
     sets = args.measures or every
     projects = sorted(_sel(args).ids) if _scope(args) else None
+    paid = [s for s in stages if s in PAID_STAGES]
+    command = {"stages": stages, "measures": sorted(sets), "projects": projects}
+    if paid and not args.dry_run:
+        if getattr(args, "max_spend", None) is None:
+            raise SystemExit(f"run: {', '.join(paid)} can call a paid model; give --max-spend <US$> "
+                             f"(what you expect it to cost), or --dry-run for the estimate")
+        print(api.open_window(data, command, args.max_spend), flush=True)
     dry = ["--dry-run"] if args.dry_run else []
     key = "" if args.dry_run else api.key()
     kw = dict(api_key=key, dry_run=args.dry_run, workers=args.workers, projects=projects)
     conn = corpus = None
+    checked = False
     timings = []
     for stage in stages:
         t0 = time.time()
         print(f"#### {stage}", flush=True)
         ok = True
-        if stage == "fetch":
-            prepare(_sel(args), update=args.update, data=data, fetch=True,
-                    refresh_projects=args.refresh_projects)
-        elif stage == "prepare":
-            prepare(_sel(args), data=data, fetch=False)
-        elif stage == "embed":
-            _run("embed.py", *dry, "--context", "none", data=data)
+        if stage in ("fetch", "prepare", "embed", "audit"):
+            try:
+                if stage == "fetch":
+                    prepare(_sel(args), update=args.update, data=data, fetch=True,
+                            refresh_projects=args.refresh_projects)
+                elif stage == "prepare":
+                    prepare(_sel(args), data=data, fetch=False)
+                elif stage == "embed":
+                    _run("embed.py", *dry, "--context", "none", data=data)
+                else:
+                    _run("audit.py", data=data, tail=2)
+            except subprocess.CalledProcessError as exc:
+                # The step's own output, above, says why; this names the step.
+                print(f"run: {exc.cmd[2] if len(exc.cmd) > 2 else exc.cmd} stopped with status "
+                      f"{exc.returncode}", flush=True)
+                ok = False
         elif stage == "search":
             ok = not _parallel(args.jobs, [Q.ASSETS, *sets], lambda n: [["search.py", n, *dry]], data)
-        elif stage == "audit":
-            _run("audit.py", data=data, tail=2)
         else:
             if conn is None:
                 conn = db.connect()
@@ -753,26 +814,46 @@ def run(args, data):
             from wbg_portfolio import checks
             from wbg_portfolio import decide
             from wbg_portfolio import funnel
+            from wbg_portfolio import second
+            if stage in ("classify", "measure", "link"):
+                print(corpus.scope_note())
+            if stage in ("classify", "measure", "link") and not checked:
+                db.check_store(conn, fresh=getattr(args, "fresh_store", False))
+                checked = True
             if stage == "classify":
                 ok = funnel.run(conn, data, Q.ASSETS, corpus=corpus, **kw) is not None or args.dry_run
             elif stage == "measure":
+                # every first pass, then the digital question (a sentence the first pass is unsure of or sure
+                # of, for any measure), then the measures' second looks only for sentences that may be digital,
+                # then the policy flag and the assets' second look and kinds (committed and digital sentences).
+                # The types need none of them, so they come after.
                 for name in sets:
                     if funnel.run(conn, data, name, corpus=corpus, **kw) is None and not args.dry_run:
                         ok = False
-                        continue
-                    checks.propose(conn, data, corpus, name, api_key=key, dry_run=args.dry_run)
-                    if checks.types(conn, data, corpus, name, **{k: v for k, v in kw.items()
-                                                                  if k != "projects"}) is None \
-                            and not args.dry_run:
-                        ok = False
+                if ok and second.digital(conn, data, corpus, sets, every=every, **kw) is None and not args.dry_run:
+                    ok = False
                 if ok:
-                    # across every active measure, whatever subset this run was given:
-                    # the pair and link stages replace their whole kind
-                    ok = checks.pairs(conn, data, corpus, every, **{k: v for k, v in kw.items()
-                                                                     if k != "projects"}) is not None \
-                        or args.dry_run
+                    for name in sets:
+                        if second.measure_second(conn, data, corpus, name, **kw) is None and not args.dry_run:
+                            ok = False
+                if ok:
+                    for step in (second.policy, second.asset_second, second.asset_subtype):
+                        if step(conn, data, corpus, sets, every=every, **kw) is None and not args.dry_run:
+                            ok = False
+                if ok:
+                    for name in sets:
+                        checks.propose(conn, data, corpus, name, api_key=key, dry_run=args.dry_run,
+                                       projects=projects)
+                        if checks.types(conn, data, corpus, name, **kw) is None and not args.dry_run:
+                            ok = False
+                        elif checks.place_types(conn, data, corpus, name, **kw) is None and not args.dry_run:
+                            ok = False
             elif stage == "link":
-                ok = checks.links(conn, data, corpus, every, **kw) is not None or args.dry_run
+                ok = checks.package_assets(conn, data, corpus, **kw) is not None or args.dry_run
+                if ok:
+                    for step in (second.package_asset_second, second.package_asset_subtype, checks.package_measure):
+                        if step(conn, data, corpus, every, **kw) is None and not args.dry_run:
+                            ok = False
             elif stage == "publish" and not args.dry_run:
                 if projects and os.environ.get("WBG_PUBLISH_SCOPED") != "1":
                     print("  postgres: not written: a run over named projects would replace the "
@@ -781,13 +862,17 @@ def run(args, data):
                     decide.publish(conn, data, corpus=corpus)
         timings.append((stage, time.time() - t0))
         if not ok:
+            _refused_report()
             print(f"run: {stage} failed; stopped. Run again to resume.")
             stage_times(data, t_all, timings, ended_early=True)
             return 1
+    _refused_report()
     print("run: " + ", ".join(f"{s} {t:.0f}s" for s, t in timings)
           + f"; everything {time.time() - t_all:.0f}s", flush=True)
     if not args.dry_run:
         stage_times(data, t_all, timings)
+        if paid:
+            api.close_window(data, command)
     return 0
 
 
@@ -822,6 +907,18 @@ def check(args, data):
         out = args.out or where(data, "review", f"spotcheck_s{args.seed}.xlsx")
         print(f"wrote {grading.spotcheck(data, args.seed, args.file, out)}")
         return 0
+    if args.what in ("grade", "tune") and len(set(args.graders)) != 3:
+        raise SystemExit("check: --graders takes three different models")
+    if args.what == "sample":
+        from wbg_portfolio import sampling
+        sampling.draw(conn, data, args.seed, dry_run=args.dry_run)
+        return 0
+    if args.what == "grade":
+        return grade(args, data, conn)
+    if args.what == "tune":
+        from wbg_portfolio import tuning
+        tuning.tune(conn, data, args.seed, graders=args.graders, settings=args.setting)
+        return 0
     corpus = Q.Corpus(data)
     if args.what == "draw":
         grading.draw(conn, data, corpus, args.seed, design=args.design, dry_run=args.dry_run)
@@ -830,7 +927,34 @@ def check(args, data):
     return 0
 
 
+def grade(args, data, conn):
+    """check grade: the graders' answers for a drawn sample (paid: --max-spend), or the person's file."""
+    from wbg_portfolio import api
+    from wbg_portfolio import db
+    from wbg_portfolio import graders
+    if args.export_for_person is not None:
+        graders.export_for_person(data, args.seed, args.export_for_person)
+        return 0
+    if args.read_person:
+        graders.read_person(conn, data, args.seed, args.read_person, args.graders)
+        return 0
+    db.check_store(conn, fresh=args.fresh_store)
+    command = {"stages": ["grade"], "seed": args.seed, "graders": list(args.graders)}
+    if not args.dry_run:
+        if args.max_spend is None:
+            raise SystemExit("check grade: the graders are paid; give --max-spend <US$> (what you expect it to "
+                             "cost), or --dry-run for the estimate")
+        print(api.open_window(data, command, args.max_spend), flush=True)
+    ok = graders.grade(conn, data, args.seed, args.graders, api_key="" if args.dry_run else api.key(),
+                       dry_run=args.dry_run, workers=args.workers)
+    _refused_report()
+    if ok and not args.dry_run:
+        api.close_window(data, command)
+    return 0 if ok or args.dry_run else 1
+
+
 def main(argv=None):
+    from wbg_portfolio.graders import GRADERS
     ap = argparse.ArgumentParser(prog="wbg_portfolio", description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", default=None, help="data folder (default: the main checkout's data/)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -852,13 +976,17 @@ def main(argv=None):
     p.add_argument("--refresh-projects", action="store_true", help="fetch every project record again")
     p.add_argument("--dry-run", action="store_true", help="estimates only; nothing asked or written")
     p.add_argument("--max-spend", type=float, default=None, help="US$ the run may spend on models")
+    p.add_argument("--fresh-store", action="store_true", help="the answer store is meant to be empty (a new store)")
     _filters(p)
-    p = sub.add_parser("add", help="a measure from its files to Postgres (run --from search --to measure)")
+    p = sub.add_parser("add", help="a new measure from its files: its search, first pass and later questions "
+                                   "(run --from search --to measure); then run --from link for its links and "
+                                   "the publish")
     p.add_argument("label_set", nargs="+")
     p.add_argument("--jobs", type=int, default=3)
     p.add_argument("--workers", type=int, default=10)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--max-spend", type=float, default=None)
+    p.add_argument("--fresh-store", action="store_true", help="the answer store is meant to be empty (a new store)")
     _filters(p)
     sub.add_parser("publish", help="every decision read again from the scores, then the views")
     p = sub.add_parser("try", help="a scratch measure against the corpus in minutes (src/wbg_portfolio/scratch.py)")
@@ -873,24 +1001,40 @@ def main(argv=None):
     p.add_argument("--workers", type=int, default=10)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--max-spend", type=float, default=None, help="US$ the try may spend on models")
+    p.add_argument("--fresh-store", action="store_true", help="the answer store is meant to be empty (a new store)")
     for k in ("project", "country", "region", "fy", "practice", "unit"):
         p.add_argument(f"--{k}", action="append")
     p.add_argument("--set", action="append", dest="cohort_set")
     p = sub.add_parser("check", help="the grading cycle (src/wbg_portfolio/grading.py)")
-    p.add_argument("what", choices=("draw", "fill", "evaluate", "spotcheck", "import"))
+    p.add_argument("what", choices=("draw", "fill", "evaluate", "spotcheck", "import", "sample", "grade", "tune"))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--design", choices=("train", "eval", "elusion"), default="train")
     p.add_argument("--file", help="fill: the JSONL of answers; spotcheck: the fills to check")
     p.add_argument("--grader", help="fill: who or what graded (recorded on every grade)")
     p.add_argument("--out", help="spotcheck: the workbook to write")
     p.add_argument("--grid", action="store_true", help="evaluate: also rank the layer settings (slow)")
+    p.add_argument("--graders", nargs="+", default=list(GRADERS),
+                   help="grade, tune: the three grader models (default: %(default)s)")
+    p.add_argument("--max-spend", type=float, default=None, help="grade: US$ the graders may spend")
+    p.add_argument("--fresh-store", action="store_true", help="grade: the answer store is meant to be empty")
+    p.add_argument("--workers", type=int, default=10, help="grade: model requests in flight")
+    p.add_argument("--export-for-person", type=int, nargs="?", const=100, default=None, metavar="N",
+                   help="grade: write N measure items (default 100) for a person to grade")
+    p.add_argument("--read-person", metavar="FILE", help="grade: how the graders agree with a person's grades")
+    p.add_argument("--setting", action="append", metavar="NAME=VALUE",
+                   help="tune: also report these settings on the holdout set (repeat)")
     p.add_argument("--dry-run", action="store_true")
     sub.add_parser("audit", help="the parse and procurement audits (reports in data/reports/)")
     p = sub.add_parser("sensitivity", help="how much the cleaned text depends on its settings")
     p.add_argument("--docs", type=int, default=10)
-    sub.add_parser("status", help="which code and which data release the store is at")
+    sub.add_parser("status", help="one screen: the code and data release, what the store holds, what was "
+                                  "spent and what is waiting")
     sub.add_parser("release", help="record the store's current data as a release")
     args = ap.parse_args(argv)
+    # Every line reaches a log file or a service's journal as it is printed, not when a buffer
+    # fills: a watcher tells a working run from a stuck one by them.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     data = args.data or data_root()
     if args.cmd == "run":
         return run(args, data)

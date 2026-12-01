@@ -14,7 +14,7 @@ so the sentences are embedded once, gated, pattern-matched, asked with the
 graded question and scored; every answer is stored and reused. The scores land
 in wbg.scores with kind "scratch", which the publish never reads: the
 dashboards' commitments do not move. wbg.scratch_sets records the wording;
-summary() prints what was found.
+summary() prints a first-pass tally of what was found (not the published rule).
 
 Graduation is a person's act: copy the three files into analysis/labels/ (a
 pull request) and run ./wbg_portfolio add <slug>; the stored answers are reused.
@@ -24,7 +24,6 @@ import json
 import os
 import re
 import sys
-import time
 
 from wbg_portfolio import api
 from wbg_portfolio import db
@@ -32,8 +31,7 @@ from wbg_portfolio import labels
 from wbg_portfolio import questions as Q
 from wbg_portfolio.paths import where
 
-GEN_MODEL = "anthropic/claude-haiku-5.5"
-EXPAND_PROMPT = """You are helping an analyst search World Bank project appraisal documents for one kind of commitment.
+EXPAND_PROMPT = """You are helping an analyst search World Bank project appraisal documents for one type of commitment.
 
 The analyst wants to find: {ask}
 
@@ -58,9 +56,7 @@ def expand(conn, ask, api_key, dry_run=False):
     """{name, definition, phrases, patterns} from one generative call, stored
     like any answer (the same ask gives the same files)."""
     from wbg_portfolio import checks
-    body = {"model": GEN_MODEL, "temperature": 0,
-            "messages": [{"role": "user", "content": EXPAND_PROMPT.format(ask=ask)}]}
-    text = checks.generate(conn, body, api_key, dry_run)
+    text = checks.generate(conn, EXPAND_PROMPT.format(ask=ask), api_key, dry_run, stage="try:expand")
     if text is None:
         return None
     m = re.search(r"\{.*\}", text, re.S)
@@ -127,16 +123,22 @@ def listing(conn):
 
 
 def summary(conn, corpus, slug, floor, top=12):
-    """Lines: committed sentences by project, then the strongest sentences."""
-    rows = db.rows(conn, f"SELECT item_id, score, route FROM {db.SCHEMA}.scores WHERE kind = 'scratch' "
-                         f"AND label_set = %s ORDER BY score DESC", (slug,))
+    """Lines: a first-pass tally only (the sentences whose first score alone reaches floor.default, by
+    project, then the strongest), said so in its first line: not the published rule, which also needs
+    the second looks and the digital question. Only scores of the set's current question are read."""
+    qshas = {lid: Q.sha(q) for lid, q in Q.graded_questions(slug)[0].items()}
+    rows = [(u, s, r) for u, s, r, lid, qs in db.rows(
+        conn, f"SELECT item_id, score, route, label_id, question_sha FROM {db.SCHEMA}.scores "
+              f"WHERE kind = 'scratch' AND label_set = %s ORDER BY score DESC", (slug,)) if qshas.get(lid) == qs]
     yes = [(u, float(s), r) for u, s, r in rows if float(s) >= floor]
     by_project = {}
     for u, s, r in yes:
         for pid in corpus.projects(u):
             by_project[pid] = by_project.get(pid, 0) + 1
-    lines = [f"{slug}: {len(rows):,} sentences asked, {len(yes):,} at or above {floor:.2f} "
-             f"in {len(by_project)} projects"]
+    lines = [f"{slug}: a first-pass tally only: {len(rows):,} sentences asked, {len(yes):,} with a first score "
+             f"at or above floor.default {floor:.2f}, in {len(by_project)} projects. This is not the published "
+             f"rule (which also needs the second looks in the band and the digital question), so a measure "
+             f"added from these files may keep fewer."]
     for pid, n in sorted(by_project.items(), key=lambda x: -x[1])[:top]:
         lines.append(f"  {pid}  {n}")
     if len(by_project) > top:
@@ -151,6 +153,9 @@ def run(args, data):
     """The ./wbg_portfolio try command."""
     from wbg_portfolio import funnel
     from wbg_portfolio import search
+    if not args.list and not args.dry_run and args.max_spend is None:
+        raise SystemExit("try: it calls a paid model; give --max-spend <US$> (a scratch measure: "
+                         "under 0.50), or --dry-run for the estimate")
     conn = db.connect()
     db.ensure(conn)
     if args.list:
@@ -160,10 +165,11 @@ def run(args, data):
     if not args.slug:
         raise SystemExit("try: a name is needed (./wbg_portfolio try e_waste ...), or --list")
     slug = slug_of(args.slug)
+    db.check_store(conn, fresh=getattr(args, "fresh_store", False))
     key = "" if args.dry_run else api.key()
-    if args.max_spend is not None:
-        os.environ["WBG_SPEND_CAP_USD"] = f"{args.max_spend:.4f}"
-        os.environ["WBG_SPEND_SINCE"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    command = {"try": slug, "projects": sorted(args.projects) if args.projects else None}
+    if not args.dry_run:
+        print(api.open_window(data, command, args.max_spend), flush=True)
     name, definition, phrases, patterns = args.name or slug.replace("_", " "), args.definition, list(args.phrase or []), list(args.pattern or [])
     if args.expand:
         got = expand(conn, args.expand, key, dry_run=args.dry_run)
@@ -199,4 +205,5 @@ def run(args, data):
     if not args.dry_run:
         for line in summary(conn, corpus, slug, fl):
             print(line)
+        api.close_window(data, command)
     return 0

@@ -3,7 +3,10 @@
 (schema wbg, rebuilt from the record and the corpus by src/wbg_portfolio/decide.py).
 
   $WBG_PG       the connection string (default postgresql:///work)
-  $WBG_SCHEMA   the presentation schema (default wbg); the store is <schema>_store
+  $WBG_SCHEMA   the presentation schema (default wbg)
+  $WBG_STORE    the store schema (default <schema>_store). A run with WBG_SCHEMA=wbg_v2
+                WBG_STORE=wbg_store reuses every stored answer and writes its scores,
+                decision tables and views into wbg_v2 alone.
 """
 import json
 import os
@@ -12,13 +15,21 @@ import psycopg
 
 DSN = os.environ.get("WBG_PG") or "postgresql:///work"
 SCHEMA = os.environ.get("WBG_SCHEMA") or "wbg"
-STORE = SCHEMA + "_store"
+STORE = os.environ.get("WBG_STORE") or SCHEMA + "_store"
 
 STORE_DDL = """
 CREATE SCHEMA IF NOT EXISTS {s};
 CREATE TABLE IF NOT EXISTS {s}.answers (
   model text NOT NULL, state_sha text NOT NULL, question_sha text NOT NULL,
   answer jsonb NOT NULL, served text, cost_usd numeric, call_sha text, asked_at timestamptz,
+  PRIMARY KEY (model, state_sha, question_sha));
+CREATE TABLE IF NOT EXISTS {s}.chat_failures (
+  model text NOT NULL, state_sha text NOT NULL, question_sha text NOT NULL,
+  raw text, reason text, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS chat_failures_key ON {s}.chat_failures (model, state_sha, question_sha);
+CREATE TABLE IF NOT EXISTS {s}.refused (
+  model text NOT NULL, state_sha text NOT NULL, question_sha text NOT NULL,
+  reason text, at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (model, state_sha, question_sha));
 CREATE TABLE IF NOT EXISTS {s}.states (sha text PRIMARY KEY, state jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS {s}.questions (sha text PRIMARY KEY, question jsonb NOT NULL);
@@ -46,6 +57,10 @@ CREATE INDEX IF NOT EXISTS scores_item ON {s}.scores (item_id);
 CREATE TABLE IF NOT EXISTS {s}.funnel_state (
   kind text NOT NULL, label_set text NOT NULL, fingerprint text NOT NULL, finished_at timestamptz,
   PRIMARY KEY (kind, label_set));
+CREATE TABLE IF NOT EXISTS {s}.funnel_rounds (
+  kind text NOT NULL, label_set text NOT NULL, run text NOT NULL, item_id text NOT NULL,
+  label_id text NOT NULL, round integer, route text, cosine numeric,
+  PRIMARY KEY (kind, label_set, run, item_id, label_id));
 CREATE TABLE IF NOT EXISTS {s}.scratch_sets (
   label_set text PRIMARY KEY, label_name text, definition text, phrases text[], patterns text[],
   asked_by text, written_at timestamptz, floor numeric, note text);"""
@@ -61,6 +76,24 @@ def scores_table(conn):
 
 def connect(dsn=None, autocommit=False):
     return psycopg.connect(dsn or DSN, autocommit=autocommit)
+
+
+def check_store(conn, fresh=False, log=print):
+    """At the start of a paid stage: say which store the answers are read from and written to, and how many
+    it holds (per model), and refuse (SystemExit, a plain message) to go on when it is empty while the scores
+    schema and the store are not the default pair (wbg, wbg_store): that is a new WBG_SCHEMA without WBG_STORE,
+    which would pay again for everything the real store already holds. fresh=True (--fresh-store) says an
+    empty store is meant. Returns the number of answers."""
+    rows_ = conn.execute(f"SELECT model, count(*) FROM {STORE}.answers GROUP BY model ORDER BY model").fetchall()
+    total = sum(n for _, n in rows_)
+    conn.commit()
+    log(f"store {STORE} (scores in {SCHEMA}): {total:,} answers"
+        + (" (" + ", ".join(f"{m} {n:,}" for m, n in rows_) + ")" if rows_ else ""))
+    if total == 0 and not fresh and (SCHEMA, STORE) != ("wbg", "wbg_store"):
+        raise SystemExit(f"the store {STORE} holds no answers, and the scores go to {SCHEMA}: every question "
+                         f"would be asked and paid for again. Did you mean WBG_STORE=wbg_store? If this really "
+                         f"is a new store, say so with --fresh-store.")
+    return total
 
 
 def ensure(conn):
