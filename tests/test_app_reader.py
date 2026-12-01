@@ -24,25 +24,6 @@ def test_package_date_says_which_date():
     assert p.loc["d", "stage"] == app.DROPPED
 
 
-def test_coming_up_gives_a_place_and_an_empty_frame():
-    rows = pd.DataFrame({
-        "package_id": ["a"], "project_id": ["P1"], "project_name": ["Invented"], "country_name": [None],
-        "region": ["Invented Region"], "is_regional": [True], "measures": ["Backup power"],
-        "description": ["Generators"], "package_status": ["Planned"], "date": pd.to_datetime(["2030-01-01"]),
-        "estimated_amount_usd": [10.0]})
-    seen = {}
-
-    def q(sql, params):
-        seen.update(params)
-        return rows.copy()
-    assert app.coming_up(q, "digital")["place"].tolist() == ["Invented Region"]
-    assert seen["cohort"] == "digital" and "Overdue" in seen["statuses"]
-    assert seen["family"] is None
-    app.coming_up(q, "digital", "cloud_data")
-    assert seen["family"] == "cloud_data"
-    assert list(app.coming_up(lambda sql, params: rows.iloc[0:0], None).columns)[-1] == "place"
-
-
 def test_about_leaves_out_a_group_that_fails():
     def q(sql, params):
         if "data_as_of" in sql:
@@ -227,32 +208,11 @@ def test_packages_carry_every_procurement_field_and_what_they_serve(demo):
     assert app.packages_detail(demo, family="no such family").empty
 
 
-def test_one_package_has_its_notices_awards_and_commitments(demo):
-    p = app.packages_detail(demo)
-    done = p[p["signed_date"].notna()].iloc[0]
-    d = app.package(demo, done["package_id"])
-    assert set(d) == {"package", "notices", "awards", "commitments"}
-    assert len(d["package"]) == 1 and len(d["awards"]) >= 1
-    assert d["awards"]["supplier_name"].iloc[0] == done["supplier"] and d["awards"]["supplier_country"].iloc[0]
-    assert d["awards"]["total_amount_usd"].iloc[0] > 0
-    assert set(d["commitments"]["commitment_id"]) == set(done["commitment_ids"].split("; "))
-    tendered = p[p["notice_date"].notna()].iloc[0]
-    n = app.package(demo, tendered["package_id"])["notices"]
-    assert len(n) >= 1 and {"publication_date", "deadline_date"} <= set(n)
-    assert app.package(demo, "no such package")["package"].empty
-
-
-def test_not_digital_types_and_assets_have_names_and_definitions(demo):
+def test_not_digital_sentences_are_read_and_narrowed(demo):
     nd = app.not_digital(demo)
     assert len(nd) and nd["text"].str.len().gt(20).all() and (nd["digital_p"] < 0.5).all()
     assert set(app.not_digital(demo, project_id=nd["project_id"].iloc[0])["project_id"]) == {nd["project_id"].iloc[0]}
     assert set(app.not_digital(demo, measure=nd["label_set"].iloc[0])["label_set"]) == {nd["label_set"].iloc[0]}
-    at = app.asset_types(demo)
-    assert len(at) == 19 and at["asset_id"].nunique() == 4 and at["subtype_name"].notna().all()
-    assert at["asset_definition"].str.len().gt(10).all() and at["subtype_definition"].str.len().gt(10).all()
-    td = app.type_definitions(demo)
-    assert td["is_proposed"].any() and td[td["is_proposed"]]["type_name"].str.startswith("OTH. ").all()
-    assert (td["definition"].str.len() > 0).all() and not td[~td["is_proposed"]]["type_id"].str.startswith("OTH.").any()
 
 
 def test_downloads_have_fixed_columns_whatever_the_filters(demo):
@@ -307,13 +267,11 @@ def test_the_new_readers_take_a_store_the_pipeline_published(pg, corpus, fake_mo
     assert len(s) == a["n_sentences"].sum() and s["text"].notna().all() and s["pdf_url"].notna().all()
     f = app.families(q)
     assert "cra" in f["label_set"].tolist() and f["measure_commitments"].max() == len(a)
-    assert len(app.asset_types(q)) >= 2 and "site" in app.type_definitions(q)["type_id"].tolist()
     assert app.not_digital(q).empty or True
     for level in app.DOWNLOAD_LEVELS:
         assert len(app.download(q, level)) >= 0
     assert app.download(q, "commitment").shape[0] == len(a)
     assert app.packages_detail(q)["package_id"].tolist() == ["P1-1"]
-    assert app.package(q, "P1-1")["package"]["package_id"].tolist() == ["P1-1"]
     assert app.download_notes(q, "project")["section"].eq("Statement").sum() == 3
     empty = app.commitment_detail(q, instrument="policy")
     assert empty.empty and list(empty.columns) == COMMITMENT_COLUMNS
@@ -321,15 +279,6 @@ def test_the_new_readers_take_a_store_the_pipeline_published(pg, corpus, fake_mo
     flags = app.download(q, "project_flags", project="no such project")        # no rows, the columns all the same
     assert flags.empty and list(flags.columns)[6:] == ["cra"]
     assert app.download(q, "project_flags")["cra"].tolist() == [1]
-
-
-def test_coming_up_lists_a_measure_of_two_families_under_both(demo):
-    every = app.coming_up(demo)
-    shared = set(every.loc[every["measures"].str.contains("disaster recovery"), "package_id"])
-    assert shared
-    for fam in ("climate", "cloud_data"):
-        assert shared <= set(app.coming_up(demo, family=fam)["package_id"])
-    assert app.STAGE_URGENCY[0] == "Coming up" and set(app.STAGE_URGENCY) == set(app.STAGES)
 
 
 def test_a_package_is_read_inside_the_filters_so_it_never_names_a_measure_it_only_shares_an_asset_with(demo):
@@ -347,3 +296,8 @@ def test_a_package_is_read_inside_the_filters_so_it_never_names_a_measure_it_onl
         c = app.commitment_detail(demo, instrument=inst)
         ids = set(c["commitment_id"])
         assert all(set(x.split("; ")) <= ids for x in p["commitment_ids"])
+
+
+def test_the_stage_order_and_the_words_the_app_shows_are_the_readers(demo):
+    assert app.STAGE_URGENCY[0] == "Coming up" and set(app.STAGE_URGENCY) == set(app.STAGES)
+    assert set(app.LINK_WORDS) == set(app.packages_detail(demo)["link_strength"].dropna())

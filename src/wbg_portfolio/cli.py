@@ -406,7 +406,7 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
     data = data or data_root()
     sel = sel if sel is not None else select()
     state = _load_state(data)
-    ran = []
+    ran, new_procurement = [], []
     if fetch:
         # UTC, like every other timestamp the pipeline records.
         today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
@@ -434,6 +434,8 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
             if not todo:
                 continue
             args = ["--projects", ",".join(todo)]
+            if kind == "procurement":
+                new_procurement = list(todo)
             if update and kind == "procurement":
                 args.append("--refresh-records")      # notices and awards change
             _run(script, *args, data=data)
@@ -451,34 +453,52 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
                       + (" ..." if len(not_ok) > 20 else ""), flush=True)
             _save_state(data, state)
             ran.append(script)
-    for name, script, code, inputs, outputs in STAGES:
-        fp = _fingerprint(data, code, inputs)
-        rec = state.get("stages", {}).get(name)
-        if isinstance(rec, str):                 # a state file from before outputs
-            rec = {"in": rec, "out": None}
-        out = _outputs(data, outputs)
-        if rec and rec["in"] == fp and out is not None and rec["out"] in (None, out):
-            if rec["out"] is None:
-                state["stages"][name] = {"in": fp, "out": out}
-                _save_state(data, state)
-            continue
-        if _run(script, data=data) == common.PARTIAL:
-            # Finished, but left items out (each named in its output): the next run runs it
-            # again, which reads only those items (the rest come from its caches).
-            print(f"-- {name}: some items were left out; this stage runs again next time", flush=True)
-            state.setdefault("stages", {}).pop(name, None)
-        else:
-            state.setdefault("stages", {})[name] = {"in": _fingerprint(data, code, inputs),
-                                                    "out": _outputs(data, outputs)}
-        _save_state(data, state)
-        ran.append(name)
-    if not ran:
+    def stages():
+        for name, script, code, inputs, outputs in STAGES:
+            fp = _fingerprint(data, code, inputs)
+            rec = state.get("stages", {}).get(name)
+            if isinstance(rec, str):                 # a state file from before outputs
+                rec = {"in": rec, "out": None}
+            out = _outputs(data, outputs)
+            if rec and rec["in"] == fp and out is not None and rec["out"] in (None, out):
+                if rec["out"] is None:
+                    state["stages"][name] = {"in": fp, "out": out}
+                    _save_state(data, state)
+                continue
+            if _run(script, data=data) == common.PARTIAL:
+                # Finished, but left items out (each named in its output): the next run runs it
+                # again, which reads only those items (the rest come from its caches).
+                print(f"-- {name}: some items were left out; this stage runs again next time", flush=True)
+                state.setdefault("stages", {}).pop(name, None)
+            else:
+                state.setdefault("stages", {})[name] = {"in": _fingerprint(data, code, inputs),
+                                                        "out": _outputs(data, outputs)}
+            _save_state(data, state)
+            ran.append(name)
+
+    stages()
+    # A plan's PDF is downloaded only once the cleaned packages draw on that plan, which they cannot
+    # before their first clean. So when procurement was fetched for projects in this run and the clean
+    # then ran, the plan PDFs are fetched now (the listings come from disk) and the stages that read
+    # them run once more, instead of leaving them for a later --update that may never come.
+    if new_procurement and "clean_procurement" in ran:
+        _run("fetch_procurement.py", "--projects", ",".join(new_procurement), data=data)
+        stages()
+    if not ran and not state.get("load_pending"):
         print("nothing to do: every stage is up to date", flush=True)
         return ran
-    # The corpus changed: record it and put it where it is read, in one go.
+    if not ran:
+        print("the stages are up to date but the last load into Postgres did not finish: loading", flush=True)
+    # The corpus changed: record it and put it where it is read, in one go. The load is marked as owed
+    # before it starts and cleared only when it ends, so a load that failed or was stopped runs again
+    # on the next run even though every stage's files are up to date.
+    state["load_pending"] = True
+    _save_state(data, state)
     _run("release.py", data=data)
     _run("load_pg.py", data=data)
-    return ran
+    state.pop("load_pending", None)
+    _save_state(data, state)
+    return ran or ["load"]
 
 
 # ------------------------------------------------------------------ reading

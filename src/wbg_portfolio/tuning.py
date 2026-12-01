@@ -50,7 +50,7 @@ def current():
     return {"low": b["low"], "context": b["context"], "second_grade": b["second_grade"],
             "digital": decide.digital_floor(), "strong_yes": float(panel.require("link.strong_yes")),
             "types": float(panel.require("floor.types")), "asset": float(panel.require("asset.floor")),
-            "asset_multiple": bool(panel.require("asset.multiple"))}
+            "asset_multiple": panel.flag("asset.multiple")}
 
 
 SETTING_KEYS = {"band.low": "low", "band.context": "context",

@@ -34,8 +34,6 @@ LINK_WORDS = {"strong": "Package names the measure", "asset": "Package for the s
 # The cohort's sets in the words the app shows (cohorts() adds them as `label`).
 COHORT_NAMES = {"digital": "Digital-led projects", "digital_contributor": "Digital contributor projects",
                 "sectoral": "Sectoral projects"}
-# What a package's status is called where it is listed (the coming-up list).
-COMING_UP_STATUSES = ("Overdue", "Planned", "Tendered")
 NO_ASSET = "(no asset)"
 NO_TYPE = "(no type)"
 
@@ -52,10 +50,12 @@ def _numbers(df):
 
 # The one cohort test, written once: every query says "<alias>.cohort_set = %(cohort)s" and _sql
 # widens it here, so a cohort argument is a set (digital, digital_contributor, sectoral) or a
-# sector list whatever the set ("sector:energy", "sector:health", ...; projects.sector).
+# sector list whatever the set ("sector:energy", "sector:health", ...; projects.sector, read by name
+# like family, so a store published before the column existed still loads: it has no sector lists).
 _COHORT = re.compile(r"(\w+)\.cohort_set = %\(cohort\)s(?:::text)?")
 _COHORT_SQL = (r"(\1.cohort_set = %(cohort)s::text OR \1.project_id IN ("
-               r"SELECT cp.project_id FROM wbg.projects cp, unnest(string_to_array(cp.sector, '|')) AS cs "
+               r"SELECT cp.project_id FROM wbg.projects cp, "
+               r"unnest(string_to_array(to_jsonb(cp)->>'sector', '|')) AS cs "
                r"WHERE 'sector:' || cs = %(cohort)s::text))")
 
 
@@ -73,7 +73,7 @@ def cohorts(q):
         FROM wbg.projects WHERE cohort_set <> '' GROUP BY 1
         UNION ALL
         SELECT 'sector:' || s, 'sector', count(*)
-        FROM wbg.projects p, unnest(string_to_array(p.sector, '|')) AS s WHERE s <> '' GROUP BY 1
+        FROM wbg.projects p, unnest(string_to_array(to_jsonb(p)->>'sector', '|')) AS s WHERE s <> '' GROUP BY 1
         ORDER BY 2 DESC, 1""")))
     if "label" not in df:
         df["label"] = [COHORT_NAMES.get(v, v.replace("_", " ").capitalize()) if k == "set"
@@ -242,37 +242,6 @@ def packages(q, project_id):
     df.loc[df["next_date"].isna() & df["signed_date"].isna(), "date_kind"] = "was due"
     df.loc[df["date"].isna(), "date_kind"] = None
     return df.sort_values(["date", "package_id"], na_position="last").reset_index(drop=True)
-
-
-def coming_up(q, cohort=None, family=None):
-    """The packages still to come that are linked to a commitment, soonest
-    first: one row per package, with its project, the measures of the
-    commitments it is linked to, its status (Overdue, Planned or Tendered),
-    the date to act on (a future due date or tender deadline; for an overdue
-    package the date it was due) and the plan's estimate. cohort as in
-    commitments(); family: only the commitments of that family's measures,
-    a measure in several families counting in each (None: every family)."""
-    cols = ["package_id", "project_id", "project_name", "country_name", "region", "is_regional",
-            "measures", "description", "package_status", "date", "estimated_amount_usd"]
-    df = _numbers(q(_sql("""
-        SELECT s.package_id, c.project_id, c.project_name, c.country_name, c.region, c.is_regional,
-               string_agg(DISTINCT c.measure_name, '; ' ORDER BY c.measure_name) AS measures,
-               s.description_clean AS description, s.package_status,
-               coalesce(s.next_date, s.due_date) AS date, s.estimated_amount_usd
-        FROM wbg.commitment_package_status s
-        JOIN wbg.commitment_summary c USING (commitment_id)
-        WHERE s.package_status = ANY(%(statuses)s)
-          AND (%(cohort)s::text IS NULL OR c.cohort_set = %(cohort)s)
-          AND (%(family)s::text IS NULL
-               OR %(family)s::text = ANY(string_to_array(to_jsonb(c)->>'family', '|')))
-        GROUP BY s.package_id, c.project_id, c.project_name, c.country_name, c.region, c.is_regional,
-                 s.description_clean, s.package_status, s.next_date, s.due_date, s.estimated_amount_usd
-        ORDER BY coalesce(s.next_date, s.due_date) NULLS LAST, c.project_name, s.package_id"""),
-        {"statuses": list(COMING_UP_STATUSES), "cohort": cohort, "family": family}))
-    if df.empty:
-        return pd.DataFrame(columns=[*cols, "place"])
-    df["place"] = df["country_name"].where(~df["is_regional"].fillna(False).astype(bool), df["region"])
-    return df
 
 
 # ---------------------------------------------------------------- the redesigned dashboard
@@ -765,37 +734,6 @@ def packages_detail(q, family=None, *, cohort=None, **filters):
     return _packages(q, family, True, filters, cohort)
 
 
-def package(q, package_id):
-    """Everything about one package: {"package": one row (the columns of packages_detail, a
-    package with no link included, its link columns then empty), "notices": its notices
-    (notice_id, notice_type, notice_status, publication_date, deadline_date, description,
-    category, method_code, method_name, country_name, package_link_kind), "awards": its signed
-    contracts (award_id, signed_date, no_objection_date, supplier_name, supplier_country,
-    total_amount_usd, supplier_amount_usd, currency, review_type, description, category,
-    method_code, method_name, package_link_kind), "commitments": the commitments it serves, as
-    commitment_detail() gives them}. One query for each part."""
-    p = {"pid": package_id}
-    pkg = _packages(q, None, False, {"package_id": [package_id]})
-    ids = [a for a in pkg["commitment_ids"].iloc[0].split(SEPARATOR) if a] if len(pkg) else []
-    return {
-        "package": pkg,
-        "notices": q(_sql("""
-            SELECT notice_id, notice_type, notice_status, publication_date, deadline_date,
-                   description_clean AS description, category, method_code, method_name, country_name,
-                   package_link_kind
-            FROM wbg.notices WHERE package_id = %(pid)s
-            ORDER BY publication_date NULLS LAST, notice_id"""), p),
-        "awards": _numbers(q(_sql("""
-            SELECT award_id, signed_date, no_objection_date, supplier_name, supplier_country,
-                   total_amount_usd, supplier_amount_usd, currency, review_type,
-                   description_clean AS description, category, method_code, method_name,
-                   package_link_kind
-            FROM wbg.awards WHERE package_id = %(pid)s
-            ORDER BY signed_date NULLS LAST, award_id"""), p)),
-        "commitments": commitment_detail(q, commitment_id=ids or "-"),
-    }
-
-
 def not_digital(q, project_id=None, measure=None, *, cohort=None):
     """The sentences that pass the measure rule but that the digital question says are not about a
     digital technology: never kept, kept out of every commitment, listed so a person can see what
@@ -829,34 +767,6 @@ def not_digital(q, project_id=None, measure=None, *, cohort=None):
                OR n.measure_name = ANY (%(measure)s::text[]))
         ORDER BY n.project_name, n.measure_name, d.disclosure_date, pa.page_from, n.unit_id"""),
         {"project": _list(project_id), "measure": _list(measure), "cohort": cohort}))
-
-
-def asset_types(q):
-    """The assets and their types, names and definitions, for a hover and a
-    table. One row per asset and asset type (an asset with none has one row, the type columns
-    empty): asset_id, asset_name, asset_definition, subtype_id, subtype_name,
-    subtype_definition, subtype_is_active."""
-    return _numbers(q(_sql("""
-        SELECT a.label_id AS asset_id, a.label_name AS asset_name, a.definition AS asset_definition,
-               st.subtype_id, st.subtype_name, st.definition AS subtype_definition,
-               st.is_active AS subtype_is_active
-        FROM wbg.labels a LEFT JOIN wbg.asset_subtypes st ON st.asset_id = a.label_id
-        WHERE a.label_set = 'assets' AND a.is_active
-        ORDER BY a.label_name, st.subtype_name"""), None))
-
-
-def type_definitions(q):
-    """Every measure's types with names and definitions, the proposed ones too: label_set,
-    measure_name, type_id, type_name, definition, is_proposed (a type proposed from sentences no
-    listed type reaches, used as soon as it is stored with no person approving it first: its id and name
-    start with "OTH."), merged_from."""
-    return _numbers(q(_sql("""
-        SELECT t.label_set, l.label_name AS measure_name, t.type_id, t.type_name, t.definition,
-               starts_with(t.type_id, 'OTH.') AS is_proposed, t.merged_from
-        FROM wbg.measure_types t
-        LEFT JOIN (SELECT DISTINCT ON (label_set) label_set, label_name FROM wbg.labels
-                   WHERE label_set <> 'assets' ORDER BY label_set, label_id) l ON l.label_set = t.label_set
-        ORDER BY t.label_set, starts_with(t.type_id, 'OTH.'), t.type_name"""), None))
 
 
 # ---------------------------------------------------------------- downloads
@@ -993,7 +903,6 @@ _PROJECT_COLUMNS = _PROJECT_FACTS + [
 DOWNLOAD_LEVELS = ("project_flags", "project", "commitment", "sentence", "package")
 _DOWNLOAD_SPEC = {"commitment": _COMMITMENT_DOWNLOAD, "sentence": _SENTENCE_DOWNLOAD,
                   "package": _PACKAGE_DOWNLOAD}
-_DATE_COLUMNS = ("closing_date", "next_package_date")
 
 
 def _project_frame(q, family, filters, cohort=None):

@@ -564,7 +564,13 @@ def load(conn, data, *, force=False, log=print):
     def write(table, sha, cols, rows, **kw):
         t0 = time.time()
         if sha is None:
-            log(f"  {table:<20} skipped: no source")
+            # a store that has never held this table gets it empty, so the views over it build on
+            # the first load (before the search has run there is no rollup to load)
+            if not db.exists(conn, f"{db.SCHEMA}.{table}"):
+                load_rows(conn, table, cols, [], "empty", **kw)
+                log(f"  {table:<20} no source yet: created empty")
+            else:
+                log(f"  {table:<20} skipped: no source")
         elif not force and last_sha(conn, table) == sha:
             log(f"  {table:<20} unchanged")
         else:

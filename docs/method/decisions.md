@@ -94,3 +94,6 @@ The skip rule: a label's gate is the highest cosine that leaves at most `skip.ma
 **The evaluation sample** (`./wbg_portfolio check sample|grade|tune`) is separate from these sheets: a Poisson draw from what is published, graded by three models, tuned on its tuning set and reported on its holdout set; its holdout figures are `measure_quality` rows with sheet `holdout`, which the evaluation above keeps when it rewrites its own sheets (`docs/method/evaluation.md`).
 
 The evidence behind each panel value, with the figures it was tuned on, is in `docs/method/history.md` ("Why each control panel value is what it is").
+
+**On/off settings.** An on/off setting is read one way everywhere (`panel.flag`): `true`, `on`, `yes` or `1` is on, `false`, `off`, `no` or `0` is off, and anything else stops the run, so a mistyped value is never read as on.
+

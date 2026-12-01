@@ -206,13 +206,14 @@ def asset_subtype_question(asset, types, package=False):
 NO_TYPE_FITS = "none"
 
 
-def placement_types(name, lab, data=None):
+def placement_types(name, lab, data=None, oth=None):
     """The types a sentence of a measure can be placed under, in the order of their ids: the listed
-    ones (a person's, else the proposed list) and the OTH ones proposed since."""
+    ones (a person's, else the proposed list) and the OTH ones proposed since (the measure's OTH file,
+    or the rows `oth` while the type loop is still building it)."""
     listed = [{"id": t["type_id"], "name": t["type_name"], "definition": t["definition"]}
               for t in labels.load_types(name) if t["label_id"] == lab["id"]]
     extra = [{"id": t["type_id"], "name": t["type_name"], "definition": t["definition"]}
-             for t in oth_types(name, data) if t.get("label_id", lab["id"]) == lab["id"]]
+             for t in (oth_types(name, data) if oth is None else oth) if t.get("label_id", lab["id"]) == lab["id"]]
     return sorted(listed + extra, key=lambda t: t["id"])
 
 

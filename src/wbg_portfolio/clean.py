@@ -181,6 +181,26 @@ def previous_hashes(path):
     return {r["paragraph_id"]: (r["text_sha256"], r.get("parser", "")) for r in read_csv(path)}
 
 
+def translations(docs):
+    """{doc_id: the English document's id} for every document that is another language's version of an
+    English document of the same kind for one of the same projects. Such a document is not read: it
+    would say everything the English one says a second time, as different sentences. A document with
+    no English version is read as it is."""
+    english = {}
+    for d in docs:
+        if (d.get("lang") or "").strip().lower() == "english":
+            for p in d["project_ids"].split("|"):
+                english.setdefault((p, d.get("doc_kind")), d["doc_id"])
+    out = {}
+    for d in docs:
+        if (d.get("lang") or "").strip().lower() not in ("", "english"):
+            twin = [english[(p, d.get("doc_kind"))] for p in d["project_ids"].split("|")
+                    if (p, d.get("doc_kind")) in english]
+            if twin:
+                out[d["doc_id"]] = min(twin)
+    return out
+
+
 def main():
     from wbg_portfolio import sentences
     from wbg_portfolio import components
@@ -199,8 +219,9 @@ def main():
     if not os.path.exists(docs_path):
         raise SystemExit(f"clean: {docs_path} is missing; run src/wbg_portfolio/fetch.py first")
     docs = read_csv(docs_path)
+    twins = translations(docs)
 
-    layouts = layout_cached(args.data, docs, args.workers)
+    layouts = layout_cached(args.data, [d for d in docs if d["doc_id"] not in twins], args.workers)
     version = parser_version()
     paras_path = where(args.data, "appraisal", "paragraphs.csv")
     before = previous_hashes(paras_path)
@@ -214,6 +235,9 @@ def main():
 
     for n, doc in enumerate(docs, 1):
         did = doc["doc_id"]
+        if did in twins:
+            not_cleaned.append((did, f"translation ({doc.get('lang') or 'language not recorded'}) of English document {twins[did]}"))
+            continue
         lay = layouts.get(did)
         if lay is None:
             not_cleaned.append((did, "no PDF"))
@@ -368,6 +392,17 @@ def main():
     print(f"\n{len(paras)} paragraphs, {len(sents)} sentences from {len(per_doc)} documents "
           f"({len(rejected)} dropped; {len(not_cleaned)} documents not cleaned)")
     print("  blocks: " + "  ".join(f"{k}={v}" for k, v in blocks.most_common()))
+    # An appraisal document read with no narrative at all gives the pipeline nothing to ask about:
+    # its section headings were not recognised (or it is not in a language the reader handles). Said
+    # here, on the run's own output, so it is seen without opening reports/clean.txt.
+    empty = sorted(d for d, kind, _t, _k, narr, _p in per_doc if narr == 0 and kind in ("pad", "additional_financing"))
+    if empty:
+        print(f"  clean: {len(empty)} appraisal document(s) read with no narrative paragraph, so nothing in them "
+              f"is searched or asked (reports/clean.txt lists them): {', '.join(empty[:20])}"
+              + (" ..." if len(empty) > 20 else ""))
+    by_reason = Counter(why.split(" of English document")[0].split(": ")[0] for _d, why in not_cleaned)
+    if not_cleaned:
+        print("  clean: not read: " + "; ".join(f"{n} {why}" for why, n in by_reason.most_common()))
     return 0
 
 

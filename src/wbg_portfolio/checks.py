@@ -174,10 +174,6 @@ def oth_path(data, name):
     return where(data, "types", f"{name}_oth_types.csv")
 
 
-def oth_types(data, name):
-    return Q.oth_types(name, data)
-
-
 def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, max_types=8, projects=None):
     """For a measure with no type list a person wrote: propose one from its
     committed sentences and write it as data/types/<set>_types.csv (the list
@@ -248,40 +244,17 @@ def types(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_run=False,
     units = [u for u in units if u in got]               # an item the provider refused is left out
     fl = float(panel.require("floor.types"))
     none = [u for u in units if not any(Q.score(a, fit=True) >= fl for a in got[u].values())]
-    oth = oth_types(data, name)
-    proposed = None
-    if not projects and str(panel.require("types.gaps")).lower() in ("on", "true") and \
-            len(none) >= int(panel.require("types.gap_min_units")):
-        existing = "\n".join(f"- {t['type_name']}: {t['definition']}"
-                             for t in sorted(labels.load_types(name), key=lambda t: t["type_id"]))
-        rng = random.Random(f"{name}:gaps")
-        chosen = sorted(rng.sample(none, MAX_UNITS)) if len(none) > MAX_UNITS else none
-        prompt = GAP_PROMPT.format(
-            name=lab["name"], definition=lab["definition"], existing=existing,
-            min_units=panel.require("types.gap_min_units"), max_types=5,
-            units="\n".join(f"{i}. {' '.join(corpus.texts[u].split())}" for i, u in enumerate(chosen, 1)))
-        try:
-            text = generate(conn, prompt, api_key, False, label_set=name, log=log)
-            found = parse_types(text, allow_empty=True)
-        except api.Transport as exc:
-            # a request that failed or a reply that is not the JSON asked for proposes nothing: the
-            # proposals already written stay, and the stage goes on
-            log(f"  {name}: gap proposal not usable ({str(exc)[:120]}); no OTH types proposed this run")
-            found = None
+    # the OTH types a gap proposal wrote (the type loop's own, source "loop", are placement-only:
+    # they are kept in the file and never asked here, so a second run asks what the first did)
+    rows = Q.oth_types(name, data)
+    oth, proposed = [t for t in rows if t.get("source") != LOOP], None
+    if not projects and panel.flag("types.gaps") and len(none) >= int(panel.require("types.gap_min_units")):
+        listed = [{"id": t["type_id"], "name": t["type_name"], "definition": t["definition"]}
+                  for t in sorted(labels.load_types(name), key=lambda t: t["type_id"])]
+        found = _propose_oth(conn, corpus, name, lab, none, listed, "gap", f"{name}:gaps", api_key, log)
         if found is not None:
-            taken = {t["type_id"] for t in labels.load_types(name)}
-            oth = [{"measure_id": name, "label_id": lab["id"], "type_id": OTH + t["type_id"],
-                    "type_name": f"{OTH} {t['type_name']}", "definition": t["definition"], "active": "true",
-                    "source": "gap"} for t in found if t["type_id"] not in taken]
-            proposed = len(oth)
-            path = oth_path(data, name)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path + ".part", "w", newline="", encoding="utf-8") as fh:
-                w = csv.DictWriter(fh, fieldnames=["measure_id", "label_id", "type_id", "type_name",
-                                                   "definition", "active", "source"], lineterminator="\n")
-                w.writeheader()
-                w.writerows(oth)
-            os.replace(path + ".part", path)
+            oth, proposed = found, len(found)
+            _write_oth(data, name, oth + [t for t in rows if t.get("source") == LOOP])
     oth_q = {t["type_id"]: Q.type_question(lab, t) for t in oth if t.get("label_id", lab["id"]) == lab["id"]}
     got2 = {}
     if oth_q and none:
@@ -304,15 +277,27 @@ def types(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_run=False,
 # ---------------------------------------------------------------- the type loop
 
 OTH_COLS = ["measure_id", "label_id", "type_id", "type_name", "definition", "active", "source"]
+LOOP = "loop"           # the source of an OTH type the type loop proposed (a gap proposal's is "gap")
 
 
-def _add_oth_types(conn, data, corpus, name, lab, units, api_key, log):
-    """Propose types from sentences no listed type fits and add the new ones to the measure's OTH
-    file (the proposals already there stay). Returns how many were added; 0 when the proposal
-    failed, was unusable or named nothing new."""
-    have = Q.placement_types(name, lab, data)
-    existing = "\n".join(f"- {t['name']}: {t['definition']}" for t in have)
-    rng = random.Random(f"{name}:place:{len(have)}")
+def _write_oth(data, name, rows):
+    """The measure's OTH file, written whole: the one place it is written."""
+    path = oth_path(data, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=OTH_COLS, lineterminator="\n")
+        w.writeheader()
+        w.writerows([{c: r.get(c, "") for c in OTH_COLS} for r in rows])
+    os.replace(path + ".part", path)
+
+
+def _propose_oth(conn, corpus, name, lab, units, listed, source, seed, api_key, log):
+    """OTH types proposed from sentences no type of `listed` ([{id, name, definition}]) fits: the one
+    proposal both the gap step of types() and the type loop make. Returns the rows (an id already
+    listed, an empty id and an id given twice are left out; [] when nothing qualifies), or None when
+    the request failed or the reply was not the JSON asked for, so the caller keeps what it had."""
+    existing = "\n".join(f"- {t['name']}: {t['definition']}" for t in listed)
+    rng = random.Random(seed)
     chosen = sorted(rng.sample(units, MAX_UNITS)) if len(units) > MAX_UNITS else units
     prompt = GAP_PROMPT.format(
         name=lab["name"], definition=lab["definition"], existing=existing,
@@ -321,25 +306,17 @@ def _add_oth_types(conn, data, corpus, name, lab, units, api_key, log):
     try:
         found = parse_types(generate(conn, prompt, api_key, False, label_set=name, log=log), allow_empty=True)
     except api.Transport as exc:
-        log(f"  {name}: type proposal not usable ({str(exc)[:120]}); the loop stops here")
-        return 0
-    taken = {t["id"].removeprefix(OTH) for t in have}
-    fresh, rows = [], oth_types(data, name)
+        # a request that failed or a reply that is not the JSON asked for proposes nothing
+        log(f"  {name}: type proposal not usable ({str(exc)[:120]}); none proposed this run")
+        return None
+    taken, out = {t["id"].removeprefix(OTH) for t in listed}, []
     for t in found:
         if t["type_id"] and t["type_id"] not in taken:
             taken.add(t["type_id"])
-            fresh.append({"measure_id": name, "label_id": lab["id"], "type_id": OTH + t["type_id"],
-                          "type_name": f"{OTH} {t['type_name']}", "definition": t["definition"],
-                          "active": "true", "source": "loop"})
-    if fresh:
-        path = oth_path(data, name)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path + ".part", "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=OTH_COLS, lineterminator="\n", extrasaction="ignore")
-            w.writeheader()
-            w.writerows([{c: r.get(c, "") for c in OTH_COLS} for r in rows] + fresh)
-        os.replace(path + ".part", path)
-    return len(fresh)
+            out.append({"measure_id": name, "label_id": lab["id"], "type_id": OTH + t["type_id"],
+                        "type_name": f"{OTH} {t['type_name']}", "definition": t["definition"],
+                        "active": "true", "source": source})
+    return out
 
 
 def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=ask.WORKERS, log=print,
@@ -347,29 +324,42 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
     """The type loop, after types(): every kept, digital sentence of a measure that no type reached
     when each was asked on its own is shown the whole list once and placed under one type, or none
     (the chat model, with the paragraph; Q.type_place_question). From the sentences answered none,
-    new types are proposed and added to the measure's OTH file, and the loop asks again against the
-    longer list, every sentence under the one current question, so what is stored is one reading. It
-    stops when a round proposes nothing new, when fewer than types.gap_min_units are left, or after
-    types.place_rounds rounds. Writes kind type_place (label the measure, score 1). A run over named
-    projects asks one round and proposes nothing. Returns the sentences placed, None when a request
+    further types are proposed (source "loop") and the loop asks again against the longer list, every
+    sentence under the one current question, so what is stored is one reading. It stops when a round
+    proposes nothing, when fewer than types.gap_min_units are left, or after types.place_rounds rounds.
+
+    Every run replays the rounds from the list without the loop's own types, so a second run on the
+    same input reads every answer from the store and ends with the same list and the same rows. The
+    OTH file and the rows (kind type_place, label the measure, score 1) are written only when the
+    loop has ended: a failed request leaves both as the last finished run left them, like every
+    question asked through this module (checks._ask). A run over named projects asks one round
+    against the cohort's list and proposes nothing. With types.place_rounds 0 the measure's
+    placements and the loop's types are removed. Returns the sentences placed, None when a request
     failed or on a dry run."""
     from wbg_portfolio import chat
     rounds = int(panel.require("types.place_rounds"))
+    labs, _ = Q.load(name)
+    lab = labs[0]
+    every = committed_at_ask(conn, corpus, name)
+    scope = {u for u in every if corpus.in_scope(u, projects)} if projects else None
+    file_rows = Q.oth_types(name, data)
+    base = [t for t in file_rows if t.get("source") != LOOP]
     if rounds <= 0:
+        if not dry_run:
+            write_scoped(conn, "type_place", name, [], scope)
+            if not projects and len(base) != len(file_rows):
+                _write_oth(data, name, base)
         return 0
     if cannot_estimate(conn, dry_run, log, f"type loop {name}", ("type", "types")):
         return None
-    labs, _ = Q.load(name)
-    lab = labs[0]
     tps = decide.types_of(conn, corpus, name)
-    every = committed_at_ask(conn, corpus, name)
     units = [u for u in every if corpus.in_scope(u, projects) and not decide.type_winners(tps.get(u, {}))]
-    scope = {u for u in every if corpus.in_scope(u, projects)} if projects else None
-    gaps = not projects and str(panel.require("types.gaps")).lower() in ("on", "true")
+    gaps = not projects and panel.flag("types.gaps")
     least = int(panel.require("types.gap_min_units"))
+    oth = list(file_rows) if projects else list(base)       # named projects: the cohort's list as it stands
     got, q, placed = {}, None, 0
     for rnd in range(1, rounds + 1):
-        listed = Q.placement_types(name, lab, data)
+        listed = Q.placement_types(name, lab, oth=oth)
         if not units or not listed:
             break
         q = Q.type_place_question(lab, listed)
@@ -383,10 +373,14 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
         log(f"  {placed:,} placed under a type, {len(left):,} fit none")
         if rnd == rounds or not gaps or len(left) < least:
             break
-        added = _add_oth_types(conn, data, corpus, name, lab, left, api_key, log)
+        added = _propose_oth(conn, corpus, name, lab, left, listed, LOOP, f"{name}:place:{len(listed)}",
+                             api_key, log)
         if not added:
             break
-        log(f"  {added} type(s) proposed from the sentences that fit none; asking again against the longer list")
+        oth += added
+        log(f"  {len(added)} type(s) proposed from the sentences that fit none; asking again against the longer list")
+    if not projects and oth != file_rows:
+        _write_oth(data, name, oth)
     rows = [_row("type_place", name, lab["id"], u, corpus.context_state(u), q, a, score=1) for u, a in got.items()]
     write_scoped(conn, "type_place", name, rows, scope)
     return placed

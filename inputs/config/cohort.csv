@@ -23,7 +23,7 @@ P172524,SN,Western and Central Africa,2023,,true,,digital,,2026-09-15
 P173240,CM,Western and Central Africa,2022,,true,,digital,,2026-09-15
 P173373,RW,Eastern and Southern Africa,2022,,true,,digital,,2026-09-15
 P174402,PK,South Asia,2024,,true,,digital,,2026-09-15
-P174461,DJ,Middle East and North Africa,2022,,false,no_appraisal_document_disclosed,digital,,2026-09-15
+P174461,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,false,no_appraisal_document_disclosed,digital,,2026-09-15
 P174620,CF,Western and Central Africa,2022,,true,,digital,,2026-09-15
 P175218,ID,East Asia and Pacific,2023,,true,,digital_contributor,,2026-11-30
 P175592,CG,Western and Central Africa,2022,,true,,digital,,2026-09-15
@@ -68,7 +68,7 @@ P502532,3E,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
 P505094,ZM,Eastern and Southern Africa,,,true,,digital,,2026-09-15
 P505095,MW,Eastern and Southern Africa,2024,,true,,digital,,2026-09-15
 P506611,TJ,Europe and Central Asia,2025,,true,,digital,,2026-09-15
-P506791,LB,Middle East and North Africa,,,true,,digital,,2026-09-15
+P506791,LB,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital,,2026-09-15
 P507788,SD,Eastern and Southern Africa,,,false,appraisal_not_yet_disclosed,digital_contributor,energy,2026-11-30
 P508317,,,,,true,,digital,,2026-09-15
 P508363,BR,Latin America and Caribbean,,,true,,digital,,2026-09-15
@@ -95,7 +95,7 @@ P161877,ZR,Eastern and Southern Africa,2022,,true,,digital_contributor,,2026-10-
 P164435,BI,Eastern and Southern Africa,2020,,true,,digital_contributor,energy,2026-10-19
 P167790,MD,Europe and Central Asia,2020,,true,,digital_contributor,education,2026-10-19
 P168634,BR,Latin America and Caribbean,2022,,false,instrument_pforr,digital_contributor,health,2026-10-19
-P169330,MA,Middle East and North Africa,2022,,false,instrument_pforr,digital_contributor,,2026-10-19
+P169330,MA,"Middle East, North Africa, Afghanistan, and Pakistan",2022,,false,instrument_pforr,digital_contributor,,2026-10-19
 P169594,3W,Western and Central Africa,2020,,true,,digital_contributor,,2026-10-19
 P171238,MR,Western and Central Africa,2021,,false,instrument_dpo,digital_contributor,,2026-11-30
 P171997,LR,Western and Central Africa,2022,,true,,digital_contributor,,2026-10-19
@@ -157,7 +157,7 @@ P180288,MG,Eastern and Southern Africa,2023,,false,instrument_dpo,digital_contri
 P180302,DO,Latin America and Caribbean,2024,,true,,digital_contributor,,2026-10-19
 P180534,CO,Latin America and Caribbean,2024,,false,instrument_pforr,digital_contributor,health,2026-10-19
 P180549,LK,South Asia,2025,,false,instrument_dpo,digital_contributor,,2026-11-30
-P180696,DJ,Middle East and North Africa,,,true,,digital_contributor,,2026-10-19
+P180696,DJ,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital_contributor,,2026-10-19
 P180801,ZM,Eastern and Southern Africa,2024,,true,,digital_contributor,,2026-10-19
 P181031,PK,South Asia,,,false,instrument_pforr,digital_contributor,education,2026-11-30
 P181050,RW,Eastern and Southern Africa,2025,,false,instrument_pforr,digital_contributor,education,2026-11-30
@@ -165,7 +165,7 @@ P181127,PH,East Asia and Pacific,2025,,false,instrument_dpo,digital_contributor,
 P181278,BT,South Asia,,,true,,digital_contributor,,2026-10-19
 P181310,CV,Western and Central Africa,2025,,false,instrument_dpo,digital_contributor,,2026-11-30
 P181456,WS,East Asia and Pacific,2025,,true,,digital_contributor,,2026-10-19
-P181679,MA,Middle East and North Africa,2024,,false,instrument_pforr,digital_contributor,,2026-10-19
+P181679,MA,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,false,instrument_pforr,digital_contributor,,2026-10-19
 P500469,BR,Latin America and Caribbean,,,true,,digital_contributor,,2026-10-19
 P500567,GW,Western and Central Africa,,,false,instrument_dpo,digital_contributor,,2026-11-30
 P500764,ID,East Asia and Pacific,2025,,true,,digital_contributor,health,2026-10-19
@@ -177,7 +177,7 @@ P501985,NP,South Asia,,,true,,digital_contributor,energy,2026-10-19
 P501992,,,,,false,instrument_not_recorded,digital_contributor,,2026-11-30
 P502471,MZ,Eastern and Southern Africa,2024,,true,,digital_contributor,,2026-10-19
 P502472,BF,Western and Central Africa,,,true,,digital_contributor,education,2026-10-19
-P503369,JO,Middle East and North Africa,2024,,false,instrument_pforr,digital_contributor,education,2026-11-30
+P503369,JO,"Middle East, North Africa, Afghanistan, and Pakistan",2024,,false,instrument_pforr,digital_contributor,education,2026-11-30
 P503941,ZM,Eastern and Southern Africa,2025,,true,,digital_contributor,,2026-10-19
 P504171,UA,Europe and Central Asia,2025,,false,instrument_pforr,digital_contributor,education,2026-10-19
 P504281,ET,Eastern and Southern Africa,,,true,,digital_contributor,health,2026-10-19
@@ -185,10 +185,10 @@ P505158,AO,Eastern and Southern Africa,,,true,,digital_contributor,,2026-10-19
 P505187,MW,Eastern and Southern Africa,2024,,true,,digital_contributor,health,2026-10-19
 P506072,GN,Western and Central Africa,2025,,true,,digital_contributor,health,2026-10-19
 P506476,UA,Europe and Central Asia,2025,,true,,digital_contributor,,2026-10-19
-P506551,TN,Middle East and North Africa,,,true,,digital_contributor,education,2026-10-19
+P506551,TN,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital_contributor,education,2026-10-19
 P506815,ZR,Eastern and Southern Africa,,,true,,digital_contributor,,2026-10-19
 P507001,NG,Western and Central Africa,,,false,instrument_pforr,digital_contributor,education,2026-10-19
-P507209,TN,Middle East and North Africa,,,true,,digital_contributor,health,2026-10-19
+P507209,TN,"Middle East, North Africa, Afghanistan, and Pakistan",,,true,,digital_contributor,health,2026-10-19
 P507220,3E,Eastern and Southern Africa,,,false,instrument_pforr,digital_contributor,education,2026-10-19
 P507279,SX,Latin America and Caribbean,,,true,,digital_contributor,,2026-10-19
 P507938,,,,,false,instrument_not_recorded,digital_contributor,energy,2026-11-30

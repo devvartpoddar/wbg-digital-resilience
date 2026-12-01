@@ -707,13 +707,10 @@ def check(conn, log=print):
         cur = conn.execute(sql, params)
         return pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
     out = {"commitments": app.commitments(q), "projects": app.projects(q), "measures": app.measures(q),
-           "families": app.families(q), "commitment_detail": app.commitment_detail(q), "asset_types": app.asset_types(q),
-           "type_definitions": app.type_definitions(q), "packages_detail": app.packages_detail(q),
-           "not_digital": app.not_digital(q), "coming_up": app.coming_up(q)}
+           "families": app.families(q), "commitment_detail": app.commitment_detail(q),
+           "packages_detail": app.packages_detail(q), "not_digital": app.not_digital(q)}
     out["commitment_sentences_detail"] = app.commitment_sentences_detail(
         q, out["commitment_detail"]["commitment_id"].head(5))
-    pid = out["packages_detail"]["package_id"].iloc[0]
-    out["package.notices"] = app.package(q, pid)["notices"]
     for level in app.DOWNLOAD_LEVELS:
         out[f"download:{level}"] = app.download(q, level, family="climate")
     out["download_notes"] = app.download_notes(q, "commitment", "climate", {"instrument": "policy"})

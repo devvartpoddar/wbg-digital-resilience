@@ -12,6 +12,7 @@ from wbg_portfolio import chat
 from wbg_portfolio import checks
 from wbg_portfolio import db
 from wbg_portfolio import panel
+from wbg_portfolio import questions as Q
 from wbg_portfolio import second
 
 PROPOSAL = json.dumps({"types": [{"type_id": "backup", "type_name": "Off-site backup", "definition": "Copies kept elsewhere.",
@@ -49,7 +50,7 @@ def test_the_gap_step_reads_the_committed_digital_sentences_and_proposes_oth_typ
     for u in checks.committed_at_ask(pg, c, "cra"):
         assert " ".join(c.texts[u].split()) in listed
     path = checks.oth_path(corpus, "cra")
-    assert [t["type_id"] for t in checks.oth_types(corpus, "cra")] == ["OTH.backup"] and os.path.exists(path)
+    assert [t["type_id"] for t in Q.oth_types("cra", corpus)] == ["OTH.backup"] and os.path.exists(path)
     line = [m for m in logged if "OTH type" in m][0]
     assert "units no listed type reaches" in line and "1 OTH type(s) proposed" in line
     # the call is in the ledger, counted like a chat question
@@ -84,7 +85,7 @@ def test_a_reply_that_cannot_be_read_proposes_nothing(pg, corpus, gaps, fake_mod
     gaps.reply = lambda p: reply if "None of these types fits" in p else '{"answer": "yes", "grade": 3}'
     logged = []
     assert checks.types(pg, corpus, c, "cra", api_key="k", log=logged.append) is not None
-    assert checks.oth_types(corpus, "cra") == []
+    assert Q.oth_types("cra", corpus) == []
     assert any("not usable" in m for m in logged)
 
 

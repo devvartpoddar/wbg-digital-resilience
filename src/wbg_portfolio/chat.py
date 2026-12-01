@@ -74,7 +74,7 @@ def reasoning(q, request=None):
     through panel.require); `request` overrides it."""
     if request:
         return bool(request["reasoning"])
-    return bool(panel.require("second.reasoning"))
+    return panel.flag("second.reasoning")
 
 
 def request_body(mdl, q, content, request=None):

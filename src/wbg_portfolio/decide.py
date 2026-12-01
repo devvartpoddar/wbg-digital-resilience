@@ -13,6 +13,7 @@ the views only join and aggregate.
                         commitment_members (the commitment rule, no model call), the
                         label tables, then the views
 """
+import contextlib
 import hashlib
 import os
 import pickle
@@ -342,7 +343,7 @@ def sentence_assets(own, earlier, s=None, second=None):
 def asset_settings():
     return {"floor": float(panel.require("asset.floor")), "decay": float(panel.require("asset.decay")),
             "paragraph_floor": float(panel.require("asset.paragraph_floor")),
-            "multiple": bool(panel.require("asset.multiple"))}
+            "multiple": panel.flag("asset.multiple")}
 
 
 def asset_ask_high():
@@ -370,15 +371,22 @@ def asset_second_looks(conn):
     return out
 
 
+def choices(conn, kind, label_set=None):
+    """{(item_id, label_id): the option picked} of a kind the chat model answers with one choice
+    (asset_subtype, package_asset_subtype, type_place); absent where the question was not asked or
+    answered."""
+    out = {}
+    for _, lid, item, _, answer, *_ in scores(conn, kind, label_set):
+        labs = (answer or {}).get("labels") or []
+        if labs:
+            out[(item, lid)] = labs[0]
+    return out
+
+
 def asset_types(conn):
     """{(unit_id, asset_id): subtype_id} of the assets that count (kind
     asset_subtype), whichever look found them; absent where the question was not asked or answered."""
-    out = {}
-    for _, aid, uid, _, answer, *_ in scores(conn, "asset_subtype"):
-        labs = (answer or {}).get("labels") or []
-        if labs:
-            out[(uid, aid)] = labs[0]
-    return out
+    return choices(conn, "asset_subtype")
 
 
 def unit_assets(corpus, amap, second=None):
@@ -452,12 +460,7 @@ def package_asset_sets(conn, only=None):
 
 def package_asset_types(conn):
     """{(package_id, asset_id): subtype_id} of the assets a package has (kind package_asset_subtype)."""
-    out = {}
-    for _, aid, pid, _, answer, *_ in scores(conn, "package_asset_subtype"):
-        labs = (answer or {}).get("labels") or []
-        if labs:
-            out[(pid, aid)] = labs[0]
-    return out
+    return choices(conn, "package_asset_subtype")
 
 
 def package_measure_scores(conn):
@@ -686,23 +689,14 @@ def type_places(conn, name):
     """{unit_id: type_id} of the sentences the chat model placed under one type of a measure
     (kind type_place; checks.place_types): only a sentence no type reached on its own is asked, and
     one answered "none" is left out."""
-    out = {}
-    for _, _, uid, _, answer, *_ in scores(conn, "type_place", name):
-        labs = (answer or {}).get("labels") or []
-        if labs and labs[0] != Q.NO_TYPE_FITS:
-            out[uid] = labs[0]
-    return out
-
-
-def _on(value):
-    return str(value).strip().lower() in ("on", "true", "1", "yes")
+    return {uid: t for (uid, _), t in choices(conn, "type_place", name).items() if t != Q.NO_TYPE_FITS}
 
 
 def type_winners(probs):
     """The types that count, likeliest first: the listed types at
     floor.types (every one with types.multiple, else the best); the OTH
     types only where no listed type counts."""
-    fl, multiple = float(panel.require("floor.types")), bool(panel.require("types.multiple"))
+    fl, multiple = float(panel.require("floor.types")), panel.flag("types.multiple")
     pick = lambda d: sorted((t for t, q in d.items() if q >= fl), key=lambda t: (-d[t], t))
     win = pick({t: q for t, q in probs.items() if not t.startswith(OTH)})
     if not win:
@@ -727,7 +721,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
     for name in names:
         units = measure_units(conn, corpus, name)
         tps = types_of(conn, corpus, name)
-        placed, use_placed = type_places(conn, name), _on(panel.require("types.place_use"))
+        placed, use_placed = type_places(conn, name), panel.flag("types.place_use")
         pats = labels.load_patterns(name)
         mapping = labels.type_resolution(name)[0]
         for uid, u in units.items():
@@ -783,7 +777,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                 "model_served": u["served"] or "", "text": text}
 
 
-def spooled(rows, cols, data=None, keep=None):
+def spooled(rows, cols, data=None, keep=None, files=None):
     """(an open file of the rows, how many, the ones `keep` says yes to). A table with a row per
     sentence is not held as a list: its rows are written to a temporary file under the data folder as
     they are made, one tuple each in `cols` order, and only the rows a later step reads stay in
@@ -791,6 +785,8 @@ def spooled(rows, cols, data=None, keep=None):
     connection the table is copied through. read_spool() gives the rows back; closing the file
     removes it."""
     spool = tempfile.TemporaryFile(dir=data if data and os.path.isdir(data) else None)
+    if files is not None:
+        files.enter_context(spool)          # closed with the caller's stack, even if the rows fail to come
     kept, n = [], 0
     for r in rows:
         pickle.dump(tuple(r.get(c) for c in cols), spool, pickle.HIGHEST_PROTOCOL)
@@ -841,11 +837,6 @@ def unit_asset_rows(corpus, ua, type_of=None, second=None):
                        second_look_asset_id=chat_assets)
 
 
-def asset_rows(conn, corpus, amap, ua, type_of=None, second=None):
-    """(paragraph_grades rows, unit_assets rows) as lists, for a caller that wants them whole."""
-    return list(grade_rows(conn, corpus, amap)), list(unit_asset_rows(corpus, ua, type_of, second))
-
-
 def package_asset_rows(conn, packages):
     """The package_assets rows: every package x asset the first pass asked about, with the asset's type
     where the package has the asset and its type was asked (kind package_asset_subtype)."""
@@ -877,44 +868,48 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
     second = asset_second_looks(conn)
     ua = unit_assets(corpus, amap, second)
     type_of = asset_types(conn)
-    # the three tables with a row per sentence go through files, never lists (spooled)
-    g_spool, n_grades, _ = spooled(grade_rows(conn, corpus, amap), load_pg.GRADE_COLS, data)
-    a_spool, n_assets, _ = spooled(unit_asset_rows(corpus, ua, type_of, second), load_pg.UNIT_ASSET_COLS, data)
-    counts = {}
-    spool, n_findings, kept = spooled(measure_rows(conn, corpus, names, ua, counts), load_pg.FINDING_COLS, data,
-                                      keep=lambda f: f["committed"] == "true")
-    if counts.get("waiting"):
-        log(f"  {counts['waiting']:,} pair(s) in the band are waiting for a second look; not committed")
-    if counts.get("no_digital_answer"):
-        log(f"  {counts['no_digital_answer']:,} committed pair(s) have no digital answer yet; not digital")
-    packages = checks.load_packages(data)
-    pk_assets = package_asset_rows(conn, packages)
-    strengths = link_strength_rows(conn, corpus, names, ua, packages, type_of)
-    commitments, members = commitment_rows(kept, commitment_assets(ua, type_of), strengths, commitment_names())
-    written = {}
-    with spool, g_spool, a_spool, load_pg.transaction(conn):
-        load_pg.prepare(conn)
-        for table, cols, rows in (("labels", load_pg.LABEL_COLS, load_pg.label_rows()),
-                                  ("measure_types", load_pg.TYPE_COLS, load_pg.type_rows(data)),
-                                  ("asset_subtypes", load_pg.SUBTYPE_COLS, load_pg.subtype_rows()),
-                                  ("flags", load_pg.FLAG_COLS, load_pg.flag_rows()),
-                                  *zip(("label_queries", "label_patterns", "label_scale"),
-                                       (load_pg.QUERY_COLS, load_pg.PATTERN_COLS, load_pg.SCALE_COLS),
-                                       load_pg.definition_rows()),
-                                  ("measure_findings", load_pg.FINDING_COLS, read_spool(spool, n_findings, load_pg.FINDING_COLS)),
-                                  ("paragraph_grades", load_pg.GRADE_COLS, read_spool(g_spool, n_grades, load_pg.GRADE_COLS)),
-                                  ("unit_assets", load_pg.UNIT_ASSET_COLS, read_spool(a_spool, n_assets, load_pg.UNIT_ASSET_COLS)),
-                                  ("package_assets", load_pg.PACKAGE_ASSET_COLS, pk_assets),
-                                  ("commitment_package_links", load_pg.STRENGTH_COLS, strengths),
-                                  ("commitments", load_pg.COMMITMENT_COLS, commitments),
-                                  ("commitment_members", load_pg.MEMBER_COLS, members)):
-            written[table] = load_pg.load_rows(conn, table, cols, rows, "decide")[0]
-        if views:
-            load_pg.finish(conn, log=log)
-    # The reads above opened a transaction on this connection, so the block's
-    # load_rows ran as savepoints inside it. Only this commit makes the publish
-    # real: without it, ./wbg_portfolio run's publish stage prints its counts and the
-    # process exit throws them away, leaving the dashboards at the last publish.
+    # every temporary file is closed (and so removed) however the publish ends
+    with contextlib.ExitStack() as files:
+        # the three tables with a row per sentence go through files, never lists (spooled)
+        def spool_of(rows, cols, keep=None):
+            return spooled(rows, cols, data, keep, files)
+        g_spool, n_grades, _ = spool_of(grade_rows(conn, corpus, amap), load_pg.GRADE_COLS)
+        a_spool, n_assets, _ = spool_of(unit_asset_rows(corpus, ua, type_of, second), load_pg.UNIT_ASSET_COLS)
+        counts = {}
+        spool, n_findings, kept = spool_of(measure_rows(conn, corpus, names, ua, counts), load_pg.FINDING_COLS,
+                                           keep=lambda f: f["committed"] == "true")
+        if counts.get("waiting"):
+            log(f"  {counts['waiting']:,} pair(s) in the band are waiting for a second look; not committed")
+        if counts.get("no_digital_answer"):
+            log(f"  {counts['no_digital_answer']:,} committed pair(s) have no digital answer yet; not digital")
+        packages = checks.load_packages(data)
+        pk_assets = package_asset_rows(conn, packages)
+        strengths = link_strength_rows(conn, corpus, names, ua, packages, type_of)
+        commitments, members = commitment_rows(kept, commitment_assets(ua, type_of), strengths, commitment_names())
+        written = {}
+        with load_pg.transaction(conn):
+            load_pg.prepare(conn)
+            for table, cols, rows in (("labels", load_pg.LABEL_COLS, load_pg.label_rows()),
+                                      ("measure_types", load_pg.TYPE_COLS, load_pg.type_rows(data)),
+                                      ("asset_subtypes", load_pg.SUBTYPE_COLS, load_pg.subtype_rows()),
+                                      ("flags", load_pg.FLAG_COLS, load_pg.flag_rows()),
+                                      *zip(("label_queries", "label_patterns", "label_scale"),
+                                           (load_pg.QUERY_COLS, load_pg.PATTERN_COLS, load_pg.SCALE_COLS),
+                                           load_pg.definition_rows()),
+                                      ("measure_findings", load_pg.FINDING_COLS, read_spool(spool, n_findings, load_pg.FINDING_COLS)),
+                                      ("paragraph_grades", load_pg.GRADE_COLS, read_spool(g_spool, n_grades, load_pg.GRADE_COLS)),
+                                      ("unit_assets", load_pg.UNIT_ASSET_COLS, read_spool(a_spool, n_assets, load_pg.UNIT_ASSET_COLS)),
+                                      ("package_assets", load_pg.PACKAGE_ASSET_COLS, pk_assets),
+                                      ("commitment_package_links", load_pg.STRENGTH_COLS, strengths),
+                                      ("commitments", load_pg.COMMITMENT_COLS, commitments),
+                                      ("commitment_members", load_pg.MEMBER_COLS, members)):
+                written[table] = load_pg.load_rows(conn, table, cols, rows, "decide")[0]
+            if views:
+                load_pg.finish(conn, log=log)
+        # The reads above opened a transaction on this connection, so the block's
+        # load_rows ran as savepoints inside it. Only this commit makes the publish
+        # real: without it, ./wbg_portfolio run's publish stage prints its counts and the
+        # process exit throws them away, leaving the dashboards at the last publish.
     conn.commit()
     log("  postgres: " + ", ".join(f"{t} {n:,}" for t, n in written.items()) + f" ({time.time() - t0:.0f}s)")
     return written

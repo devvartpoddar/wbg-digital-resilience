@@ -74,9 +74,16 @@ def grades():
     return tuple(int(g) for g in str(require("read.grades")).split("|") if g.strip())
 
 
-def items(prefix):
-    """{setting: value} for every setting starting with prefix (for a run key)."""
-    return {k: v for k, v in sorted(settings().items()) if k.startswith(prefix)}
+def flag(key):
+    """An on/off setting, read one way everywhere: true, on, yes or 1 is on; false, off, no or 0 is
+    off; anything else is an error, so a value a person mistyped is never read as on."""
+    v = require(key)
+    word = str(v).strip().lower()
+    if word in ("true", "on", "yes", "1"):
+        return True
+    if word in ("false", "off", "no", "0"):
+        return False
+    raise SystemExit(f"panel: {key} is {v!r}; write true or false")
 
 
 def sql_value(key):
