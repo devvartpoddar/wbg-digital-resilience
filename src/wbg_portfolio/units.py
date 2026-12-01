@@ -294,6 +294,7 @@ def _search_units(data):
             u["copy_of"] = first.setdefault(same, u["unit_id"])
             if u["copy_of"] == u["unit_id"]:
                 u["copy_of"] = ""
+    del every, paras, by_para, first, indicator      # not needed again, and large
     template_scores(out, lambda d: _text(texts, data, d) or "")
     return out
 
@@ -327,26 +328,37 @@ def template_scores(units, texts):
                 row_unit.append(n)
                 row_hash.append(h)
                 row_proj.append(p)
-    unit_hashes, projects_of = {}, {}
+    # Counted in numpy from here on: at half a million sentences a Python object for every
+    # (unit, shingle) pair is several gigabytes. hit[n] is the number of unit n's distinct
+    # shingles that enough other projects print.
+    hit = numpy.zeros(len(units), dtype=numpy.int64)
     if len(row_unit):
-        arr = numpy.column_stack([numpy.frombuffer(row_unit, dtype=numpy.uint64 if row_unit.itemsize == 8 else numpy.uint32).astype(numpy.uint64),
-                                  numpy.frombuffer(row_hash, dtype=numpy.uint64),
-                                  numpy.frombuffer(row_proj, dtype=numpy.uint64 if row_proj.itemsize == 8 else numpy.uint32).astype(numpy.uint64)])
+        unit = numpy.frombuffer(row_unit, dtype=f"u{row_unit.itemsize}").astype(numpy.int64)
+        shingle = numpy.frombuffer(row_hash, dtype=numpy.uint64).copy()
+        proj = numpy.frombuffer(row_proj, dtype=f"u{row_proj.itemsize}").astype(numpy.int64)
+        del row_unit, row_hash, row_proj
         # projects per shingle: distinct (hash, project) pairs, counted by hash
-        pairs = numpy.unique(arr[:, 1:], axis=0)
-        hashes, counts = numpy.unique(pairs[:, 0], return_counts=True)
-        projects_of = dict(zip(hashes.tolist(), counts.tolist()))
-        # per unit: its shingles' hashes (distinct per unit)
-        for n, h in numpy.unique(arr[:, :2], axis=0).tolist():
-            unit_hashes.setdefault(n, []).append(h)
+        order = numpy.lexsort((proj, shingle))
+        h, p = shingle[order], proj[order]
+        new_pair = numpy.ones(len(h), dtype=bool)
+        new_pair[1:] = (h[1:] != h[:-1]) | (p[1:] != p[:-1])
+        hashes, counts = numpy.unique(h[new_pair], return_counts=True)
+        del order, h, p, new_pair, proj
+        # per unit: its distinct shingles, each looked up in the counts
+        order = numpy.lexsort((shingle, unit))
+        n_, h = unit[order], shingle[order]
+        del order, unit, shingle
+        new_pair = numpy.ones(len(h), dtype=bool)
+        new_pair[1:] = (h[1:] != h[:-1]) | (n_[1:] != n_[:-1])
+        n_, h = n_[new_pair], h[new_pair]
+        own = numpy.fromiter((len(set(projects)) for projects, _, _ in per_unit),
+                             dtype=numpy.int64, count=len(per_unit))
+        enough = counts[numpy.searchsorted(hashes, h)] - own[n_] >= TEMPLATE_MIN_PROJECTS
+        hit = numpy.bincount(n_[enough], minlength=len(units))
     for n, u in enumerate(units):
         projects, key, count = per_unit[n]
         u["template_projects"] = len(exact[key] - set(projects))
-        own = len(set(projects))
-        hit = sum(1 for h in unit_hashes.get(n, ())
-                  if projects_of[h] - own >= TEMPLATE_MIN_PROJECTS) if count else 0
-        u["template_share"] = f"{hit / count:.2f}" if count else "0.00"
-
+        u["template_share"] = f"{int(hit[n]) / count:.2f}" if count else "0.00"
 
 def copies(units):
     """{unit_id: [unit_id of each copy]} for the searched units that have
