@@ -278,12 +278,47 @@ def split(response, b):
 
 # ----------------------------------------------------------------- ask
 
+ASK_CHUNK = 40000        # items worked on at a time: the keys and request bodies of one chunk are held, not of all
+
+
 def ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, workers=WORKERS,
         log=print, data=None, aliases=Q.ALIASES, batch=None):
     """Answers for every item: {item: {qid: answer}} (an item with a missing
     answer is absent) and stats {stored, to_ask, estimate_usd, calls,
     cost_usd, failures, seconds}. Asks only what the store lacks; with
-    dry_run nothing is asked and the answers returned are the stored ones."""
+    dry_run nothing is asked and the answers returned are the stored ones.
+
+    More than ASK_CHUNK items are worked through ASK_CHUNK at a time, so the keys and the request
+    bodies of half a million questions are never all in memory at once. The answers are the same:
+    an answer is stored and read back by its state and question, whichever request carried it. A
+    state that two chunks share is counted in both chunks' stored count, and in a dry run in both
+    estimates, so an estimate is never too low."""
+    if not isinstance(items, list):
+        items = list(items)
+    kw = dict(stage=stage, label_set=label_set, api_key=api_key, dry_run=dry_run, workers=workers,
+              log=log, data=data, aliases=aliases, batch=batch)
+    if len(items) <= ASK_CHUNK:
+        return _ask(conn, model, items, **kw)
+    out, stats = {}, None
+    for i in range(0, len(items), ASK_CHUNK):
+        got, st = _ask(conn, model, items[i:i + ASK_CHUNK], **kw)
+        out.update(got)
+        if stats is None:
+            stats = st
+            continue
+        for k, v in st.items():
+            if isinstance(v, list):
+                stats[k] = stats.get(k, []) + v
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
+                stats[k] = stats.get(k, 0) + v
+            else:
+                stats.setdefault(k, v)
+    return out, stats
+
+
+def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, workers=WORKERS,
+         log=print, data=None, aliases=Q.ALIASES, batch=None):
+    """ask for one chunk of items."""
     batch = BATCH if batch is None else batch
     keyed = []                                  # (item, state, s_sha, {qid: (q, q_sha)})
     qsha = {}

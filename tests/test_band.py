@@ -211,6 +211,14 @@ def test_a_context_question_says_what_the_paragraph_is_for():
 B = {"low": 0.5, "context": 0.6, "second_grade": 2}
 
 
+@pytest.fixture(autouse=True)
+def _band_of_these_tests(monkeypatch):
+    """These tests are written for a band.context of 0.6; the control panel's value is a setting of
+    the live run and moves (0.8 since 1 December 2026)."""
+    live = panel.settings
+    monkeypatch.setattr(panel, "settings", lambda: {**live(), "band.context": 0.6})
+
+
 @pytest.mark.parametrize("post,ctx,second,expect", [
     (0.49, 0.9, 3, (False, False)),              # below band.low
     (0.30, None, None, (False, False)),          # below band.low and nothing asked: not waiting
