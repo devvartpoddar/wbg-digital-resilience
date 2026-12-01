@@ -41,6 +41,21 @@ def test_what_is_asked_is_stored_and_a_rerun_asks_nothing(pg, fake_model):
     assert got2["u0"]["cra"]["probabilities"] == got["u0"]["cra"]["probabilities"]
 
 
+def test_many_items_are_asked_in_chunks_with_the_same_answers(pg, fake_model, monkeypatch):
+    whole, st = ask.ask(pg, "m", items(7), stage="t", api_key="k", batch=10, log=lambda *_: None)
+    assert st["calls"] == 1 and len(whole) == 7
+    pg.execute(f"TRUNCATE {db.STORE}.answers, {db.STORE}.states, {db.STORE}.questions")
+    monkeypatch.setattr(ask, "ASK_CHUNK", 3)
+    got, st = ask.ask(pg, "m", items(7), stage="t", api_key="k", batch=10, log=lambda *_: None)
+    assert st["calls"] == 3 and st["to_ask"] == 3                      # chunks of 3, 3 and 1
+    assert {k: v["cra"]["probabilities"] for k, v in got.items()} == \
+        {k: v["cra"]["probabilities"] for k, v in whole.items()}
+    assert db.one(pg, f"SELECT count(*) FROM {db.STORE}.answers")[0] == 7
+    n = len(fake_model)
+    again, st = ask.ask(pg, "m", items(7), stage="t", api_key="k", batch=10, log=lambda *_: None)
+    assert len(fake_model) == n and st["to_ask"] == 0 and len(again) == 7   # a rerun asks nothing
+
+
 def test_a_dry_run_asks_nothing_and_estimates(pg, fake_model):
     got, st = ask.ask(pg, "m", items(4), stage="t", dry_run=True, batch=10)
     assert not fake_model and got == {} and st["to_ask"] == 1 and st["estimate_usd"] > 0
