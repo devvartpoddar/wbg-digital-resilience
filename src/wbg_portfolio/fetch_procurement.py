@@ -606,10 +606,14 @@ def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None,
             if done % 200 == 0:
                 print(f"  downloaded {done}/{len(tasks)} renditions", flush=True)
 
+    n_blobs = 0
     for pid, d in sorted(tasks, key=lambda t: (t[0], t[1]["doc_id"])):
-        blob = blobs.get((pid, d["doc_id"]))
+        # Dropped as it is parsed: the renditions of a few hundred projects together are
+        # several gigabytes, and the parsed rows are all that is kept.
+        blob = blobs.pop((pid, d["doc_id"]), None)
         if blob is None:
             continue
+        n_blobs += 1
         text = blob.decode("utf-8", errors="replace")
         text, kind = segment_for_project(text, pid)
         if kind != "single":
@@ -640,7 +644,7 @@ def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None,
             r["package_version_id"] = f"{d['doc_id']}:{r['record_index']:05d}"
             rows.append(r)
 
-    print(f"  parsed {len(rows):,} package rows from {len(blobs):,} renditions",
+    print(f"  parsed {len(rows):,} package rows from {n_blobs:,} renditions",
           flush=True)
     return (rows, listing_failures, no_plan, fetch_failures, free_text_chars,
             bundle_docs, empty_docs, pdf_report)
@@ -986,20 +990,20 @@ def main():
 
     # Prepare at output, not at input: nothing is dropped for looking irrelevant.
     seen_hash = {}
-    prep, wrap_seams_total = [], 0
+    wrap_seams_total = 0
     section_columns = Counter()
     no_estimated_column = 0
-    for r in plan_rows:
-        row = dict(r)
-        row.pop("_wrap_seams", None)
+    # The parse's working keys are taken off each row in place: a second copy of half a
+    # million rows does not fit in memory beside the first.
+    for row in plan_rows:
+        wrap_seams_total += row.pop("_wrap_seams", 0)
         row.pop("_dates", None)
         row.pop("_layout", None)
-        section_columns[(r["section"], row.pop("_columns", ""))] += 1
+        section_columns[(row["section"], row.pop("_columns", ""))] += 1
         no_estimated_column += 1 if row.pop("_no_est", False) else 0
-        wrap_seams_total += r.get("_wrap_seams", 0)
-        if not seen_hash.get(r["plan_doc_id"]):
-            seen_hash[r["plan_doc_id"]] = r["content_sha256"]
-        prep.append(row)
+        if not seen_hash.get(row["plan_doc_id"]):
+            seen_hash[row["plan_doc_id"]] = row["content_sha256"]
+    prep = plan_rows
 
     refresh_records = args.refresh or args.refresh_records
     notices, notice_fail = collect_notices(projects, args.data, log, refresh_records,
