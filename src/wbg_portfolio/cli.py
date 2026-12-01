@@ -482,7 +482,7 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
     # then ran, the plan PDFs are fetched now (the listings come from disk) and the stages that read
     # them run once more, instead of leaving them for a later --update that may never come.
     if new_procurement and "clean_procurement" in ran:
-        _run("fetch_procurement.py", "--projects", ",".join(new_procurement), data=data)
+        _run("fetch_procurement.py", "--plan-pdfs-only", "--projects", ",".join(new_procurement), data=data)
         stages()
     if not ran and not state.get("load_pending"):
         print("nothing to do: every stage is up to date", flush=True)
