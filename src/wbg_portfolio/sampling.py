@@ -27,6 +27,7 @@ lead-in; package description, category, component, method, amount), so they are 
 import json
 import os
 import re
+from array import array
 from collections import Counter, defaultdict
 
 from wbg_portfolio import common
@@ -286,6 +287,187 @@ def measure_units(mf, type_scores):
     return out
 
 
+class Population:
+    """The measure pairs as columns, not one dict a pair: at three million pairs a dict each is over
+    the memory a job may use. Strings that repeat (measure, label, region, project) are held once;
+    region, group and project are integer codes. row(i) builds the same dict measure_units builds,
+    for a drawn pair only."""
+
+    def __init__(self):
+        self.lsets, self.lids, self.uids, self.pids = [], [], [], []
+        self.first, self.ctx, self.grade, self.dig = (array("d"), array("d"), array("d"), array("d"))
+        self.committed, self.digital = array("b"), array("b")
+        self.region, self.group, self.project = array("l"), array("l"), array("l")
+        self.codes = {"region": {}, "group": {}, "project": {}}
+        self._names, self._tuples = {}, {}
+        self.pi = None
+        self.type_scores = {}
+
+    def _name(self, s):
+        return self._names.setdefault(s, s)
+
+    def _code(self, kind, value):
+        c = self.codes[kind]
+        return c.setdefault(value, len(c))
+
+    def add(self, lset, lid, uid, pids, first, ctx, grade, dig, committed, digital):
+        project, ids = _cluster(pids)
+        ids = tuple(ids)
+        first = _f(first) or 0.0
+        ctx, grade, dig = _f(ctx), _f(grade), _f(dig)
+        self.lsets.append(self._name(lset))
+        self.lids.append(self._name(lid))
+        self.uids.append(uid)
+        self.pids.append(self._tuples.setdefault(ids, ids))
+        nan = float("nan")
+        self.first.append(first)
+        self.ctx.append(nan if ctx is None else ctx)
+        self.grade.append(nan if grade is None else grade)
+        self.dig.append(nan if dig is None else dig)
+        self.committed.append(bool(committed))
+        self.digital.append(bool(digital))
+        self.region.append(self._code("region", measure_region(first, ctx, grade, dig)))
+        self.group.append(self._code("group", self._name(lset)))
+        self.project.append(self._code("project", self._name(project)))
+
+    def __len__(self):
+        return len(self.uids)
+
+    def keep(self, mask):
+        """Only the pairs where mask holds (the codes are kept as they are)."""
+        idx = [i for i, m in enumerate(mask) if m]
+        for name in ("lsets", "lids", "uids", "pids"):
+            col = getattr(self, name)
+            setattr(self, name, [col[i] for i in idx])
+        for name in ("first", "ctx", "grade", "dig", "committed", "digital", "region", "group", "project"):
+            col = getattr(self, name)
+            setattr(self, name, array(col.typecode, (col[i] for i in idx)))
+
+    def key(self, i):
+        return f"{self.lsets[i]}|{self.uids[i]}"
+
+    def kept(self, i):
+        return bool(self.committed[i]) and bool(self.digital[i])
+
+    def regions(self):
+        names = {c: r for r, c in self.codes["region"].items()}
+        return [names[c] for c in range(len(names))]
+
+    def row(self, i):
+        """The dict measure_units builds for pair i, with its chance."""
+        f = lambda col: None if col[i] != col[i] else col[i]          # nan is None
+        lset, uid = self.lsets[i], self.uids[i]
+        return {"key": self.key(i), "label_set": lset, "label_id": self.lids[i], "unit_id": uid,
+                "project": self.pids[i][0] if self.pids[i] else "", "project_ids": list(self.pids[i]),
+                "group": lset, "score_first": self.first[i], "score_context": f(self.ctx),
+                "second_grade": f(self.grade), "digital_p": f(self.dig),
+                "is_committed": bool(self.committed[i]), "is_digital": bool(self.digital[i]),
+                "kept": self.kept(i), "type_scores": self.type_scores.get((lset, uid), {}),
+                "region": self.regions()[self.region[i]], "pi": float(self.pi[i])}
+
+
+def chances_columns(pop, targets, minimum=0, cap=PROJECT_CAP, rounds=4):
+    """chances() over a Population: the same rules (region target over size, a group under `minimum`
+    raised, a project over `cap` scaled down), on numpy columns. Sets pop.pi; returns the groups left
+    under their minimum."""
+    import numpy
+    region = numpy.asarray(pop.region, dtype=numpy.int64)
+    group = numpy.asarray(pop.group, dtype=numpy.int64)
+    project = numpy.asarray(pop.project, dtype=numpy.int64)
+    names = pop.regions()
+    size = numpy.bincount(region, minlength=len(names)).astype(float)
+    target = numpy.array([targets.get(r, UNKNOWN_TARGET) for r in names], dtype=float)
+    pi = numpy.minimum(1.0, target[region] / numpy.maximum(size[region], 1))
+    raisable = ~numpy.isin(region, [i for i, r in enumerate(names) if r in NOT_RAISED])
+    groups = numpy.unique(group[raisable]) if minimum else []
+    n_projects = len(numpy.unique(project))
+    share = max(cap, 2.0 / n_projects) if n_projects else cap
+    for _ in range(rounds):
+        for g in groups:
+            sel = raisable & (group == g)
+            ps = pi[sel]
+            if ps.sum() < minimum:
+                f = _fill_to_array(ps, minimum)
+                pi[sel] = numpy.minimum(1.0, f * ps)
+        for _ in range(100):
+            total = pi.sum()
+            e = numpy.bincount(project, weights=pi, minlength=project.max() + 1 if len(project) else 0)
+            over = e > share * total * (1 + 1e-6)
+            if not over.any():
+                break
+            factor = numpy.ones_like(e)
+            factor[over] = share * total / e[over]
+            pi = pi * factor[project]
+    pop.pi = pi
+    short = []
+    if minimum:
+        e = numpy.bincount(group[raisable], weights=pi[raisable], minlength=len(pop.codes["group"]))
+        names_g = {c: g for g, c in pop.codes["group"].items()}
+        short = sorted(names_g[c] for c in numpy.unique(group[raisable]) if e[c] < minimum - 0.5)
+    return short
+
+
+def _fill_to_array(pis, want):
+    """_fill_to on a numpy array."""
+    import numpy
+    if len(pis) <= want:
+        return float("inf")
+    lo, hi = 1.0, 1.0
+    while numpy.minimum(1.0, hi * pis).sum() < want:
+        hi *= 2
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if numpy.minimum(1.0, mid * pis).sum() < want:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def drawn_columns(pop, seed, kind="measure"):
+    """drawn() over a Population: the rows the seed draws, each the dict of row(i) with its set and
+    weight. Only the drawn pairs become dicts."""
+    out = []
+    for i in range(len(pop)):
+        key = pop.key(i)
+        if uniform(seed, f"{kind}\t{key}") < pop.pi[i]:
+            u = pop.row(i)
+            out.append(dict(u, set="tuning" if uniform(seed, f"set\t{kind}\t{key}") < TUNING else "holdout",
+                            weight=1.0 / u["pi"]))
+    return out
+
+
+def expected_lines_columns(kind, pop, short=()):
+    """expected_lines() over a Population."""
+    import numpy
+    region = numpy.asarray(pop.region, dtype=numpy.int64)
+    names = pop.regions()
+    lines = [f"{kind}: {len(pop):,} unit(s) in the population, {pop.pi.sum():,.0f} expected in the sample"]
+    for c in sorted(range(len(names)), key=lambda c: names[c]):
+        ps = pop.pi[region == c]
+        if len(ps):
+            lines.append(f"  {names[c]:<36} {len(ps):>9,} units  pi {ps.min():.5f}-{ps.max():.5f}  "
+                         f"expected {ps.sum():7.1f}")
+    if short:
+        lines.append(f"  under the minimum of {MEASURE_MIN} after the project cap: {', '.join(short)}")
+    return lines
+
+
+def measure_population(conn):
+    """(Population of every published sentence x measure, [(label_set, unit_id, project_ids)] of the kept
+    ones), read through a server-side cursor so the table is never all in memory at once."""
+    pop, kept = Population(), []
+    with conn.cursor(name="sample_measure_findings") as cur:
+        cur.itersize = 20000
+        cur.execute(f"SELECT label_set, label_id, unit_id, project_ids, score_first, score_context, "
+                    f"second_grade, digital_p, is_committed, is_digital FROM {db.SCHEMA}.measure_findings")
+        for lset, lid, uid, pids, first, ctx, grade, dig, committed, digital in cur:
+            pop.add(lset, lid, uid, pids, first, ctx, grade, dig, committed, digital)
+            if committed and digital:
+                kept.append((pop.lsets[-1], uid, list(pids or [])))
+    return pop, kept
+
+
 def asset_units(mf, ua, own_scores):
     """Every kept sentence (is_committed and is_digital for some measure) with its published asset level,
     assets and types, its first-pass asset probabilities (`own_scores`, decide.asset_map) and the second
@@ -445,17 +627,37 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
     out_dir = folder(data, seed)
     if os.path.exists(os.path.join(out_dir, "sample.json")) and not dry_run:
         raise SystemExit(f"check sample: {out_dir} is drawn and may be graded; use another --seed")
-    mf, ua, links = published(conn)
+    # The corpus first: building it is the largest moment of memory, and it settles before the
+    # populations are read. The measure population is read as columns (Population), not a dict a pair.
     from wbg_portfolio import questions
     corpus = corpus or questions.Corpus(data)
+    log("check sample: corpus read")
+    pop, kept = measure_population(conn)
+    log(f"check sample: {len(pop):,} sentence x measure pair(s) read, {len(kept):,} kept")
+    # The kept pairs in the shape the other populations read (label_set, label_id, unit_id, project_ids,
+    # four scores, is_committed, is_digital, component): only kept pairs are read from it.
+    mf = [(lset, None, uid, pids, None, None, None, None, True, True, None) for lset, uid, pids in kept]
+    kept_units = {uid for _, uid, _ in kept}
+    s_ = db.SCHEMA
+    need = ("measure_findings", "unit_assets", "commitment_package_links")
+    missing = [t for t in need if not db.exists(conn, f"{s_}.{t}")]
+    if missing:
+        raise SystemExit(f"check sample: {s_} has no {', '.join(missing)}; publish first")
+    ua = db.rows(conn, f"SELECT unit_id, asset_rank, asset_id, subtype_id, asset_level, own_best_probability, "
+                       f"second_look_asset_id, project_ids FROM {s_}.unit_assets WHERE unit_id = ANY(%s)",
+                 (sorted(kept_units),))
+    links = db.rows(conn, f"SELECT project_id, label_set, unit_id, package_id, strength, shared_asset_ids, strong_p, "
+                          f"level, level_rank, same_type, component_relation, sentence_component, package_component, "
+                          f"package_cancelled FROM {s_}.commitment_package_links")
     # the type and asset probabilities as publish reads them (through a fitted layer when one is on)
     type_scores = {}
-    for name in sorted({r[0] for r in mf}):
+    for name in sorted(set(pop.lsets)):
         for uid, probs in decide.types_of(conn, corpus, name).items():
             type_scores[(name, uid)] = dict(probs)
-    own = decide.asset_map(conn, corpus)
+    pop.type_scores = type_scores
+    own = decide.asset_map(conn, corpus, only=kept_units)
     packages = load_packages(data)
-    units = {"measure": measure_units(mf, type_scores), "asset": asset_units(mf, ua, own),
+    units = {"asset": asset_units(mf, ua, own),
              "package_measure": package_measure_units(conn, mf, packages, seed),
              "link": link_units(links, packages, commitments_of(conn))}
     # A unit that cannot be shown to a grader (its sentence is not in this data folder's corpus, or its
@@ -463,7 +665,12 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
     # drawn unit is graded and the weighted totals are of the population that can be graded, not short
     # of it; how many were left out is reported and kept in the manifest.
     left_out = {}
+    n = len(pop)
+    pop.keep([u in corpus.texts for u in pop.uids])
+    left_out["measure"] = n - len(pop)
     for kind in KINDS:
+        if kind == "measure":
+            continue
         ok = [u for u in units[kind]
               if (kind not in ("measure", "asset", "link") or u["unit_id"] in corpus.texts)
               and (kind not in ("package_measure", "link") or u["package_id"] in packages)]
@@ -474,10 +681,15 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
         if left_out[kind]:
             lines.append(f"{kind}: {left_out[kind]:,} unit(s) left out of the population before the draw: not in the "
                          f"corpus or the package list of this data folder")
+        if kind == "measure":
+            short[kind] = chances_columns(pop, TARGETS["measure"], minimum=MEASURE_MIN)
+            lines += expected_lines_columns(kind, pop, short[kind])
+            continue
         targets = asset_targets(units[kind]) if kind == "asset" else TARGETS[kind]
-        short[kind] = chances(units[kind], targets, minimum=MEASURE_MIN if kind == "measure" else 0, group="group")
+        short[kind] = chances(units[kind], targets)
         lines += expected_lines(kind, units[kind], short[kind])
-    kept_e = sum(u["pi"] for u in units["measure"] if u["kept"] and u["type_scores"])
+    kept_e = float(sum(pop.pi[i] for i in range(len(pop)) if pop.kept(i)
+                       and (pop.lsets[i], pop.uids[i]) in type_scores))
     q_types = min(1.0, TYPES_ASKED / kept_e) if kept_e else 0.0
     lines.append(f"types: about {min(TYPES_ASKED, kept_e):,.0f} kept measure pair(s) of the sample also asked "
                  f"their measure's types (chance {q_types:.3f} each)")
@@ -489,7 +701,7 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
     rows = {}
     for kind in KINDS:
         got = []
-        for u in drawn(units[kind], seed, kind):
+        for u in (drawn_columns(pop, seed) if kind == "measure" else drawn(units[kind], seed, kind)):
             u = dict(u, kind=kind)
             u.pop("group", None)
             if kind in ("measure", "asset", "link"):
@@ -512,8 +724,10 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
             f"holdout) -> {path_of(data, seed, kind)}")
     manifest = {"seed": seed, "schema": db.SCHEMA, "store": db.STORE,
                 "drawn": {k: len(v) for k, v in rows.items()},
-                "expected": {k: round(sum(u["pi"] for u in units[k]), 1) for k in KINDS},
-                "population": {k: len(units[k]) for k in KINDS}, "left_out_before_draw": left_out,
+                "expected": dict({k: round(sum(u["pi"] for u in units[k]), 1) for k in units},
+                                 measure=round(float(pop.pi.sum()), 1)),
+                "population": dict({k: len(units[k]) for k in units}, measure=len(pop)),
+                "left_out_before_draw": left_out,
                 "types_chance": q_types,
                 "short_of_minimum": short["measure"]}
     common.write_atomic(os.path.join(out_dir, "sample.json"), json.dumps(manifest, indent=1, sort_keys=True))
