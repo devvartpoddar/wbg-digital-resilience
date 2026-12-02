@@ -8,6 +8,7 @@ import os
 import struct
 import sys
 
+import numpy
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -34,6 +35,19 @@ def test_a_real_run_with_no_key_stops_before_scoring_against_nothing(tmp_path):
     with pytest.raises(SystemExit) as caught:
         checks.package_vectors(None, str(tmp_path), PACKAGES, "", lambda line: None)
     assert "are not embedded yet and no key is set" in str(caught.value)
+
+
+def test_the_strong_link_cosines_carry_a_dry_run_too(tmp_path, monkeypatch):
+    # package_measure -> measure_cosines must not refuse a dry run for want of a key.
+    monkeypatch.setattr(checks.labels, "folder", lambda name: name)
+    monkeypatch.setattr(checks.search, "load_queries", lambda name, folder: [{"text": "x"}])
+    monkeypatch.setattr(checks.search, "query_vectors",
+                        lambda queries, *a, **k: numpy.zeros((len(queries), embed.DEFAULT_DIM), dtype="float32"))
+    said = []
+    cos = checks.measure_cosines(None, str(tmp_path), PACKAGES, ["renewable_energy"], "", said.append,
+                                 dry_run=True)
+    assert cos["renewable_energy"].shape == (len(PACKAGES),)
+    assert said and "2 package description(s) are not embedded yet" in said[0]
 
 
 def test_a_cached_text_keeps_its_vector_on_a_dry_run(tmp_path):
