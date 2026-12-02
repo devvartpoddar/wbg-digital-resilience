@@ -32,11 +32,22 @@ def query(matrix, pos, neg, negative_weight):
     asked that do not (neg), as a unit vector; None with no pos."""
     if not pos:
         return None
-    q = numpy.asarray(matrix[sorted(pos)], dtype="float32").mean(axis=0)
+    q = _mean(matrix, pos)
     if neg and negative_weight:
-        q -= negative_weight * numpy.asarray(matrix[sorted(neg)], dtype="float32").mean(axis=0)
+        q -= negative_weight * _mean(matrix, neg)
+    q = q.astype("float32")
     norm = numpy.linalg.norm(q)
     return q / norm if norm else None
+
+
+def _mean(matrix, rows):
+    """The mean of the given matrix rows, read BLOCK rows at a time: the rows asked of one label
+    can be a hundred thousand and more, and all of them at once is over a gigabyte."""
+    rows = sorted(rows)
+    total = numpy.zeros(matrix.shape[1], dtype="float64")
+    for s in range(0, len(rows), BLOCK):
+        total += numpy.asarray(matrix[rows[s:s + BLOCK]], dtype="float32").sum(axis=0, dtype="float64")
+    return total / len(rows)
 
 
 def ranked(matrix, queries):
