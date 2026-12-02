@@ -490,10 +490,10 @@ def package_assets(conn, data, corpus, *, model=Q.MODEL, api_key="", dry_run=Fal
 
 # ---------------------------------------------------------------- strong links
 
-def measure_cosines(conn, data, packages, names, api_key, log):
+def measure_cosines(conn, data, packages, names, api_key, log, dry_run=False):
     """{measure: (P,) array}: each package's best cosine over the measure's phrases and definition
     (the measure's search queries), from the cached vectors."""
-    vecs = package_vectors(conn, data, packages, api_key, log)
+    vecs = package_vectors(conn, data, packages, api_key, log, dry_run=dry_run)
     out = {}
     for name in names:
         queries = search.load_queries(name, labels.folder(name))
@@ -526,7 +526,8 @@ def package_measure(conn, data, corpus, names, *, model=Q.MODEL, api_key="", dry
     qs = {name: {labs[name]["id"]: Q.package_measure_question(labs[name])} for name in names}
     cands = [(i, p, name) for i, p in enumerate(packages) for name in sorted(wanted.get(p["project_id"], ()))]
     have = ask.stored(conn, model, [(Q.sha(Q.package_state(p)), Q.sha(qs[n][labs[n]["id"]])) for _, p, n in cands])
-    cos = measure_cosines(conn, data, packages, sorted({n for _, _, n in cands}), api_key, log) if cands else {}
+    cos = (measure_cosines(conn, data, packages, sorted({n for _, _, n in cands}), api_key, log,
+                           dry_run=dry_run) if cands else {})
     top = int(panel.require("link.package_measure_top"))
     chosen = defaultdict(list)                             # measure -> packages to ask
     for i, p in enumerate(packages):
