@@ -581,8 +581,12 @@ def _packages(q, family, linked_only, filters, cohort=None):
     # strength, level, sentences, commitments and measures are those of the links in view, so a package
     # that names one measure and only shares an asset with another is never shown as naming the other.
     # type, asset_type and instrument are of the commitments a package serves: it counts when it
-    # serves one that meets them all (the commitments' own reading, built only when asked for)
-    by_commitment = any(p[k] for k in ("type", "asset_type", "instrument"))
+    # serves one that meets them all (the commitments' own reading, built only when asked for). An
+    # instrument alone needs no reading: lk and ac already keep only the links and commitments of that
+    # instrument, so a package serves one exactly when ac holds one (building every commitment's
+    # profile for that made the Overview's instrument filter take 9 to 11 s on 2026-12-02).
+    by_commitment = any(p[k] for k in ("type", "asset_type"))
+    serves = _SERVES if by_commitment else ("          AND ac.package_id IS NOT NULL\n" if p["instrument"] else "")
     df = _numbers(q(_sql("WITH" + (_COMMITMENT_CTES + ",\n" if by_commitment else "") + """
         ml AS (
           SELECT DISTINCT ON (label_set) label_set, label_name, family FROM wbg.labels
@@ -695,7 +699,7 @@ def _packages(q, family, linked_only, filters, cohort=None):
           AND (%(family)s::text IS NULL OR EXISTS (
                  SELECT 1 FROM ml WHERE ml.label_set = ANY (lk.label_sets)
                    AND %(family)s::text = ANY (string_to_array(ml.family, '|'))))
-""" + (_SERVES if by_commitment else "") + """
+""" + serves + """
         ORDER BY lk.best_link_rank NULLS LAST, coalesce(ps.next_date, ps.due_date) NULLS LAST, h.project_name,
                  ps.package_id"""),
         p))
@@ -1146,6 +1150,9 @@ _SCOPE = """
 _ABOUT = {
     "projects": """
         SELECT count(*) AS cohort,
+               count(*) FILTER (WHERE i.cohort_set = 'digital') AS set_digital,
+               count(*) FILTER (WHERE i.cohort_set = 'digital_contributor') AS set_digital_contributor,
+               count(*) FILTER (WHERE i.cohort_set = 'sectoral') AS set_sectoral,
                count(*) FILTER (WHERE h.documents_read > 0) AS with_document,
                count(*) FILTER (WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only)) AS in_scope,
                count(*) FILTER (WHERE h.documents_read = 0 AND i.status = 'Pipeline') AS not_approved,
@@ -1218,6 +1225,48 @@ _ABOUT = {
 }
 
 
+# The About groups that count every sentence, score or package of the store: they change only at a
+# publish, so the publish counts them once into wbg.about_counts (store_about) and about() reads that row
+# (counting them live took about 12 s on 2026-12-02). The cheap groups (labels, as_of, settings) stay live.
+ABOUT_STORED = ("projects", "text", "measure_routes", "asset_routes", "measures", "assets", "procurement")
+
+
+def _plain(v):
+    """A count as JSON can hold it."""
+    if v is None or (isinstance(v, float) and v != v):
+        return None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, int):
+        return v
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    return int(f) if f.is_integer() else f
+
+
+def store_about(conn, log=print):
+    """Count the stored About groups and write them to wbg.about_counts, one row a group, replacing what
+    was there. In the caller's transaction (the publish's, after the views)."""
+    import json
+    rows = []
+    for name in ABOUT_STORED:
+        cur = conn.execute(_sql(_ABOUT[name]))
+        row = cur.fetchone()
+        cols = [d.name for d in cur.description]
+        rows.append((name, json.dumps({} if row is None else {c: _plain(v) for c, v in zip(cols, row)})))
+    t = _sql("wbg.about_counts")
+    conn.execute(f"CREATE TABLE IF NOT EXISTS {t} (grp text PRIMARY KEY, counts jsonb NOT NULL, "
+                 "counted_at timestamptz NOT NULL DEFAULT now())")
+    conn.execute(f"DELETE FROM {t}")
+    with conn.cursor() as cur:
+        cur.executemany(f"INSERT INTO {t} (grp, counts) VALUES (%s, %s::jsonb)", rows)
+    conn.execute(f"COMMENT ON TABLE {t} IS 'The About page''s counts that read the whole store (app.ABOUT_STORED), "
+                 "counted once at each publish by app.store_about so the page reads one row a group.'")
+    log(f"  about counts: {len(rows)} groups stored")
+
+
 def about(q):
     """The counts the About page prints on its pipeline figure, each group
     read by its own statement: {group: {name: value}}. A group whose
@@ -1231,10 +1280,18 @@ def about(q):
     # band rule, so band.low and band.context are given too.
     floors = {}
     for key in ("floor.default", "floor.types", "asset.floor", "link.asset_yes", "band.low",
-                "band.context"):
+                "band.context", "band.second_grade", "digital.floor"):
         floors[key] = float(panel.require(key))
     out["floors"] = floors
+    stored = {}
+    # a store published before the table existed counts every group live; asked without an error, so a
+    # caller's transaction is never left aborted for the live counts after it
+    if q(_sql("SELECT to_regclass('wbg.about_counts') IS NOT NULL AS ok"), None).iloc[0, 0]:
+        stored = {g: c for g, c in q(_sql("SELECT grp, counts FROM wbg.about_counts"), None).itertuples(index=False)}
     for name, sql in _ABOUT.items():
+        if name in stored and name in ABOUT_STORED:
+            out[name] = dict(stored[name] or {})
+            continue
         try:
             df = q(_sql(sql), None)
             out[name] = {} if df.empty else {k: (None if pd.isna(v) else v) for k, v in df.iloc[0].items()}

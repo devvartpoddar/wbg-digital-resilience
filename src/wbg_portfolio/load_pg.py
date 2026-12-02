@@ -548,6 +548,8 @@ def finish(conn, log=print):
             conn.execute(sql)
         except Exception as exc:                                      # noqa: BLE001
             raise SystemExit(f"{os.path.basename(path)}: {str(exc).splitlines()[0]}")
+    from wbg_portfolio import app
+    app.store_about(conn, log=log)
     conn.execute(f"INSERT INTO {loads()} (table_name, source_sha256, row_count, loaded_at) VALUES "
                  f"('views', %s, 0, %s)", (views_key(), _now()))
 
