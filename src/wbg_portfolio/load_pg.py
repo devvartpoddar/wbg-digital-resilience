@@ -180,11 +180,17 @@ def create_table(conn, table, cols, types=None):
     return names, kinds
 
 
-def load_rows(conn, table, cols, rows, source_sha, types=None, after=()):
+def load_rows(conn, table, cols, rows, source_sha, types=None, after=(), recreate=True):
     """Replace the table with rows (CSV-named dicts), in the caller's
-    transaction. Returns (rows written, {column: unparseable count})."""
+    transaction. Returns (rows written, {column: unparseable count}). With
+    recreate False the table is kept (the caller has emptied what it replaces)
+    and the rows are added: no DROP, so the views over it stay."""
     types = types or {}
-    names, kinds = create_table(conn, table, cols, types)
+    if recreate:
+        names, kinds = create_table(conn, table, cols, types)
+    else:
+        names = [S.rename(table, c) for c in cols]
+        kinds = [types.get(c) or S.col_type(n) for c, n in zip(cols, names)]
     bad, n = {}, 0
     with conn.cursor() as cur, cur.copy(
             f"COPY {ident(table)} ({', '.join(chr(34) + c + chr(34) for c in names)}) FROM STDIN") as cp:
@@ -202,21 +208,14 @@ def load_rows(conn, table, cols, rows, source_sha, types=None, after=()):
 def replace_quality(conn, rows, sheets, source):
     """Replace the measure_quality rows of the named sheets with rows, keeping every other sheet's (the
     evaluation of person-graded sheets writes evaluation and training; the sample's tuning writes holdout).
-    In the caller's transaction."""
+    In the caller's transaction. The table is changed in place, never dropped: a DROP ... CASCADE here took
+    wbg.measure_summary (17_measure_pages.sql) with it on 2026-12-02 and the app's measure page failed."""
     prepare(conn)
     t = ident("measure_quality")
-    have = [c for (c,) in conn.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = %s "
-                                       "AND table_name = 'measure_quality'", (db.SCHEMA,)).fetchall()]
-    names = {S.rename("measure_quality", c): c for c in QUALITY_COLS}
-    keep = []
-    for r in conn.execute(f"SELECT * FROM {t}").fetchall():
-        row = {names.get(k, k): v for k, v in zip(have, r)}
-        if row.get("sheet") in sheets:
-            continue
-        keep.append({c: ("" if row.get(c) is None else str(row[c])) for c in QUALITY_COLS})
-    for r in keep:
-        r["scope"] = r["scope"] or "measure"
-    return load_rows(conn, "measure_quality", QUALITY_COLS, keep + list(rows), source)
+    sheet, scope = S.rename("measure_quality", "sheet"), S.rename("measure_quality", "scope")
+    conn.execute(f'DELETE FROM {t} WHERE "{sheet}" = ANY(%s)', (sorted(sheets),))
+    conn.execute(f'UPDATE {t} SET "{scope}" = \'measure\' WHERE coalesce("{scope}", \'\') = \'\'')
+    return load_rows(conn, "measure_quality", QUALITY_COLS, list(rows), source, recreate=False)
 
 
 def last_sha(conn, table):
