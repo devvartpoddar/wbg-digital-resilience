@@ -168,7 +168,7 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
                 route[(u, lid)] = "both" if near and hit else ("pattern" if hit else
                                                               "embedding" if near else "stored")
                 rnd_of[(u, lid)] = 0
-            cosine[(u, lid)] = c
+                cosine[(u, lid)] = c                    # read only for what is asked
     n0 = sum(len(v) for v in asked.values())
     log(f"{name}: {len(qs)} label(s), {len(scope):,} sentences, {n0:,} questions in round 0 "
         f"(gates {', '.join(f'{l} {g:.2f}' for l, g in sorted(gate.items()))})")
