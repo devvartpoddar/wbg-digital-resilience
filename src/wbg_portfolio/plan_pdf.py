@@ -165,12 +165,16 @@ def cache_kept(out, cache):
     return write
 
 
-def read_all(data, log=common.say, only=None):
+def read_all(data, log=common.say, only=None, read_new=True):
     """Rows of every plan PDF in the data folder, read once per PDF checksum.
 
     `only`, a set of plan document ids, restricts the read to those PDFs: a plan document no
     package draws on can fill nothing, and reading one costs about a second a page. A PDF left
     out keeps the cache rows it already has, and is read again when a later run asks for it.
+
+    `read_new` False reads no PDF: the plans already in the cache are returned and the rest are
+    counted and left for a later run (control panel plan_pdf.read_new: a bundled plan of several
+    hundred pages takes ten minutes or more, and a cohort can list hundreds of them).
 
     Returns {doc_id: {"rows": [...], "unread": n, "sha": ...}} for every PDF read; the
     cache file holds them and is rewritten as each plan is read, so a run that stops part way
@@ -201,6 +205,10 @@ def read_all(data, log=common.say, only=None):
         else:
             todo.append((doc, p, sha))
     log(f"plan_pdf: {len(pdfs):,} plans, {len(pdfs) - len(todo):,} already read, {len(todo):,} to read")
+    if todo and not read_new:
+        log(f"plan_pdf: {len(todo):,} plans NOT read (plan_pdf.read_new is off): their packages keep "
+            f"what the text rendition gives; set it on and run again to read them")
+        todo = []
     progress = common.Progress("plan_pdf", len(todo), log)
     for (doc, p, sha), got, error in common.limited(lambda t: read_pdf(t[1]), todo,
                                                     lambda t: common.pdf_seconds(t[1])):

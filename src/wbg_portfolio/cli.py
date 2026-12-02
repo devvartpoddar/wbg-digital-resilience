@@ -274,6 +274,10 @@ def _fingerprint(data, code, inputs):
     for name in code:
         with open(os.path.join(SRC, name), "rb") as fh:
             h.update(name.encode() + fh.read())
+    if "plan_pdf.py" in code:
+        # The one setting that decides what this stage reads: switching it on reads the plans left out.
+        from wbg_portfolio import panel
+        h.update(f"plan_pdf.read_new={panel.flag('plan_pdf.read_new')}".encode())
     for spec in inputs:
         # ("cohort",) is the hand-kept cohort file, outside the data folder.
         path = cohort_path() if spec == ("cohort",) else where(data, *spec)

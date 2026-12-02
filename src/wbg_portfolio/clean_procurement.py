@@ -1002,7 +1002,8 @@ def main():
     docs = {r["plan_version"] for r in
             dedupe_packages([dict(r) for r in packages], Counter())[0]}
     # The plan PDF's own columns fill what the text reading left blank (never overwrite).
-    merge_plan_pdf(packages, plan_pdf.read_all(args.data, only=docs), comps,
+    merge_plan_pdf(packages, plan_pdf.read_all(args.data, only=docs,
+                                               read_new=panel.flag("plan_pdf.read_new")), comps,
                    float(panel.require("plan_pdf.min_match_share")), counters)
     kept, superseded = dedupe_packages(packages, counters)
     for r in kept:

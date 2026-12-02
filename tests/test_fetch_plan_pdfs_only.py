@@ -30,3 +30,25 @@ def test_plan_pdfs_only_writes_no_table_and_marks_failures(tmp_path, monkeypatch
     with open(status, encoding="utf-8") as fh:
         assert json.load(fh) == {"ok": ["P1"], "failed": ["P2"]}
     assert not os.path.exists(os.path.join(fp.where(data, "procurement"), "packages_raw.csv"))
+
+
+def test_read_new_off_reads_no_pdf_and_keeps_the_cache(tmp_path, monkeypatch):
+    from wbg_portfolio import common, plan_pdf
+    data = str(tmp_path)
+    folder = plan_pdf.where(data, "plan_pdf")
+    os.makedirs(folder)
+    for doc in ("1", "2"):
+        with open(os.path.join(folder, f"{doc}.pdf"), "wb") as fh:
+            fh.write(b"%PDF " + doc.encode())
+    sha1 = plan_pdf.file_sha256(os.path.join(folder, "1.pdf"), remember=False)
+    cache = plan_pdf._cache_path(data)
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    common.write_csv(cache, plan_pdf.ROW_COLS, [
+        {"doc_id": "1", "pdf_sha256": sha1, "row_index": -1, "ref_printed": 0},
+        {"doc_id": "1", "pdf_sha256": sha1, "row_index": 0, "borrower_ref": "A-1"}])
+    monkeypatch.setattr(plan_pdf, "read_pdf", lambda p: (_ for _ in ()).throw(AssertionError("read")))
+    said = []
+    out = plan_pdf.read_all(data, log=said.append, read_new=False)
+    assert set(out) == {"1"} and len(out["1"]["rows"]) == 1
+    assert any("1 plans NOT read" in line for line in said)
+    assert {r["doc_id"] for r in common.read_csv(cache)} == {"1"}
