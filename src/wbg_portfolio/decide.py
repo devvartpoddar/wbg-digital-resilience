@@ -114,15 +114,18 @@ def question_shas(kind, label_set=None):
 IGNORED = {}            # (kind, label_set) -> rows the last read left out as asked under an earlier question
 
 
-def scores(conn, kind, label_set=None, log=print):
+def scores(conn, kind, label_set=None, log=print, light=False):
     """Rows of the scores table for a kind (and set) whose question is the current one
     (question_shas). A row asked under an earlier wording is left out, read as not asked yet, and
-    counted in IGNORED; the count is logged once per kind, set and number."""
+    counted in IGNORED; the count is logged once per kind, set and number. light=True returns only
+    (label_set, label_id, item_id, score): for a reader of those four, the answer JSON of half a
+    million rows is a gigabyte it does not need."""
     t = f"{db.SCHEMA}.scores"
     if not db.exists(conn, t):
         return []
-    sql = (f"SELECT label_set, label_id, item_id, score, answer, served, route, round, cosine, rank, "
-           f"question_sha FROM {t} WHERE kind = %s")
+    cols = ("label_set, label_id, item_id, score" if light else
+            "label_set, label_id, item_id, score, answer, served, route, round, cosine, rank")
+    sql = f"SELECT {cols}, question_sha FROM {t} WHERE kind = %s"
     params = [kind]
     if label_set:
         sql += " AND label_set = %s"
@@ -130,8 +133,8 @@ def scores(conn, kind, label_set=None, log=print):
     current = question_shas(kind, label_set)
     out, dropped = [], 0
     for r in db.rows(conn, sql + " ORDER BY label_set, label_id, item_id", params):
-        if current.get((r[0], r[1])) == r[10]:
-            out.append(r[:10])
+        if current.get((r[0], r[1])) == r[-1]:
+            out.append(r[:-1])
         else:
             dropped += 1
     key = (kind, label_set or "")
@@ -300,14 +303,15 @@ def instruments(conn):
     return out
 
 
-def asset_map(conn, corpus):
-    """{unit_id: {asset_id: posterior}} from the asset map's scores."""
+def asset_map(conn, corpus, only=None):
+    """{unit_id: {asset_id: posterior}} from the asset map's scores; with `only` (a set of unit
+    ids), of those units alone."""
     qs, _ = Q.graded_questions(Q.ASSETS)
     qshas = {lid: Q.sha(q) for lid, q in qs.items()}
     p = posterior(conn, "asset", Q.ASSETS, qshas, corpus.vector)
     out = defaultdict(dict)
-    for lset, lid, uid, score, *_ in scores(conn, "asset"):
-        if uid in corpus.row_of:
+    for lset, lid, uid, score in scores(conn, "asset", light=True):
+        if uid in corpus.row_of and (only is None or uid in only):
             out[uid][lid] = p(lid, uid, score)
     return out
 
@@ -680,7 +684,7 @@ def types_of(conn, corpus, name):
     qshas = {t: Q.sha(q) for ts in tq.values() for t, q in ts.items()}
     p = posterior(conn, "type", name, qshas, corpus.vector)
     out = defaultdict(dict)
-    for lset, tid, uid, score, *_ in scores(conn, "type", name):
+    for lset, tid, uid, score in scores(conn, "type", name, light=True):
         out[uid][tid] = p(tid, uid, score)
     return out
 
