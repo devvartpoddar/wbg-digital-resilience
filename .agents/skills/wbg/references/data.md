@@ -15,8 +15,9 @@ Schema `wbg` is what the app reads, rebuilt by every publish; `wbg_store` is the
 |---|---|---|
 | `data_as_of` | the release loaded | which code and data release the answer is about; say it in a report |
 | `labels` | label (`label_set`, `label_id`); `family` is null for the asset map (`label_set = 'assets'`) | the measures and assets, their names, definitions, families, whether active |
-| `measure_summary` | measure | counts per measure, and its precision and recall with `graded_scope` |
-| `project_header`, `project_info`, `projects` | project | name, country (`country_code` ISO alpha-2), region, `cohort_set`, sector, status, approval year, amount |
+| `measure_types` | measure x type | the types inside each measure, with definitions (`OTH.` ids are proposed by the model) |
+| `measure_summary` | measure | counts per measure, and its precision and recall with `graded_scope` and `graded_units` |
+| `project_header`, `project_info`, `projects` | project | name, country (`country_code` ISO alpha-2), region, `cohort_set`, sector, status, approval year, amount; `projects.managing_unit` and `practice` are the route to the TTL |
 | `project_assets` | project x asset | which assets a project finances, with the best probability |
 | `commitment_summary` (materialised) | commitment, with the dashboards' filters applied | the commitments the app shows: place, measure, family, instrument, key, label, asset and type, counts, `strongest_p`, `linked_packages`, `best_link_level`, `status`, `next_date` |
 | `commitments` | commitment, every one the rule made | only when you need what the dashboards filter out |
@@ -51,9 +52,21 @@ select (select release_id||' @ '||left(commit,7)||' loaded '||loaded_at::date fr
 **The measures** (never assume the list):
 
 ```sql
-select label_set, measure_name, family, commitments, projects, graded_scope, precision, recall
+select label_set, measure_name, family, commitments, projects, graded_scope, graded_units, precision, recall
 from wbg.measure_summary order by family, label_set
 ```
+
+**Is a topic already a measure or a type?**
+
+```sql
+select 'measure' kind, label_set, label_id id, label_name name from wbg.labels
+where label_name ~* '\mheat' or definition ~* '\mheat'
+union all
+select 'type', label_set, type_id, type_name from wbg.measure_types
+where type_name ~* '\mheat' or definition ~* '\mheat'
+```
+
+A type hit means the measure's commitments of that type already answer the question: count them in `commitment_summary` by `type_id`, or by `type_ids` (an array of every type its sentences carry).
 
 **Commitments in a place, by project** (swap the filter for `region ilike '%africa%'`, `family = 'cloud_data'`, `cohort_set = 'sectoral'`, a `label_set`):
 
@@ -78,7 +91,8 @@ order by posterior_probability desc
 **What is coming up against commitments** (who to talk to, and when):
 
 ```sql
-select s.project_id, s.project_name, p.package_id, p.package_status, p.next_date,
+select s.project_id, s.project_name, p.package_id, p.package_status,
+       p.next_date, p.notice_deadline, p.due_date,
        p.description_clean, p.estimated_amount_usd,
        min(p.level_rank) best_level_rank, string_agg(distinct s.measure_name, '; ') measures,
        count(distinct s.commitment_id) commitments
@@ -87,11 +101,11 @@ join wbg.commitment_package_status p using (commitment_id)
 where s.country_code = 'KE'
   and p.package_status in ('Planned', 'Tendered')
   and not p.package_cancelled and not p.package_generic
-group by 1, 2, 3, 4, 5, 6, 7
+group by 1, 2, 3, 4, 5, 6, 7, 8, 9
 order by best_level_rank, p.next_date
 ```
 
-One package often serves several commitments, so this groups by package. Drop the grouping (and add `s.commitment_label`, `p.level`) to see each commitment a package serves.
+One package often serves several commitments, so this groups by package. Drop the grouping (and add `s.commitment_label`, `p.level`) to see each commitment a package serves. For a Tendered package `next_date` is the bid deadline and `due_date` the contract date; for a Planned one they are the same. Join `wbg.projects` for `managing_unit`.
 
 **One project at a glance**:
 
@@ -127,7 +141,8 @@ group by 1 order by 2 desc
 ## 4. Traps
 
 - **Upcoming.** `is_upcoming` (in `packages_with_commitments` and the link views) reads the plan's status only, so a package planned years ago that never moved still counts. For "coming up" use `package_status in ('Planned', 'Tendered')` and `next_date`.
-- **Quality figures.** A measure with `graded_scope = 'overall'` shows the overall holdout figure, not its own. Say so, or quote only the measures with their own. The graders are models, not a person.
+- **Quality figures.** A measure with `graded_scope = 'overall'` shows the overall holdout figure, not its own. Say so, or quote only the measures with their own, always with `graded_units`. The graders are models, not a person.
+- **Dates.** `next_date` means different things by status (bid deadline when Tendered, due date when Planned); `planned_date` is the plan's first date and can be years stale. Say which date you show.
 - **Paragraph buckets.** `commitment_key = 'paragraph'` rows are leftovers grouped by paragraph; count them apart from keyed commitments.
 - **Double counting.** A sentence with two assets or two types is in two commitments, and a paragraph in two projects gives its sentences to both. Count distinct sentences from `commitment_sentences`, not sums of `sentences`.
 - **Which table.** `commitment_summary` has the dashboards' filters (investment project financing only); `commitments` has every commitment. Use the summary to match the app.
