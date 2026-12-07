@@ -82,7 +82,6 @@ def test_one_cohort_argument_narrows_every_reader_function_the_same_way(demo):
         assert len(a) and set(a["project_id"]) <= mine
         assert set(app.commitment_sentences_detail(demo, None, None, cohort=cohort)["project_id"]) <= mine
         assert set(app.packages_detail(demo, cohort=cohort)["project_id"]) <= mine
-        assert set(app.not_digital(demo, cohort=cohort)["project_id"]) <= mine
         for level in ("project_flags", "project", "commitment", "sentence"):
             assert set(app.download(demo, level, cohort=cohort)["project_id"]) <= mine
         assert len(app.download(demo, "package", cohort=cohort)) == len(app.packages_detail(demo, cohort=cohort))
@@ -208,13 +207,6 @@ def test_packages_carry_every_procurement_field_and_what_they_serve(demo):
     assert app.packages_detail(demo, family="no such family").empty
 
 
-def test_not_digital_sentences_are_read_and_narrowed(demo):
-    nd = app.not_digital(demo)
-    assert len(nd) and nd["text"].str.len().gt(20).all() and (nd["digital_p"] < 0.5).all()
-    assert set(app.not_digital(demo, project_id=nd["project_id"].iloc[0])["project_id"]) == {nd["project_id"].iloc[0]}
-    assert set(app.not_digital(demo, measure=nd["label_set"].iloc[0])["label_set"]) == {nd["label_set"].iloc[0]}
-
-
 def test_downloads_have_fixed_columns_whatever_the_filters(demo):
     for level in app.DOWNLOAD_LEVELS:
         full = app.download(demo, level, "climate")
@@ -267,7 +259,6 @@ def test_the_new_readers_take_a_store_the_pipeline_published(pg, corpus, fake_mo
     assert len(s) == a["n_sentences"].sum() and s["text"].notna().all() and s["pdf_url"].notna().all()
     f = app.families(q)
     assert "cra" in f["label_set"].tolist() and f["measure_commitments"].max() == len(a)
-    assert app.not_digital(q).empty or True
     for level in app.DOWNLOAD_LEVELS:
         assert len(app.download(q, level)) >= 0
     assert app.download(q, "commitment").shape[0] == len(a)

@@ -9,7 +9,6 @@ from wbg_portfolio import db
 from wbg_portfolio import decide
 from wbg_portfolio import funnel
 from wbg_portfolio import questions as Q
-from wbg_portfolio import second
 
 OLD_Q = {"type": "score", "instructions": "An earlier wording of the question", "criteria": Q.FIT_SCALE}
 YES = {"type": "score", "probabilities": {"0": 0.0, "1": 0.1, "2": 0.2, "3": 0.7}}

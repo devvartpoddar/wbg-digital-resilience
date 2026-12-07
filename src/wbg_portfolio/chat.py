@@ -38,7 +38,6 @@ A reply may carry prose around one JSON object; that object is read (parse), but
 object, with more than one, or with an invalid one is a failure, and a yes is never read out of prose.
 """
 import json
-import re
 import time
 from threading import Lock
 

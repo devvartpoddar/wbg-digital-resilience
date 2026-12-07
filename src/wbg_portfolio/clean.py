@@ -9,7 +9,6 @@ Writes data/raw/pdf_text/{doc_id}.txt (as read), data/appraisal/text/{doc_id}.tx
 Tables carry offsets, not text. A PDF that is missing, unreadable or a scan is
 not cleaned and is reported. Each read is cached under parser_version(), which
 covers the reader's constants and library versions: changing one re-reads every
-PDF once, and the first run after parser_version took this form re-reads every
 PDF once.
 """
 import argparse, hashlib, os, re, sys

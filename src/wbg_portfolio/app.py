@@ -138,35 +138,30 @@ def projects(q, cohort=None):
     return df
 
 
-def sentences(q, commitment_ids):
+def sentences(q, commitment_ids=None):
     """Every distinct sentence of each commitment asked for, strongest first:
-    its text, page, PDF link, probability, firmness and document kind."""
-    ids = list(dict.fromkeys(commitment_ids))
+    its text, page, PDF link, probability, firmness and document kind.
+    commitment_ids=None reads every commitment's, in the same order, for an
+    app that reads them once a publish and narrows them itself."""
+    ids = None if commitment_ids is None else list(dict.fromkeys(commitment_ids))
     cols = ["commitment_id", "unit_id", "text", "page_number", "pdf_url", "posterior_probability",
             "firmness", "document_kind", "document_date"]
-    if not ids:
+    if ids == []:
         return pd.DataFrame(columns=cols)
     return _numbers(q(_sql("""
         SELECT commitment_id, unit_id, text, page_number, pdf_url, posterior_probability,
                firmness, document_kind, document_date
         FROM wbg.commitment_sentences
-        WHERE commitment_id = ANY(%(ids)s)
+        WHERE %(ids)s::text[] IS NULL OR commitment_id = ANY(%(ids)s::text[])
         ORDER BY commitment_id, posterior_probability DESC, length(text), unit_id"""), {"ids": ids}))
 
 
-def evidence(q, commitment_ids):
-    """The strongest sentence of each commitment asked for: its text, page,
-    PDF link, probability and document kind."""
-    ids = list(dict.fromkeys(commitment_ids))
-    if not ids:
-        return pd.DataFrame(columns=["commitment_id", "text", "page_number", "pdf_url",
-                                     "posterior_probability", "document_kind", "document_date"])
-    return _numbers(q(_sql("""
-        SELECT DISTINCT ON (commitment_id) commitment_id, text, page_number, pdf_url,
-               posterior_probability, document_kind, document_date
-        FROM wbg.commitment_sentences
-        WHERE commitment_id = ANY(%(ids)s)
-        ORDER BY commitment_id, posterior_probability DESC, length(text), unit_id"""), {"ids": ids}))
+def publish_stamp(q):
+    """When the store was last published (wbg.data_as_of's load time, as
+    text), or None when it has no row. Every read of the published store is
+    the same until this changes, so an app can keep its reads until then."""
+    rows = q(_sql("SELECT loaded_at::text AS stamp FROM wbg.data_as_of LIMIT 1"), None)
+    return rows["stamp"].iloc[0] if len(rows) else None
 
 
 def measures(q):
@@ -736,41 +731,6 @@ def packages_detail(q, family=None, *, cohort=None, **filters):
     ('strong', 'asset'), package_id, and, of the commitments it serves (it counts when one meets all
     that are given), type, asset_type, instrument."""
     return _packages(q, family, True, filters, cohort)
-
-
-def not_digital(q, project_id=None, measure=None, *, cohort=None):
-    """The sentences that pass the measure rule but that the digital question says are not about a
-    digital technology: never kept, kept out of every commitment, listed so a person can see what
-    the rule leaves out.
-    One row per sentence, measure and project; the models' reading, not a person's.
-
-    Columns: label_set, measure_name, project_id, project_name, country_name, region,
-    document_id, document_kind, document_title, document_date, page_number, pdf_url,
-    section_title, component_number, unit_id, text, posterior_probability, score_first,
-    score_context, second_grade, digital_p (the digital question's probability),
-    instrument. project_id and measure (an id or a name) are each a value, a list or None."""
-    return _numbers(q(_sql("""
-        SELECT n.label_set, n.measure_name, n.project_id, n.project_name, n.country_name, h.region,
-               n.document_id, d.document_kind, d.title AS document_title,
-               d.disclosure_date AS document_date, pa.page_from AS page_number,
-               wbg.https(d.pdf_url) || CASE WHEN pa.page_from IS NOT NULL
-                                            THEN '#page=' || pa.page_from ELSE '' END AS pdf_url,
-               n.section_title, n.component_number, n.unit_id, n.text, n.posterior_probability,
-               n.score_first, n.score_context, n.second_grade, n.digital_p, n.instrument
-        FROM wbg.not_digital_findings n
-        JOIN wbg.project_info i ON i.project_id = n.project_id
-        JOIN wbg.project_header h ON h.project_id = n.project_id
-        CROSS JOIN wbg.dashboard_settings s
-        LEFT JOIN wbg.search_units su ON su.unit_id = n.unit_id
-        LEFT JOIN wbg.paragraphs pa ON pa.paragraph_id = su.paragraph_id
-        LEFT JOIN wbg.documents d ON d.document_id = n.document_id
-        WHERE (i.is_ipf OR NOT s.ipf_only)
-          AND (%(cohort)s::text IS NULL OR i.cohort_set = %(cohort)s::text)
-          AND (%(project)s::text[] IS NULL OR n.project_id = ANY (%(project)s::text[]))
-          AND (%(measure)s::text[] IS NULL OR n.label_set = ANY (%(measure)s::text[])
-               OR n.measure_name = ANY (%(measure)s::text[]))
-        ORDER BY n.project_name, n.measure_name, d.disclosure_date, pa.page_from, n.unit_id"""),
-        {"project": _list(project_id), "measure": _list(measure), "cohort": cohort}))
 
 
 # ---------------------------------------------------------------- downloads

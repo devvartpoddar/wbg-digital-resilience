@@ -81,7 +81,7 @@ def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, dimensions=None
         payload["dimensions"] = dimensions
     try:
         r = api.request("POST", url, json=payload, timeout=timeout, tries=tries,
-                        headers={"Authorization": f"Bearer {api_key}",
+                        headers={**api.OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
                                  "Content-Type": "application/json"})
     except api.Refused as exc:
         # Bad key, bad model, bad payload: retrying changes nothing.
@@ -150,6 +150,15 @@ def cache_root(data_dir, model, dim):
 def cache_path(root, sha):
     # Sharded on the first byte: 256 directories, a few thousand files each.
     return os.path.join(root, sha[:2], sha + ".f32")
+
+
+def is_cached(root, sha, dim):
+    """Whether the vector is stored whole: read_cached would return it. Only
+    the file's size is read, so a check over every text reads no vectors."""
+    try:
+        return os.path.getsize(cache_path(root, sha)) == dim * 4
+    except OSError:
+        return False
 
 
 def read_cached(root, sha, dim):
@@ -278,7 +287,7 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
         log(f"  chunk {n}/{total} failed ({exc}); retrying singly")
         singly += 1
         for sha in batch:
-            if read_cached(root, sha, dim) is not None:
+            if is_cached(root, sha, dim):
                 continue
             try:
                 vectors, meta = embed_texts([unique[sha]], model=model, api_key=api_key,
@@ -422,7 +431,7 @@ def main():
     order, unique, empty = resolve(args.data, rows, id_field, args.context, paras)
     root = cache_root(args.data, args.model, args.dim)
 
-    have = {sha for sha in unique if read_cached(root, sha, args.dim) is not None}
+    have = {sha for sha in unique if is_cached(root, sha, args.dim)}
     todo = [sha for sha in unique if sha not in have]
     chars = sum(len(unique[s]) for s in todo)
     words = sum(len(unique[s].split()) for s in todo)
@@ -463,7 +472,7 @@ def main():
 
     # Rebuilt from disk rather than from what the run believes it stored, so a vector that
     # failed to land is absent from the index rather than trusted.
-    have = {sha for sha in unique if read_cached(root, sha, args.dim) is not None}
+    have = {sha for sha in unique if is_cached(root, sha, args.dim)}
     index = [(pid, sha) for pid, sha in order if sha in have]
     dropped = [pid for pid, sha in order if sha not in have]
 

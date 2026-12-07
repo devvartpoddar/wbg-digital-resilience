@@ -708,7 +708,7 @@ def check(conn, log=print):
         return pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
     out = {"commitments": app.commitments(q), "projects": app.projects(q), "measures": app.measures(q),
            "families": app.families(q), "commitment_detail": app.commitment_detail(q),
-           "packages_detail": app.packages_detail(q), "not_digital": app.not_digital(q)}
+           "packages_detail": app.packages_detail(q)}
     out["commitment_sentences_detail"] = app.commitment_sentences_detail(
         q, out["commitment_detail"]["commitment_id"].head(5))
     for level in app.DOWNLOAD_LEVELS:

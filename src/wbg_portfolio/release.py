@@ -80,7 +80,7 @@ def code_state():
     inputs differ from it."""
     return {"commit": _git("rev-parse", "HEAD"),
             "dirty": bool(_git("status", "--porcelain", "--", "src", "inputs", "sql",
-                               "run.sh", "wbg"))}
+                               "run.sh", "wbg_portfolio", "analysis/labels"))}
 
 
 def _library():

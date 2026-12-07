@@ -418,7 +418,7 @@ def package_vectors(conn, data, packages, api_key, log, dry_run=False):
     model, dim = embed.DEFAULT_MODEL, embed.DEFAULT_DIM
     root = embed.cache_root(data, model, dim)
     unique = {p["sha"]: p["text"] for p in packages}
-    todo = [s for s in unique if embed.read_cached(root, s, dim) is None]
+    todo = [s for s in unique if not embed.is_cached(root, s, dim)]
     if todo:
         if not api_key:
             if not dry_run:

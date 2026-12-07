@@ -203,7 +203,7 @@ def asked_band(post, b):
 
 def look_scores(conn, kind, name):
     """{unit_id: score} of a second-look kind (measure_ctx, measure_second) of a measure."""
-    return {uid: float(score) for _, _, uid, score, *_ in scores(conn, kind, name)}
+    return {uid: float(score) for _, _, uid, score in scores(conn, kind, name, light=True)}
 
 
 def measure_units(conn, corpus, name):
@@ -271,7 +271,7 @@ def digital_ask_low(floor=None):
 
 def digital_scores(conn):
     """{unit_id: P(2)+P(3)} of the digital question (kind digital), current question only."""
-    return {uid: float(score) for _, _, uid, score, *_ in scores(conn, "digital")}
+    return {uid: float(score) for _, _, uid, score in scores(conn, "digital", light=True)}
 
 
 def is_digital(p, fl=None):
@@ -441,7 +441,7 @@ def package_asset_posteriors(conn):
     pq = Q.package_asset_questions()
     pa = posterior(conn, "package_asset", Q.ASSETS, {a: Q.sha(q) for a, q in pq.items()}, lambda i: None)
     return {(pid, aid): pa(aid, pid, score)
-            for _, aid, pid, score, *_ in scores(conn, "package_asset")}
+            for _, aid, pid, score in scores(conn, "package_asset", light=True)}
 
 
 def package_asset_sets(conn, only=None):
@@ -452,7 +452,7 @@ def package_asset_sets(conn, only=None):
     `only` limits the packages (indexed once as a set, so a list of 14,000 costs nothing per pair)."""
     only = None if only is None else set(only)
     low, yes = package_band()
-    second = {(pid, aid): float(score) >= 1 for _, aid, pid, score, *_ in scores(conn, "package_asset_second")}
+    second = {(pid, aid): float(score) >= 1 for _, aid, pid, score in scores(conn, "package_asset_second", light=True)}
     out = defaultdict(set)
     for (pid, aid), p in package_asset_posteriors(conn).items():
         if only is not None and pid not in only:
@@ -469,7 +469,7 @@ def package_asset_types(conn):
 
 def package_measure_scores(conn):
     """{(label_set, package_id): P(yes)} of the package-alone question about a measure."""
-    return {(lset, pid): float(score) for lset, _, pid, score, *_ in scores(conn, "package_measure")}
+    return {(lset, pid): float(score) for lset, _, pid, score in scores(conn, "package_measure", light=True)}
 
 
 # The levels of a link, most to least telling (docs/method/links.md says what each can be trusted to mean).

@@ -20,7 +20,6 @@ request and ask.batch_max_chars characters, ordered by the hash of their
 state, so which items share a request depends on the items alone and not on
 the order runs were made in (issue #80).
 """
-import glob
 import json
 import os
 import time
@@ -147,14 +146,18 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                 reaches the ledger (recorded, not checked again: the cap already stops the step)."""
                 pool.shutdown(wait=True, cancel_futures=True)
                 for g in futures:
-                    if g in counted or g.cancelled() or not g.done() or g.exception() is not None:
+                    if g in counted or g.cancelled() or not g.done():
                         continue
                     counted.add(g)
-                    spend.add(g.result(), check=False)
+                    spend.add(g.result() if g.exception() is None else getattr(g.exception(), "paid", 0.0),
+                              check=False)
             skipped = []
             for n, f in enumerate(as_completed(futures), 1):
                 counted.add(f)
                 try:
+                    paid = getattr(f.exception(), "paid", 0.0)
+                    if paid:                     # part of a refused batch was answered and paid before it stopped
+                        spend.add(paid, check=False)
                     spend.add(f.result())
                 except api.Transport as exc:
                     stats["failures"].append(str(exc)[:200])
@@ -167,6 +170,11 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                         stop()
                         raise
                 except api.CapReached:
+                    stop()
+                    raise
+                except BaseException:
+                    # Anything else (a database error, a bad response): ask nothing more, and record
+                    # what the requests in flight cost before the run stops.
                     stop()
                     raise
                 progress.step(f"{len(stats['failures'])} failed{tail()}, US${spend.cost:.3f}")
@@ -410,18 +418,23 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
             refuses alone is recorded as refused and skipped (when every one is refused the batch's refusal
             stands, and the run decides)."""
             cost, taken, refused, last = 0.0, 0, [], exc
-            for s_sha in dict.fromkeys(p[0] for p in plan):
-                mine = [p for p in plan if p[0] == s_sha]
-                for sb in single(model, missing[s_sha][0], {p[2]: p[1] for p in mine}):
-                    sub = [(sk, q, qid, qid) for sk, q, qid, _ in mine if qid in sb["questions"]]
-                    try:
-                        cost += send(sb, sub)
-                        taken += 1
-                    except api.Refused as e:
-                        if e.hard:
-                            raise
-                        refused += [(p[0], p[2]) for p in sub]
-                        last = e
+            try:
+                for s_sha in dict.fromkeys(p[0] for p in plan):
+                    mine = [p for p in plan if p[0] == s_sha]
+                    for sb in single(model, missing[s_sha][0], {p[2]: p[1] for p in mine}):
+                        sub = [(sk, q, qid, qid) for sk, q, qid, _ in mine if qid in sb["questions"]]
+                        try:
+                            cost += send(sb, sub)
+                            taken += 1
+                        except api.Refused as e:
+                            if e.hard:
+                                raise
+                            refused += [(p[0], p[2]) for p in sub]
+                            last = e
+            except BaseException as e:
+                # The requests already answered are stored and paid: run_requests records e.paid.
+                e.paid = getattr(e, "paid", 0.0) + cost
+                raise
             if not taken:
                 last.items = refused
                 raise last

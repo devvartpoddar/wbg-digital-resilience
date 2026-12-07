@@ -70,6 +70,41 @@ def test_requests_in_flight_when_the_cap_is_reached_reach_the_ledger(pg, monkeyp
     assert float(total[0]) == pytest.approx(1.75) and total[1] == 4
 
 
+def test_what_a_split_batch_paid_before_it_failed_reaches_the_ledger(pg, monkeypatch):
+    monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+
+    def one(i):
+        if i == 1:                          # a refused batch asked item by item: two answered, then a failure
+            exc = api.Transport("HTTP 502")
+            exc.paid = 0.5
+            raise exc
+        return 0.25
+    stats = {"estimate_usd": 0.0, "failures": []}
+    ask.run_requests(pg, "m", [(i,) for i in range(3)], one, stats, stage="t", label_set="", api_key="k",
+                     workers=1, **QUIET)
+    total = db.one(pg, f"SELECT sum(cost_usd) FROM {db.STORE}.spend WHERE stage = 't'")
+    assert float(total[0]) == pytest.approx(1.0) and len(stats["failures"]) == 1
+
+
+def test_an_unexpected_error_stops_the_run_and_what_was_in_flight_reaches_the_ledger(pg, monkeypatch):
+    monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    gate = threading.Event()
+
+    def one(i):
+        if i == 0:
+            raise ValueError("a response the code cannot read")
+        gate.wait(5)
+        return 0.25
+    stats = {"estimate_usd": 0.0, "failures": []}
+    timer = threading.Timer(0.3, gate.set)
+    timer.start()
+    with pytest.raises(ValueError):
+        ask.run_requests(pg, "m", [(i,) for i in range(4)], one, stats, stage="t", label_set="", api_key="k",
+                         workers=4, **QUIET)
+    total = db.one(pg, f"SELECT sum(cost_usd), sum(calls) FROM {db.STORE}.spend WHERE stage = 't'")
+    assert float(total[0]) == pytest.approx(0.75) and total[1] == 3
+
+
 def test_a_package_description_embedding_is_in_the_ledger_and_under_the_cap(pg, corpus, monkeypatch):
     from wbg_portfolio import checks
     from wbg_portfolio import embed

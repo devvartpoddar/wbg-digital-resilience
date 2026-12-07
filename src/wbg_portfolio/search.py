@@ -157,7 +157,7 @@ def query_vectors(queries, data, model, dim, base_url, api_key, log=print):
     now (and cached)."""
     root = embed.cache_root(data, model, dim)
     unique = {q["text_sha256"]: q["text"] for q in queries}
-    todo = [s for s in unique if embed.read_cached(root, s, dim) is None]
+    todo = [s for s in unique if not embed.is_cached(root, s, dim)]
     if todo:
         if not api_key:
             raise SystemExit(f"search: {len(todo)} query text(s) are not embedded yet and "
@@ -218,7 +218,7 @@ def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
         for line in coverage_lines(name, queries, taxonomy):
             log(line)
         root = embed.cache_root(data, model, dim)
-        new = sum(1 for q in queries if embed.read_cached(root, q["text_sha256"], dim) is None)
+        new = sum(1 for q in queries if not embed.is_cached(root, q["text_sha256"], dim))
         log(f"{name}: {len({q['label_id'] for q in queries})} labels, {len(queries)} queries; "
             f"--dry-run: {new} query text(s) to embed once sentences are embedded")
         return None
@@ -232,7 +232,7 @@ def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
         return out
     if dry_run:
         root = embed.cache_root(data, model, dim)
-        new = sum(1 for q in queries if embed.read_cached(root, q["text_sha256"], dim) is None)
+        new = sum(1 for q in queries if not embed.is_cached(root, q["text_sha256"], dim))
         log(f"  --dry-run: {new} query text(s) to embed; nothing written")
         return None
     npy, idx = _paths(data)
@@ -289,7 +289,7 @@ def load_run(folder, data):
     scores = numpy.load(os.path.join(folder, "scores.npy"), mmap_mode="r")
     if scores.shape[0] != len(index) or manifest.get("index_sha256", idx_sha) != idx_sha:
         raise SystemExit(f"search: {os.path.basename(folder)} was scored against another "
-                         f"sentence index; run ./wbg_portfolio search again")
+                         f"sentence index; run ./wbg_portfolio run --from search --max-spend <US$> again")
     return _rows(os.path.join(folder, "queries.csv")), scores, index
 
 

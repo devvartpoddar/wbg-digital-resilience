@@ -23,7 +23,6 @@ import csv
 import json
 import os
 import re
-import sys
 
 from wbg_portfolio import api
 from wbg_portfolio import db

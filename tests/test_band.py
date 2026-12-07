@@ -475,7 +475,6 @@ def test_a_response_without_a_cost_is_priced_from_its_tokens_or_the_estimate(pg,
         return r
     monkeypatch.setattr(api, "post", post)
     q, state = GRADE, {"sentence": "one"}
-    text = chat.prompt(state, q)
     seen["usage"] = {"prompt_tokens": 1_000_000, "completion_tokens": 2_000_000}      # no cost field
     got, st = chat.ask(pg, [("a", state, q)], stage="t", api_key="k", workers=1, log=lambda *_: None)
     assert abs(st["cost_usd"] - (0.10 + 2 * 0.50)) < 1e-9

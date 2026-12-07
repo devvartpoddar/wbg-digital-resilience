@@ -18,9 +18,10 @@ from wbg_portfolio.paths import main_checkout
 KEY_VAR = "WBG_OPENROUTER_KEY"
 KEY_FILE = os.path.join(".secrets", "wbg-openrouter-key")
 BASE = "https://openrouter.ai/api"
-HEADERS = {"HTTP-Referer": "https://github.com/devvartpoddar/wbg-digital-resilience",
-           "X-Title": "wbg-digital-resilience",
-           "User-Agent": "wbg-digital-resilience (research)"}
+HEADERS = {"User-Agent": "wbg-digital-resilience (research)"}
+# OpenRouter's attribution headers: sent with requests to OpenRouter (post, embed), not to other hosts.
+OPENROUTER_HEADERS = {"HTTP-Referer": "https://github.com/devvartpoddar/wbg-digital-resilience",
+                      "X-Title": "wbg-digital-resilience"}
 RETRY = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
 
 
@@ -105,7 +106,8 @@ def request(method, url, *, timeout=60, tries=5, retry=RETRY, headers=None, **kw
 def post(path, body, api_key, timeout=60, tries=5):
     """One OpenRouter POST, as parsed JSON."""
     r = request("POST", BASE + path, json=body, timeout=timeout, tries=tries,
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
+                headers={**OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
+                         "Content-Type": "application/json"})
     try:
         return r.json()
     except ValueError:

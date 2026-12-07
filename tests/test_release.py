@@ -46,7 +46,7 @@ def test_status_names_the_code_and_the_release(tmp_path):
 
 
 def test_an_interrupted_cut_is_finished_by_the_next_one(tmp_path, monkeypatch):
-    import json, os
+    import os
     data = _store(tmp_path)
     rid = release.cut(data, log=lambda *_: None)
     folder = os.path.join(data, "releases", rid)
