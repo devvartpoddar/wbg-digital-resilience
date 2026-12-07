@@ -3,7 +3,6 @@ import csv
 import json
 import os
 import sys
-import types
 
 import numpy
 import pytest

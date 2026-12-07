@@ -2,7 +2,6 @@
 the unit index cached on disk, a search run's rollup kept in its folder,
 and a reader Run that loads no corpus. Invented data only."""
 import csv
-import json
 import os
 import sys
 import time

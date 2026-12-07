@@ -7,7 +7,7 @@ slopes. Checked out of fold by project; fits weight each row by its design
 weight to posterior.fit_weight_power, reports by the full weight.
 Fitted by src/wbg_portfolio/grading.py, read through src/wbg_portfolio/fits.py (docs/method/decisions.md).
 """
-import hashlib, json, math, zlib
+import math, zlib
 
 import numpy
 
@@ -44,12 +44,12 @@ def _near(v):
 
 def settings():
     return {"sharpness": float(panel.get("posterior.sharpness", 20)),
-            "centroid": bool(panel.get("posterior.centroid", True)),
+            "centroid": panel.flag("posterior.centroid"),
             "ridge": float(panel.get("posterior.ridge", 1.0)),
             "min_graded": int(panel.get("posterior.min_graded", 20)),
             "min_each": int(panel.get("posterior.min_each", 5)),
             "near_copy": _near(panel.get("posterior.near_copy", "off")),
-            "pool": bool(panel.get("posterior.pool", True)),
+            "pool": panel.flag("posterior.pool"),
             "folds": int(panel.get("posterior.folds", 5)),
             "fit_weight_power": float(panel.get("posterior.fit_weight_power", 0.0))}
 
@@ -287,7 +287,7 @@ def out_of_fold_all(blocks, s=None):
 class Layer:
     """A fitted layer ready to apply: probability(unit_id, score)."""
 
-    def __init__(self, spec, vector_of, projects_of=None):
+    def __init__(self, spec, vector_of):
         self.spec = spec
         rows = [g for g in spec["graded"] if vector_of(g[0]) is not None]
         self.ids = {g[0]: i for i, g in enumerate(rows)}
@@ -302,10 +302,9 @@ class Layer:
         self.near = _near(st.get("near_copy", "off"))
         self.mu, self.sd, self.b = (numpy.array(spec[k]) for k in ("mu", "sd", "coef"))
 
-    def probability(self, unit_id, score, projects=None):
-        """The posterior for a sentence from its model score. (projects is
-        accepted for older callers and not used: sentences of the same
-        project vote.)"""
+    def probability(self, unit_id, score):
+        """The posterior for a sentence from its model score (sentences of
+        the same project vote too)."""
         v = self.vector_of(unit_id)
         if v is None or not len(self.y):
             return float(score)

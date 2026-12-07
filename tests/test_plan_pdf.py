@@ -54,7 +54,6 @@ def test_the_header_is_found_by_its_words_whatever_the_column_edge_did_to_them()
 
 
 def test_header_variants_come_from_the_vocabulary_file_not_the_code():
-    fr = ["Référence", "Composante", "Montant estimé (US$)"]
     assert plan_pdf.header_map(["Référence de l'activité", "Composante",
                                 "Montant estimé (US$)"]) == {"ref": 0, "component": 1, "amount": 2}
     assert set(plan_pdf.HEADERS) == {"reference", "component", "amount"}

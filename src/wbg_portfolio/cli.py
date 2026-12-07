@@ -660,34 +660,6 @@ def _latest_components(rows):
     return out
 
 
-def upcoming(sel=None, data=None, t=None):
-    """Packages still to come, one row each, soonest planned date first, with
-    the notices linked to each (links.py): how many, and the latest one's
-    publication date and deadline."""
-    t = t or tables(sel, data)
-    cols = ("project_id", "package_id", "borrower_ref", "description_clean", "category",
-            "method", "method_name", "market_approach", "component_number", "component",
-            "status", "status_source", "status_as_of", "planned_date", "revised_date",
-            "estimated_amount", "currency", "amount_source", "plan_disclosure_date",
-            "in_latest_plan")
-    notices = defaultdict(list)
-    for n in t["notices"]:
-        if n.get("package_id"):
-            notices[n["package_id"]].append(n)
-    rows = []
-    for r in t["packages"]:
-        if r["status"] not in UPCOMING:
-            continue
-        row = {k: r.get(k, "") for k in cols}
-        mine = sorted(notices[r["package_id"]], key=lambda n: n["publication_date"])
-        row["notices"] = len(mine)
-        row["latest_notice_date"] = mine[-1]["publication_date"] if mine else ""
-        row["latest_notice_deadline"] = mine[-1]["deadline_date"] if mine else ""
-        rows.append(row)
-    return sorted(rows, key=lambda r: (r["planned_date"] or "9999", r["project_id"],
-                                       r["package_id"]))
-
-
 # ------------------------------------------------------------------ command line
 
 def _filters(ap):

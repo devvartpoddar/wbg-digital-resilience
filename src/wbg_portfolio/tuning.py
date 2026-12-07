@@ -17,7 +17,6 @@ from collections import Counter
 import numpy
 
 from wbg_portfolio import common
-from wbg_portfolio import db
 from wbg_portfolio import decide
 from wbg_portfolio import graders as G
 from wbg_portfolio import load_pg

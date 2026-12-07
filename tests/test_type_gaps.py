@@ -13,7 +13,6 @@ from wbg_portfolio import checks
 from wbg_portfolio import db
 from wbg_portfolio import panel
 from wbg_portfolio import questions as Q
-from wbg_portfolio import second
 
 PROPOSAL = json.dumps({"types": [{"type_id": "backup", "type_name": "Off-site backup", "definition": "Copies kept elsewhere.",
                                   "examples": [1]}]})

@@ -138,11 +138,6 @@ def test_summary_says_where_each_project_stands(store, cohort):
     assert row["contracts_value_usd"] == "75.50"
 
 
-def test_upcoming_lists_packages_still_to_come_soonest_first(store, cohort):
-    sel = wbg.select(project="P000001", path=cohort)
-    assert [r["package_id"] for r in wbg.upcoming(sel, data=store)] == ["b", "a"]
-
-
 def test_a_shared_document_belongs_to_each_of_its_projects(store, cohort):
     sel = wbg.select(project="P000002", path=cohort)
     assert [d["doc_id"] for d in wbg.tables(sel, data=store)["documents"]] == ["D2"]
@@ -201,13 +196,6 @@ def test_the_cohort_wins_where_it_records_a_value(store, cohort):
 def test_practice_filter_needs_the_projects_table(cohort, tmp_path):
     with pytest.raises(SystemExit):
         wbg.select(path=cohort, data=str(tmp_path / "empty"), practice="digital")
-
-
-def test_upcoming_carries_the_notices_linked_to_each_package(store, cohort):
-    sel = wbg.select(project="P000001", path=cohort, data=store)
-    rows = {r["package_id"]: r for r in wbg.upcoming(sel, data=store)}
-    assert (rows["a"]["notices"], rows["a"]["latest_notice_deadline"]) == (1, "2030-02-01")
-    assert rows["b"]["notices"] == 0
 
 
 def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch, capsys):

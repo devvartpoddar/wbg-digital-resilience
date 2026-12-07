@@ -10,10 +10,9 @@ Resumable: a PDF already on disk is not fetched again.
 import argparse, csv, os, re, sys, time
 import urllib.parse
 
-from wbg_portfolio.paths import REPO as ROOT
 from wbg_portfolio import api  # noqa: E402
 from wbg_portfolio.common import read_csv, sha_text, write_atomic, write_csv  # noqa: E402,F401
-from wbg_portfolio.paths import data_root, where, write_fetch_status  # noqa: E402
+from wbg_portfolio.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 WDS = "https://search.worldbank.org/api/v3/wds"
 
 # Identify the caller rather than arriving as an anonymous script.
@@ -140,7 +139,7 @@ def read_cohort(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cohort", default=os.path.join(ROOT, "inputs/config/cohort.csv"))
+    ap.add_argument("--cohort", default=cohort_path())
     ap.add_argument("--out", default=data_root())
     ap.add_argument("--limit", type=int, default=0, help="first N projects only (for a smoke run)")
     ap.add_argument("--projects", default="",

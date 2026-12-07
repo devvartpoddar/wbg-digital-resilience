@@ -17,7 +17,6 @@ grades read like the trial's.
 The grader models are a command-line option (default GRADERS): adding them to the control panel would mean
 editing a file people keep.
 """
-import csv
 import os
 from collections import Counter, defaultdict
 

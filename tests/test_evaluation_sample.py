@@ -3,7 +3,6 @@ Everything here is invented; no model is called (the chat model is the fake of c
 import json
 import os
 import random
-import re
 from collections import Counter
 
 import numpy
@@ -281,7 +280,7 @@ def _publish(pg, data):
 
 
 def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, capsys):
-    from wbg_portfolio import api, db
+    from wbg_portfolio import db
     data = corpus
     uids = _publish(pg, data)
     assert sampling.draw(pg, data, 1, dry_run=True) == {}

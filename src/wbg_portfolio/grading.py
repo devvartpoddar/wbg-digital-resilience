@@ -1,6 +1,6 @@
 """Grading: the tasks a person or an agent grades, the grades, and the
 evaluation that fits the layers and gates and reports precision and recall
-(docs/method/measures.md, "Graded sheets").
+(docs/method/decisions.md, "Grading and evaluation").
 
   draw(conn, data, corpus, seed, design)   -> data/review/tasks_s<seed>.jsonl
   fill(conn, data, seed, path, grader)     -> grades into the store (strict)
@@ -182,7 +182,6 @@ def line_chances(chance, f):
     items it is in; the asset lines of a shown commitment take at least its
     measure line's chance, so measure and asset are judged together."""
     out = defaultdict(dict)
-    strata = defaultdict(set)
     for (kind, key, lines), p in chance.items():
         d = out[(kind, key)]
         for ln in lines:
@@ -668,7 +667,7 @@ def evaluate_kind(conn, corpus, kind, names, log, grid=False):
         fits.write(conn, "layer", lset, {k[1]: dict(sp, question_sha=sp["question_sha256"])
                                          for k, sp in specs.items() if k[0] == lset})
     oof = posterior.out_of_fold_all(train, s) if train else {}
-    layer_on = bool(panel.get("posterior.on", False))
+    layer_on = panel.flag("posterior.on")
     target = float(panel.require("floor.target_precision"))
     lines.append(f"- {sum(len(b[0]) for b in bl.values())} graded rows over {len(bl)} labels; layer "
                  f"{'fitted for ' + str(len(specs)) + ' labels' if specs else 'not fitted (too few grades)'}; "
@@ -707,7 +706,6 @@ def gate_lines(conn, corpus, kind, names, bl):
     """The skip rule's gate per label from the graded yes (training rows),
     written for the next run."""
     from wbg_portfolio import funnel
-    lo = min(panel.grades())
     out = ["", "Skip rule:"]
     by_sha = {sha(t): u for u, t in corpus.texts.items()}
     for name in names:
@@ -788,12 +786,13 @@ def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
              "(one over its chance of being drawn); intervals are 95 per cent Wilson on Kish's effective "
              "sample size. Training rows fit the layers and gates; evaluation rows never do. Figures on "
              "training rows are upper estimates: quote an evaluation draw's.", ""]
-    quality = []
+    quality, measures_failed = [], False
     for kind, ns in (("measure", names), ("asset", [Q.ASSETS]), ("type", names), ("package_asset", names)):
         try:
             got, bl = evaluate_kind(conn, corpus, kind, ns, log, grid=grid and kind == "measure")
         except SystemExit as exc:
             got, bl = [f"## {kind}", "", f"- {exc}", ""], {}
+            measures_failed = measures_failed or kind == "measure"
         lines += got
         if kind == "measure":
             for (lset, lid), (rows, score, vecs, qsha, design) in sorted(bl.items()):
@@ -808,9 +807,13 @@ def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
                                     "precision": p, "recall": r, "evaluated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                                     "report_path": "data/reports/evaluate.md", "scope": "measure"})
     from wbg_portfolio import load_pg
-    with conn.transaction():
-        load_pg.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
-    conn.commit()
+    if measures_failed:
+        # Replacing with nothing would delete the published figures: keep them, and say so.
+        log("evaluate: the measure evaluation failed (see the report); measure_quality is left as it was")
+    else:
+        with conn.transaction():
+            load_pg.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
+        conn.commit()
     out = where(data, "reports", "evaluate.md")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:

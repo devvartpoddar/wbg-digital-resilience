@@ -25,7 +25,7 @@ def _published(pg, corpus):
     return _q(pg)
 
 
-def test_the_app_reads_commitments_with_stage_place_and_evidence(pg, corpus, fake_model, fake_chat):
+def test_the_app_reads_commitments_with_stage_place_and_sentences(pg, corpus, fake_model, fake_chat):
     q = _published(pg, corpus)
     df = app.commitments(q)
     # an investment sentence on towers of type mast: one commitment keyed on the asset type
@@ -38,9 +38,6 @@ def test_the_app_reads_commitments_with_stage_place_and_evidence(pg, corpus, fak
     pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN family TO was_family")
     assert app.commitments(q)["family"].isna().all()        # a store published before families
     pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN was_family TO family")
-    ev = app.evidence(q, df["commitment_id"])
-    assert len(ev) == 1 and ev["text"].iloc[0] and ev["commitment_id"].iloc[0] == df["commitment_id"].iloc[0]
-    assert app.evidence(q, []).empty
     h = app.headline(df)
     assert h["commitments"] == 1 and h["projects"] == 1 and h["measures"] == 1
     b = app.board(df)
@@ -52,6 +49,9 @@ def test_the_app_reads_commitments_with_stage_place_and_evidence(pg, corpus, fak
     s = app.sentences(q, df["commitment_id"])
     assert len(s) >= 1 and set(s["commitment_id"]) == set(df["commitment_id"])
     assert app.sentences(q, []).empty
+    every = app.sentences(q)                                 # every commitment's, in the same order
+    assert every[every["commitment_id"].isin(df["commitment_id"])].reset_index(drop=True).equals(s.reset_index(drop=True))
+    assert app.publish_stamp(q) is not None
     t = app.tally(df, "measure_name", unit="projects", base=base)
     assert t["n"].tolist() == [1] and t["of"].tolist() == [len(base)]
 

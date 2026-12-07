@@ -1,6 +1,6 @@
 # Reading the published data
 
-Schema `wbg` is what the app reads, rebuilt by every publish; `wbg_store` is the record (answers, grades, fits, spend). On the box, query them with `psql postgresql:///work` or the Python in `AGENTS.md`; anywhere else, with the Raven `sql_query` tool (read-only, one statement a call, 30 s limit, 500 rows). Every query here is a pattern: put in the measure, country or project, and read the numbers fresh. The column lists are in `docs/method/dashboards.md` and `docs/method/postgres.md`; `information_schema.columns` (or `pg_attribute` for the materialised views) gives them live.
+Schema `wbg` is what the app reads, rebuilt by every publish; `wbg_store` is the record (answers, grades, fits, spend). On the box, query them with `psql postgresql:///work` or psycopg from the Python `AGENTS.md` names; anywhere else, with the Raven `sql_query` tool (read-only, one statement a call, 30 s limit, 500 rows). Every query here is a pattern: put in the measure, country or project, and read the numbers fresh. The column lists are in `docs/method/dashboards.md` and `docs/method/postgres.md`; `information_schema.columns` (or `pg_attribute` for the materialised views) gives them live.
 
 ## Contents
 
@@ -99,7 +99,7 @@ select s.project_id, s.project_name, p.package_id, p.package_status,
 from wbg.commitment_summary s
 join wbg.commitment_package_status p using (commitment_id)
 where s.country_code = 'KE'
-  and p.package_status in ('Planned', 'Tendered')
+  and p.package_status in ('Planned', 'Tendered') and p.next_date is not null
   and not p.package_cancelled and not p.package_generic
 group by 1, 2, 3, 4, 5, 6, 7, 8, 9
 order by best_level_rank, p.next_date
@@ -140,7 +140,7 @@ group by 1 order by 2 desc
 
 ## 4. Traps
 
-- **Upcoming.** `is_upcoming` (in `packages_with_commitments` and the link views) reads the plan's status only, so a package planned years ago that never moved still counts. For "coming up" use `package_status in ('Planned', 'Tendered')` and `next_date`.
+- **Upcoming.** `is_upcoming` (in `packages_with_commitments` and the link views) reads the plan's status only, so a package planned years ago that never moved still counts. For what is still ahead use `package_status in ('Planned', 'Tendered')` with a `next_date`; the app's stage "Coming up" adds Overdue.
 - **Quality figures.** A measure with `graded_scope = 'overall'` shows the overall holdout figure, not its own. Say so, or quote only the measures with their own, always with `graded_units`. The graders are models, not a person.
 - **Dates.** `next_date` means different things by status (bid deadline when Tendered, due date when Planned); `planned_date` is the plan's first date and can be years stale. Say which date you show.
 - **Paragraph buckets.** `commitment_key = 'paragraph'` rows are leftovers grouped by paragraph; count them apart from keyed commitments.

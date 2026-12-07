@@ -9,7 +9,7 @@ plus project_name, lending_instrument, status and commitment_usd_millions; it
 never writes inputs/config/cohort.csv. Only board-approved operations are listed,
 and a listing shorter than the interface's own count stops the run.
 """
-import argparse, datetime, os, sys
+import argparse, datetime, sys
 
 from wbg_portfolio.fetch_procurement import fetch_pages  # noqa: E402
 from wbg_portfolio.fetch_projects import PROJECTS  # noqa: E402

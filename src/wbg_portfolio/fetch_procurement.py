@@ -16,8 +16,7 @@ import argparse, json, os, re, sys, time, unicodedata, urllib.parse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from wbg_portfolio.paths import REPO as ROOT
-from wbg_portfolio.paths import data_root, where, write_fetch_status  # noqa: E402
+from wbg_portfolio.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 
 from wbg_portfolio import plan_table                                     # noqa: E402
 from wbg_portfolio.fetch import (get, now_stamp, read_cohort, write_atomic,  # noqa: E402
@@ -974,7 +973,7 @@ def plan_pdfs_only(projects, args, log):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cohort", default=os.path.join(ROOT, "inputs/config/cohort.csv"))
+    ap.add_argument("--cohort", default=cohort_path())
     ap.add_argument("--data", default=data_root())
     ap.add_argument("--limit", type=int, default=0, help="first N projects (smoke run)")
     ap.add_argument("--projects", default="",

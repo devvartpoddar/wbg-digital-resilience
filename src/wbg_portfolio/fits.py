@@ -37,7 +37,7 @@ def gates(conn, label_set, question_shas, search_run, start):
 
 def layers(conn, kind, label_set, question_shas, vector_of):
     """{label_id: posterior.Layer} while posterior.on, else {}."""
-    if not panel.get("posterior.on", False):
+    if not panel.flag("posterior.on"):
         return {}
     from wbg_portfolio import posterior
     return {lid: posterior.Layer(spec, vector_of)

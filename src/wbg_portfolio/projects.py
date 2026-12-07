@@ -13,8 +13,8 @@ row with in_projects_interface=false.
 """
 import argparse, json, os, re, sys
 
-from wbg_portfolio.paths import data_root, where  # noqa: E402
-from wbg_portfolio.fetch import ROOT, read_cohort  # noqa: E402
+from wbg_portfolio.paths import cohort_path, data_root, where  # noqa: E402
+from wbg_portfolio.fetch import read_cohort  # noqa: E402
 from wbg_portfolio.dates import iso_date  # noqa: E402
 from wbg_portfolio.common import read_csv, write_csv  # noqa: E402
 
@@ -140,7 +140,7 @@ def build(project_ids, data, sets=None, sectors=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cohort", default=os.path.join(ROOT, "inputs/config/cohort.csv"))
+    ap.add_argument("--cohort", default=cohort_path())
     ap.add_argument("--data", default=data_root())
     args = ap.parse_args()
 

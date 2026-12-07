@@ -1,7 +1,6 @@
 """The probability layer (src/wbg_portfolio/posterior.py): the model's score combined with
 how similar a sentence is to the sentences a person graded for the label.
 Invented vectors and grades; no document text."""
-import json
 import os
 import sys
 
@@ -76,8 +75,8 @@ def test_a_near_copy_does_not_vote_but_a_sentence_of_the_same_project_does():
     spec = posterior.fit(graded, scores, vecs, "q1", "cra", s)
     layer = posterior.Layer(spec, vecs.get)
     vecs["near_yes"] = numpy.array([0.95, 0.05, 0.0])
-    # The yes of project A still vote for a new sentence of project A.
-    assert layer.probability("near_yes", 0.5, "A") == layer.probability("near_yes", 0.5, "C") > 0.8
+    # The yes of every project vote for a new sentence, its own project's too.
+    assert layer.probability("near_yes", 0.5) > 0.8
     # A near-copy of a graded yes is not informed by it.
     vecs["copy"] = vecs["u1"].copy()
     sims = layer.G @ posterior._unit(vecs["copy"])

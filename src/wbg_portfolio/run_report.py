@@ -28,7 +28,7 @@ from wbg_portfolio import db
 from wbg_portfolio.paths import REPO as ROOT
 from wbg_portfolio.paths import data_root, where  # noqa: E402
 
-CHECK_ROW = re.compile(r"^(.+?)\s{2,}(\d[\d,]*)\s+([\d.]+)%\s+(defect|soft)\s*$")
+CHECK_ROW = re.compile(r"^(.+?)\s{2,}(\d[\d,]*)\s+([\d.]+)%\s+(defect|soft|source)\s*$")
 
 
 def read(path):

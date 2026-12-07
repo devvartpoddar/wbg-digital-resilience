@@ -14,8 +14,8 @@ A record that changes between runs keeps its old copy beside the new one
 import argparse, json, os, sys, time
 import urllib.parse
 
-from wbg_portfolio.paths import data_root, where, write_fetch_status  # noqa: E402
-from wbg_portfolio.fetch import ROOT, get, read_cohort  # noqa: E402
+from wbg_portfolio.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
+from wbg_portfolio.fetch import get, read_cohort  # noqa: E402
 from wbg_portfolio.fetch_procurement import store_keeping_old  # noqa: E402
 
 PROJECTS = "https://search.worldbank.org/api/v2/projects"
@@ -89,14 +89,14 @@ def fetch(project_ids, data, delay=0.3):
         # and projects.py reports it.
         blob = (json.dumps(rec, sort_keys=True, indent=1, ensure_ascii=False) + "\n").encode()
         store_keeping_old(where(data, "projects_json", f"{pid}.json"), blob)
-        (found if rec else missing).append(pid)
+        (found if set(rec) - {"id"} else missing).append(pid)
         time.sleep(delay)
     return found, missing, failed
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cohort", default=os.path.join(ROOT, "inputs/config/cohort.csv"))
+    ap.add_argument("--cohort", default=cohort_path())
     ap.add_argument("--out", default=data_root())
     ap.add_argument("--projects", default="",
                     help="comma-separated project ids: fetch only these")

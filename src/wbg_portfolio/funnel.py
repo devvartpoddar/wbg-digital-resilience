@@ -16,7 +16,6 @@ the gate (docs/method/decisions.md).
    unit, the score (src/wbg_portfolio/questions.py score) and the route it was asked by.
    src/wbg_portfolio/decide.py reads the band rule onto it.
 """
-import time
 
 import numpy
 
