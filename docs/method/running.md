@@ -5,14 +5,14 @@ Part of the method (`docs/methodology.md` is the index). Measured results and tr
 ## 0. Running it
 
 ```
-./wbg_portfolio run                                  # fetch > prepare > embed > search > classify > measure > link > publish
-./wbg_portfolio run --from search --measures cra     # a changed measure, from its search to Postgres
-./wbg_portfolio run --only measure --measures a b c  # three measures through the funnel, together
-./wbg_portfolio run --from classify                  # the asset definitions changed: the map and everything after it
-./wbg_portfolio run --to prepare --project P180495   # one project's documents and tables
+./wbg_portfolio run --max-spend 25                   # fetch > prepare > embed > search > classify > measure > link > publish
+./wbg_portfolio run --from search --measures cra --max-spend 1     # a changed measure, from its search to Postgres
+./wbg_portfolio run --only measure --measures a b c --max-spend 3  # three measures through the funnel, together
+./wbg_portfolio run --from classify --max-spend 10      # the asset definitions changed: the map and everything after it
+./wbg_portfolio run --to prepare --project P180495   # (no model: no cap needed) one project's documents and tables
 ./wbg_portfolio run --from classify --max-spend 5    # stop before any request that would pass US$5
 ./wbg_portfolio run --dry-run --from classify        # estimates only; nothing asked, nothing written
-./wbg_portfolio add cra                              # the same as run --from search --to measure --measures cra
+./wbg_portfolio add cra --max-spend 1                # the same as run --from search --to measure --measures cra --max-spend 1
 ./wbg_portfolio publish                              # every decision read again from the scores, then the views
 ```
 
@@ -57,7 +57,7 @@ A full run takes hours and is often run by an agent whose process can be stopped
 
 ## Running beside the live data
 
-To try this code on the real corpus without touching `wbg` (the schema the dashboards read) or `data/`, run it into another schema, reading the stored answers of the live store. Nothing in `wbg`, `wbg_store`'s existing answers or `data/` changes: a test (`tests/test_pipeline_e2e.py`) publishes into one schema over another schema's store and checks that nothing in the first is created, dropped or written. This branch is the new pipeline; the live system keeps running from `main`, and merging this branch to `main` is the switch, so it is merged only when the dashboards are moved to the new schema.
+To try this code on the real corpus without touching `wbg` (the schema the dashboards read) or `data/`, run it into another schema, reading the stored answers of the live store. Nothing in `wbg`, `wbg_store`'s existing answers or `data/` changes: a test (`tests/test_pipeline_e2e.py`) publishes into one schema over another schema's store and checks that nothing in the first is created, dropped or written. The live schema `wbg` is untouched while the trial runs.
 
 1. A copy of the data folder, because the corpus stages re-read components and rewrite files under it:
 
@@ -111,8 +111,8 @@ SELECT 'wbg' AS schema, label_set, count(*) FROM wbg.measure_findings WHERE is_c
 UNION ALL
 SELECT 'wbg_v2', label_set, count(*) FROM wbg_v2.measure_findings WHERE is_committed GROUP BY label_set
 ORDER BY label_set, schema;
--- 2. commitments (wbg: project x asset x measure x type; wbg_v2: the commitment rule) and projects with one
-SELECT 'wbg' AS schema, count(*) AS commitments, count(DISTINCT project_id) AS projects FROM wbg.commitments
+-- 2. commitments (the commitment rule, in both schemas) and projects with one
+SELECT 'wbg' AS schema, count(*) AS commitments, count(DISTINCT project_id) AS projects FROM wbg.commitment_summary
 UNION ALL SELECT 'wbg_v2', count(*), count(DISTINCT project_id) FROM wbg_v2.commitment_summary;
 -- 3. packages linked, strong and by any link
 SELECT 'wbg_v2 strong' AS source, count(DISTINCT package_id) FROM wbg_v2.commitment_package_links WHERE strength = 'strong'
@@ -123,7 +123,7 @@ SELECT (SELECT count(*) FROM wbg_v2.commitments WHERE commitment_key = 'paragrap
        (SELECT count(*) FROM wbg_v2.unit_assets WHERE asset_level = 'second_look') AS asset_rows_from_second_look;
 ```
 
-The ids of the two schemas' assets differ (four assets against thirteen), so compare assets by count, not by id. Delete the trial with `DROP SCHEMA wbg_v2 CASCADE` (never `wbg_store`) and remove `data-v2` only after asking.
+Compare assets by count, not by id, when the two schemas' asset sets differ. Delete the trial with `DROP SCHEMA wbg_v2 CASCADE` (never `wbg_store`) and remove `data-v2` only after asking.
 
 ## What a change costs
 
@@ -165,7 +165,7 @@ What else is free or cheap. A set whose questions, gates, patterns, search run a
 
 At the prices measured on 2026-11-20 (decision model about US$0.035 per 1,000 context questions and less for the short first-pass questions; chat model about US$0.08 per 1,000) this is roughly US$2 to 4 for the decision model (the asset first pass is most of it, as in the US$0.8 to 1.2 estimate of 2026-10-22, with longer scales now) and about US$1.5 for the chat model (some 17,000 requests), before the evaluation. The dry run gives the figure for the store as it stands.
 
-Estimates (2026-10-22, 251 projects, about 150,000 searched sentences, starting gates 0.3): embedding about US$1; the asset map US$0.8 to 1.2; the twelve measures of that day US$3 to 5 (there are 23 active measures now); types and package links US$1 to 2; **about US$6 to 9 for a clean run, US$15 to 19 with the second looks and the chat questions**. The dry run gives the figure for the corpus as it stands.
+Estimates (2026-10-22, 251 projects, about 150,000 searched sentences, starting gates 0.3): embedding about US$1; the asset map US$0.8 to 1.2; the twelve measures of that day US$3 to 5 (the measures now active are the label files in `analysis/labels/` and `wbg.labels`); types and package links US$1 to 2; **about US$6 to 9 for a clean run, US$15 to 19 with the second looks and the chat questions**. The dry run gives the figure for the corpus as it stands.
 
 **What the review fixes of 2026-11-21 re-ask.** These questions changed after the rewrite (`tests/test_question_wording.py` lists each hash); the next run asks them again. Every measure's first pass, context question, chat second grade and package-to-measure question, the digital question, the asset second look and the package asset second look are unchanged. Counts are those published on 2026-11-21.
 
@@ -201,7 +201,7 @@ A measure is three small files and one command; the only part a person must writ
 - `<id>_patterns.csv` (optional): one or two whole-word patterns (`\bunderground\b`, not `ducts?`, which also matches "conducted");
 - `<id>_types.csv` (optional): the measure's types; without one, the first run proposes a list into `data/types/<id>_types.csv` and uses it at once (no person approves it first); writing this file takes its place.
 
-The grade scale is shared (`analysis/labels/scale.csv`); a `<id>_scale.csv` beside the set overrides it. Then `./wbg_portfolio add <id>` (several: `./wbg_portfolio add a b c`). Stop and ask if the stage's estimate is above US$1. Merging two types (`merge_into`) or renaming one (`display_name`) is a file edit and a publish; dropping a type or changing its definition re-asks that measure's types.
+The grade scale is shared (`analysis/labels/scale.csv`); a `<id>_scale.csv` beside the set overrides it. Then `./wbg_portfolio add <id> --max-spend 1` (several: `./wbg_portfolio add a b c --max-spend 3`), which runs search to measure; then `./wbg_portfolio run --from link --max-spend <US$>`, which links the measure's sentences to packages and publishes (publish is the last stage of `run`). Stop and ask if the stage's estimate is above US$1. Merging two types (`merge_into`) or renaming one (`display_name`) is a file edit and a publish; dropping a type or changing its definition re-asks that measure's types.
 
 ## Exploring: a scratch measure
 

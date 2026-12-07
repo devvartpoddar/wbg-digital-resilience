@@ -6,7 +6,7 @@ Part of the method (`docs/methodology.md` is the index). Measured results and tr
 
 **Files**: `data/` in the main checkout (`/ygg/projects/wbg-digital-resilience/data/` on the box; `$WBG_DATA` overrides, for tests). Gitignored, never deleted. Every file has one home, named once in `src/wbg_portfolio/paths.py`:
 
-- `raw/`: what was fetched, as published (`pdf/`, `pdf_text/`, `plans/`, `notices/`, `awards/`, `projects/`, `documents.csv`, `fetch_log.csv`);
+- `raw/`: what was fetched, as published (`pdf/`, `pdf_text/`, `plans/`, `plan_pdf/`, `notices/`, `awards/`, `projects/`, `documents.csv`, `fetch_log.csv`);
 - `appraisal/`: cleaned text (`text/`), per-document caches (`cache/`), `paragraphs.csv`, `sentences.csv`, `rejected.csv`, `components.csv`, `document_parts.csv`;
 - `procurement/`: packages, notices and awards, raw and cleaned, and superseded package versions;
 - `projects/projects.csv`;
