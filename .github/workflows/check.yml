@@ -1,0 +1,43 @@
+name: check
+
+# One job. It proves what a merge here can break without the box: the
+# environment installs from uv.lock and the tests pass.
+#
+# There is no Postgres in this job, on purpose. The tests that need one skip
+# themselves (the pg fixture in tests/conftest.py), and WBG_PG points at
+# nothing so that they also skip if a runner ever has a database running:
+# with one reachable, the suite waits for ever (issue #116; #118 adds the
+# database tests once that is fixed). The last line of the test step says
+# how many skipped. No linter yet: the repository has no ruff settings (#119).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.12' }   # the box's: Ubuntu 24.04
+      - run: pip install --quiet --require-hashes -r .github/ci-requirements.txt
+      - name: install from uv.lock, with what the pipeline needs
+        run: uv sync --frozen --extra pipeline
+      - name: tests
+        env:
+          WBG_PG: postgresql://nobody@127.0.0.1:1/none?connect_timeout=2
+        run: .venv/bin/python -m pytest -q

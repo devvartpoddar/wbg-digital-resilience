@@ -1,5 +1,7 @@
 # wbg-digital-resilience
 
+![check](https://github.com/devvartpoddar/wbg-digital-resilience/actions/workflows/check.yml/badge.svg)
+
 Finds climate resilience commitments for digital infrastructure in World Bank appraisal documents, and links them to upcoming procurement.
 
 ```
