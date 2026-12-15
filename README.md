@@ -1,6 +1,6 @@
-# wbg-digital-resilience
+# WBG Portfolio Review
 
-Finds climate resilience commitments for digital infrastructure in World Bank appraisal documents, and links them to upcoming procurement.
+Reads World Bank appraisal documents for what each project commits to for the digital assets it finances (climate resilience, cloud and data, digital access), and links that to upcoming procurement. Repository `devvartpoddar/wbg-digital-resilience`; the package and the command are `wbg_portfolio`.
 
 ```
 ./run.sh --max-spend 25                    # everything: fetch what is new, rebuild what changed, publish; at most US$25
@@ -33,7 +33,7 @@ Selections filter the cohort (`inputs/config/cohort.csv`): `--set` (`digital`, `
 
 Two stores of record: files under the main checkout's `data/` (what was fetched, parsed and embedded; never committed, laid out as `src/wbg_portfolio/paths.py` describes) and Postgres schema `wbg_store` (every model answer, grade, fit and payment). Everything else is derived: a `scores` table and the decision tables and views in schema `wbg`, which the Shiny app reads (`docs/method/postgres.md`, `docs/method/dashboards.md`).
 
-The repository is two things. `src/wbg_portfolio/` is the pipeline (a Python package, `pyproject.toml`) and the functions the app reads through (`app.py`); it takes any label set by name and holds no measure's definition. `inputs/` and `analysis/` are what is searched for: `inputs/taxonomy/` the assets (changed rarely), `analysis/labels/` the measures and any set being tried (changed freely), `analysis/sql/` questions over Postgres. `analysis/README.md` says what goes where.
+The repository is two things. `src/wbg_portfolio/` is the pipeline (a Python package, `pyproject.toml`), the functions the app reads through (`app.py`) and the Shiny app itself (`web/`, mounted by `devvartpoddar/applications` as `apps/wbg`; `docs/method/dashboards.md`); it takes any label set by name and holds no measure's definition. `inputs/` and `analysis/` are what is searched for: `inputs/taxonomy/` the assets (changed rarely), `analysis/labels/` the measures and any set being tried (changed freely), `analysis/sql/` questions over Postgres. `analysis/README.md` says what goes where.
 
 ## On the box
 
