@@ -1,0 +1,51 @@
+name: checks
+
+# One job: the code lints, the environment installs from uv.lock, and every test runs
+# against a real Postgres. Nothing here reads data/ or calls a model: the tests use
+# invented text and a fake decision model, so the tests that need the real corpus skip.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: work
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      WBG_PG: postgresql://postgres:postgres@localhost:5432/work
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.12' }   # the box's: Ubuntu 24.04
+      - run: pip install --quiet --require-hashes -r .github/ci-requirements.txt
+      - name: lint
+        run: ruff check .
+      - name: install from uv.lock
+        run: uv sync --frozen --extra pipeline
+      - name: every file compiles
+        run: .venv/bin/python -m compileall -q src tests
+      - name: tests, with Postgres
+        run: .venv/bin/python -m pytest -q

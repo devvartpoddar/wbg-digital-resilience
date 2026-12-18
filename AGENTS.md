@@ -47,7 +47,7 @@ Plain language; expand every abbreviation on first use. No claim beyond the data
 
 ## Done means
 
-- On the box there is no pytest: check a change with `python -m py_compile` on the files touched, then a real run on one project with `--max-spend`. `python -m pytest` passes where pytest is installed (a laptop, a cloud session); it is not run on the box.
+- On the box there is no pytest: check a change with `python -m py_compile` on the files touched, then a real run on one project with `--max-spend`. `python -m pytest` passes where pytest is installed (a laptop, a cloud session); it is not run on the box. Every pull request runs the linter and all the tests against a real Postgres (`.github/workflows/checks.yml`); a test that needs the real corpus skips there.
 - The change was run on real data (at least one project) and the output looked at.
 - A re-run on unchanged input gives identical output; an interrupted run restarts without redoing finished work.
 - Nothing under `data/` is staged.

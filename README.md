@@ -24,7 +24,7 @@ Reads World Bank appraisal documents for what each project commits to for the di
 ./wbg_portfolio summary --country KE                 # where each selected project stands
 ./wbg_portfolio status                               # one screen: release, what the store holds, spend, what waits
 ./wbg_portfolio defects                              # known defects counted in the text and the tables (data/reports/)
-python -m pytest                           # tests (not on the box)
+python -m pytest                                     # tests (not on the box; every pull request runs them with Postgres)
 ```
 
 `./wbg_portfolio` finds the box's Python (`/opt/yggdrasil/venvs/work/bin/python`; `WBG_PY` overrides it). Every threshold is a line of `inputs/config/control_panel.csv`; no command-line option overrides one.

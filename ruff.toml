@@ -1,0 +1,5 @@
+# The checks run `ruff check .` with these rules only: a name that does not exist, an import
+# or a variable nothing uses (F). The pages under src/wbg_portfolio/web/ are also linted with
+# the applications repository's rules, by its own checks.
+[lint]
+select = ["F"]

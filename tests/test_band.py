@@ -368,7 +368,7 @@ def test_loosening_band_context_counts_the_newly_committed_sentences_with_no_mod
 
 def test_policy_is_asked_of_committed_digital_sentences_only_and_a_rerun_asks_nothing(pg, corpus, fake_chat):
     c = first_pass(pg, corpus, 0.95, units=(0, 2))
-    u0, u1 = c.index[0]["unit_id"], c.index[2]["unit_id"]            # u1 (the road) is not digital
+    u0 = c.index[0]["unit_id"]                                         # the other unit asked (the road) is not digital
     look(pg, corpus, c, "cra")
     fake_chat.reply = lambda prompt: ('{"answer": "policy"}' if "road" in prompt else '{"answer": "investment"}')
     n = len(fake_chat.calls)
