@@ -15,8 +15,10 @@ def codemap():
 
 
 def section(title):
-    """The text from one bold lead-in of CODEMAP.md to the next."""
-    return codemap().split(f"**{title}", 1)[1].split("\n**", 1)[0]
+    """The text from one bold lead-in of CODEMAP.md to the next; nothing once the lead-in is gone
+    (a list that emptied was deleted, and nothing may be found in its place)."""
+    after = codemap().split(f"**{title}", 1)[1:]
+    return after[0].split("\n**", 1)[0] if after else ""
 
 
 def folders():

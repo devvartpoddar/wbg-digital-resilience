@@ -40,7 +40,7 @@ def _roman_value(s):
 
 
 # The top-level component of a plan's or an appraisal document's component, as published on a link
-# (decide.link_strength_rows): a number ('Component 2.1', '2b', 'II', 'IIa', 'iii)' -> '2', '2', '2', '2',
+# (links.link_strength_rows): a number ('Component 2.1', '2b', 'II', 'IIa', 'iii)' -> '2', '2', '2', '2',
 # '3') or a letter A to H ('D', 'C1', 'Component C.1', '(a)', 'Component (b)', 'Part A' -> 'D', 'C', 'C',
 # 'A', 'B', 'A'); '' when there is none. A roman numeral is a number.
 _TOP_WORD = re.compile(r"^(?:component|composante|componente|sub-?component|part)\s*", re.I)

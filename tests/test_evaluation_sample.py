@@ -9,7 +9,9 @@ import numpy
 import pytest
 
 from wbg_portfolio.decide import chat
-from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import kept
+from wbg_portfolio.decide import scores
+from wbg_portfolio.shared import join_keys
 from wbg_portfolio.evaluate import sample
 from wbg_portfolio.evaluate import tune
 from wbg_portfolio.evaluate import graders as G
@@ -113,8 +115,8 @@ def test_horvitz_thompson_recovers_known_rates_over_many_seeds():
 
 def test_tuning_reads_the_published_rule(monkeypatch):
     calls = []
-    real = decide.band_rule
-    monkeypatch.setattr(decide, "band_rule", lambda *a: calls.append(a) or real(*a))
+    real = kept.band_rule
+    monkeypatch.setattr(kept, "band_rule", lambda *a: calls.append(a) or real(*a))
     f = tune.measure_frame([{"score_first": 0.7, "score_context": 0.8, "second_grade": 3, "digital_p": 0.9,
                                "weight": 1, "project": "P", "truth": {"lenient": True, "strict": True, "digital": True}}])
     assert list(tune.measure_kept(f, {"low": 0.5, "context": 0.7, "second_grade": 2, "digital": 0.5})) == [1.0]
@@ -148,8 +150,8 @@ def test_the_tuned_rule_is_the_band_rule():
         b = dict(rule)
         got = tune.measure_kept(f, rule)
         for r, k in zip(rows, got):
-            want = decide.band_rule(r["score_first"], r["score_context"], r["second_grade"], b)[0] and \
-                decide.is_digital(r["digital_p"], rule["digital"])
+            want = kept.band_rule(r["score_first"], r["score_context"], r["second_grade"], b)[0] and \
+                kept.is_digital(r["digital_p"], rule["digital"])
             assert bool(k) == bool(want)
 
 
@@ -193,11 +195,11 @@ def test_a_fields_reply_is_read_strictly():
 
 
 def test_component_numbers_are_compared_at_the_top_level_and_the_link_regions_follow_the_published_level():
-    assert decide.top_component("Component 2.1: Data") == "2"
-    assert decide.top_component("2b") == "2"
-    assert decide.top_component("II. Platforms") == "2"
-    assert decide.top_component("IV") == "4"
-    assert decide.top_component("") == ""
+    assert join_keys.top_component("Component 2.1: Data") == "2"
+    assert join_keys.top_component("2b") == "2"
+    assert join_keys.top_component("II. Platforms") == "2"
+    assert join_keys.top_component("IV") == "4"
+    assert join_keys.top_component("") == ""
     assert sample.link_region("type_and_component", "same") == "2 same type, same component"
     assert sample.link_region("asset", "unknown") == "5 same asset, component unknown"
     assert sample.link_region("asset", "different") == "6 same asset, component differs"
@@ -240,9 +242,9 @@ def _publish(pg, data):
         fh.write("asset_id,pattern_id,pattern,flags,active\nfiber,backbone_01,\\broads?\\b,IGNORECASE,true\n")
     c = Q.Corpus(data, vectors=False)
     uids = [r["unit_id"] for r in c.index]
-    scores = [(0.97, 0.9, 3, 0.9), (0.7, 0.8, 3, 0.8), (0.4, None, None, None), (0.1, None, None, None)]
+    given = [(0.97, 0.9, 3, 0.9), (0.7, 0.8, 3, 0.8), (0.4, None, None, None), (0.1, None, None, None)]
     mf = []
-    for uid, (first, ctx, g, dig) in zip(uids, scores):
+    for uid, (first, ctx, g, dig) in zip(uids, given):
         committed = first >= 0.5 and ctx is not None and (first + ctx) / 2 >= 0.6 and g >= 2
         mf.append({"label_set": "cra", "label_id": "cra", "unit_id": uid, "project_ids": "P1", "component_number": "1",
                    "score_first": first, "score_context": "" if ctx is None else ctx,
@@ -276,7 +278,7 @@ def _publish(pg, data):
                 ("package_asset_subtype", "assets", "towers", "P1-1", 1, {"labels": ["mast"]}),
                 ("type", "cra", "site", uids[0], 0.7, {}), ("type", "cra", "route", uids[0], 0.2, {}),
                 ("asset", "assets", "towers", uids[0], 0.95, {})):
-            qsha = decide.question_shas(kind, lset if kind in ("type", "package_measure") else None)[(lset, lid)]
+            qsha = scores.question_shas(kind, lset if kind in ("type", "package_measure") else None)[(lset, lid)]
             pg.execute(f"INSERT INTO {db.SCHEMA}.scores (kind, label_set, label_id, item_id, question_sha, score, "
                        f"answer) VALUES (%s, %s, %s, %s, %s, %s, %s)",
                        (kind, lset, lid, item, qsha, score, json.dumps(answer)))

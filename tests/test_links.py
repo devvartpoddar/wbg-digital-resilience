@@ -78,8 +78,8 @@ def test_an_award_names_the_notices_of_its_reference_and_package():
 
 
 def test_package_asset_sets_indexes_the_packages_once(pg, monkeypatch):
-    from wbg_portfolio.decide import decide
-    monkeypatch.setattr(decide, "package_asset_posteriors",
+    from wbg_portfolio.decide import links
+    monkeypatch.setattr(links, "package_asset_posteriors",
                         lambda conn: {(f"pk{i}", "fiber"): 0.99 for i in range(2000)})
 
     class Counting(list):
@@ -89,5 +89,5 @@ def test_package_asset_sets_indexes_the_packages_once(pg, monkeypatch):
             Counting.looked_up += 1
             return super().__contains__(x)
     only = Counting(f"pk{i}" for i in range(500))
-    got = decide.package_asset_sets(pg, only)
+    got = links.package_asset_sets(pg, only)
     assert len(got) == 500 and Counting.looked_up == 0

@@ -4,7 +4,7 @@ import pandas as pd
 
 from wbg_portfolio.reader import app
 from wbg_portfolio.shared import db
-from wbg_portfolio.decide import decide
+from wbg_portfolio.publish import tables
 from wbg_portfolio.publish import load_pg
 
 from test_decide import run_all
@@ -21,7 +21,7 @@ def _published(pg, corpus):
     c = run_all(pg, corpus)
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
-    decide.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     return _q(pg)
 
 

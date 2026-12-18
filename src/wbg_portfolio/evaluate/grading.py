@@ -25,7 +25,11 @@ import time
 from collections import defaultdict
 
 from wbg_portfolio.shared import db
-from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import asset_map
+from wbg_portfolio.decide import kept
+from wbg_portfolio.decide import links
+from wbg_portfolio.decide import scores
+from wbg_portfolio.decide import types
 from wbg_portfolio.decide import fits
 from wbg_portfolio.shared import labels
 from wbg_portfolio.shared import control_panel
@@ -90,22 +94,22 @@ def frames(conn, data, corpus, names):
     """Everything the draw reads, from the scores as the panel reads them."""
     f = {"measures": {}, "names": {}}
     for name in names:
-        units = decide.measure_units(conn, corpus, name)
+        units = kept.measure_units(conn, corpus, name)
         if not units:
             continue
         lab = Q.load(name)[0][0]
         f["measures"][name] = {"units": units, "label_id": lab["id"], "name": lab["name"],
                                "definition": lab["definition"], "floor": measure_floor(),
-                               "types": decide.types_of(conn, corpus, name),
+                               "types": types.types_of(conn, corpus, name),
                                "type_defs": {t["type_id"]: t for t in labels.load_types(name)}}
-    amap = decide.asset_map(conn, corpus)
+    amap = asset_map.asset_map(conn, corpus)
     assets = Q.load(Q.ASSETS)[0]
-    f["assets"] = {"amap": amap, "ua": decide.unit_assets(corpus, amap), "defs": {a["id"]: a for a in assets},
+    f["assets"] = {"amap": amap, "ua": asset_map.unit_assets(corpus, amap), "defs": {a["id"]: a for a in assets},
                    "floor": float(control_panel.require("asset.floor"))}
-    from wbg_portfolio.decide import checks
-    f["packages"] = {p["package_id"]: p for p in checks.load_packages(data)}
+    from wbg_portfolio.decide import links
+    f["packages"] = {p["package_id"]: p for p in links.load_packages(data)}
     f["package_assets"] = [(lset, aid, pid, float(score)) for lset, aid, pid, score, *_ in
-                           decide.scores(conn, "package_asset") if pid in f["packages"]]
+                           scores.scores(conn, "package_asset") if pid in f["packages"]]
     return f
 
 
@@ -191,7 +195,7 @@ def line_chances(chance, f):
         for (kind, uid), d in out.items():
             p, u = d.get(("measure", name)), m["units"].get(uid)
             if kind == "sentence" and p and u and u["committed"]:
-                for asset in decide.linked_assets(ua.get(uid, ({}, [], "none"))):
+                for asset in links.linked_assets(ua.get(uid, ({}, [], "none"))):
                     d[("asset", asset)] = max(d.get(("asset", asset), 0.0), p)
     return out
 
@@ -579,8 +583,8 @@ def blocks(conn, corpus, kind, names):
     out = {}
     if kind in ("measure", "asset"):
         for name in names:
-            units = decide.measure_units(conn, corpus, name) if kind == "measure" else None
-            amap = decide.asset_map(conn, corpus) if kind == "asset" else None
+            units = kept.measure_units(conn, corpus, name) if kind == "measure" else None
+            amap = asset_map.asset_map(conn, corpus) if kind == "asset" else None
             qs, _ = Q.graded_questions(name)
             for lset, lid, item_sha, design, grade, w, stratum in grades_of(conn, kind, name):
                 u = by_sha.get(item_sha)
@@ -599,7 +603,7 @@ def blocks(conn, corpus, kind, names):
                 b[4][u] = design
     elif kind == "type":
         for name in names:
-            tps = decide.scores(conn, "type", name)
+            tps = scores.scores(conn, "type", name)
             raw = {(lid, u): float(s) for _, lid, u, s, *_ in tps}
             tq = Q.type_questions(name)
             for lset, tid, item_sha, design, grade, w, stratum in grades_of(conn, kind, name):
@@ -615,9 +619,9 @@ def blocks(conn, corpus, kind, names):
                     b[2][u] = v
                 b[4][u] = design
     elif kind == "package_asset":
-        from wbg_portfolio.decide import checks
-        packages = {p["sha"]: p for p in checks.load_packages(corpus.data)}
-        raw = {(aid, pid): float(s) for _, aid, pid, s, *_ in decide.scores(conn, "package_asset")}
+        from wbg_portfolio.decide import links
+        packages = {p["sha"]: p for p in links.load_packages(corpus.data)}
+        raw = {(aid, pid): float(s) for _, aid, pid, s, *_ in scores.scores(conn, "package_asset")}
         pq = Q.package_asset_questions()
         for lset, aid, item_sha, design, grade, w, stratum in grades_of(conn, kind):
             p = packages.get(item_sha)

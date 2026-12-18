@@ -49,7 +49,7 @@ from wbg_portfolio.decide import questions as Q
 
 PATH = "/v1/chat/completions"
 EMPTY_TRIES = 3          # requests an empty reply (HTTP 200, no content) is tried in one run
-# The request of a generative answer (checks.generate: type proposals, a scratch expansion): a reply is a
+# The request of a generative answer (types.generate: type proposals, a scratch expansion): a reply is a
 # JSON list of up to eight types with definitions and examples, far longer than a grade, so it has its own
 # size and is never cut at second.max_tokens; reasoning off, as for the short forms.
 GENERATE_REQUEST = {"max_tokens": 4000, "reasoning": False}
@@ -132,7 +132,7 @@ def prompt(state, q):
     """The one message sent: the question, the item's fields, the reply format. A question with a
     "template" (the evaluation's graders, questions.grader_question) is that text with the item's
     fields put in its {places}; it says how to reply itself. A generative question (type "generate",
-    checks.generate) sends its state's prompt as it is."""
+    types.generate) sends its state's prompt as it is."""
     if q.get("type") == "generate":
         return state["prompt"]
     if q.get("template"):

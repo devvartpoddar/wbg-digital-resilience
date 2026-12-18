@@ -32,7 +32,10 @@ from collections import Counter, defaultdict
 
 from wbg_portfolio.shared import files
 from wbg_portfolio.shared import db
-from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import asset_map
+from wbg_portfolio.decide import links
+from wbg_portfolio.decide import scores
+from wbg_portfolio.decide import types
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate.grading import uniform
@@ -470,7 +473,7 @@ def measure_population(conn):
 
 def asset_units(mf, ua, own_scores):
     """Every kept sentence (is_committed and is_digital for some measure) with its published asset level,
-    assets and types, its first-pass asset probabilities (`own_scores`, decide.asset_map) and the second
+    assets and types, its first-pass asset probabilities (`own_scores`, asset_map.asset_map) and the second
     look's assets."""
     kept = {}
     for lset, lid, uid, pids, *_rest in mf:
@@ -542,9 +545,9 @@ def package_measure_units(conn, mf, packages, seed):
     """Every scored package x measure by its score, and the packages never asked the question (no
     package_measure score for any measure), each paired with the kept measures of its project that its
     description matches a word pattern of, else with one of them chosen by the seed."""
-    has = decide.package_asset_sets(conn)
+    has = links.package_asset_sets(conn)
     scored = defaultdict(dict)
-    for lset, _, pkg, score, *_ in decide.scores(conn, "package_measure"):
+    for lset, _, pkg, score, *_ in scores.scores(conn, "package_measure"):
         scored[pkg][lset] = float(score)
     out = []
     for pkg, by in scored.items():
@@ -652,10 +655,10 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
     # the type and asset probabilities as publish reads them (through a fitted layer when one is on)
     type_scores = {}
     for name in sorted(set(pop.lsets)):
-        for uid, probs in decide.types_of(conn, corpus, name).items():
+        for uid, probs in types.types_of(conn, corpus, name).items():
             type_scores[(name, uid)] = dict(probs)
     pop.type_scores = type_scores
-    own = decide.asset_map(conn, corpus, only=kept_units)
+    own = asset_map.asset_map(conn, corpus, only=kept_units)
     packages = load_packages(data)
     units = {"asset": asset_units(mf, ua, own),
              "package_measure": package_measure_units(conn, mf, packages, seed),

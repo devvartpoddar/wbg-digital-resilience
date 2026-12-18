@@ -106,13 +106,13 @@ def test_an_unexpected_error_stops_the_run_and_what_was_in_flight_reaches_the_le
 
 
 def test_a_package_description_embedding_is_in_the_ledger_and_under_the_cap(pg, corpus, monkeypatch):
-    from wbg_portfolio.decide import checks
+    from wbg_portfolio.decide import links
     from wbg_portfolio.search import embed
-    packages = [dict(p, text="A description never embedded", sha="f" * 64) for p in checks.load_packages(corpus)[:1]]
+    packages = [dict(p, text="A description never embedded", sha="f" * 64) for p in links.load_packages(corpus)[:1]]
     monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0")
     with pytest.raises(openrouter.CapReached):
-        checks.package_vectors(pg, corpus, packages, "k", lambda *_: None)
+        links.package_vectors(pg, corpus, packages, "k", lambda *_: None)
 
     def fake_batch(n, total, batch, unique, root, dim, **kw):
         for s in batch:
@@ -120,5 +120,5 @@ def test_a_package_description_embedding_is_in_the_ledger_and_under_the_cap(pg, 
         return 1, 1000, len(batch), 0, {}, "m", []
     monkeypatch.setattr(embed, "_embed_batch", fake_batch)
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "1")
-    checks.package_vectors(pg, corpus, packages, "k", lambda *_: None)
+    links.package_vectors(pg, corpus, packages, "k", lambda *_: None)
     assert db.one(pg, f"SELECT sum(calls) FROM {db.STORE}.spend WHERE stage = 'link:embed'")[0] == 1

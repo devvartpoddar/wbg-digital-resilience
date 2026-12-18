@@ -2,7 +2,7 @@
 
 One pattern: the judge decides; anything in the uncertain band gets the same
 second look; both must agree. Nothing here decides: each step asks and writes
-scores, and src/wbg_portfolio/decide/decide.py reads them.
+scores, and the rule files beside it (kept.py, asset_map.py, links.py) read them.
 
   measure_second  every sentence x measure whose first-pass posterior is in
             band.ask_low or more and whose digital score (P(2)+P(3)) is digital.ask_low or more
@@ -25,14 +25,14 @@ scores, and src/wbg_portfolio/decide/decide.py reads them.
 
 What is asked and what decides are separate, the same way for each look: the
 `*ask_low`/`*ask_high` settings say which pairs are asked (wide), and
-decide/decide.py applies band.low/band.context/band.second_grade, link.asset_band_low/link.asset_yes and
-asset.floor to the stored scores at publish. A look stored where it decides
+decide/kept.py applies band.low/band.context/band.second_grade, decide/links.py link.asset_band_low/link.asset_yes
+and decide/asset_map.py asset.floor to the stored scores at publish. A look stored where it decides
 nothing is published for reading only.
 
 The three second looks (measure_second, asset_second, package_asset_second) read
 alike: the same call shape, the same log tail, a missing look is waiting and never
-a yes (asset_second has no score to band: it asks the sentences whose best first-pass asset is under asset.ask_high). Question wording is all in decide/questions.py; rows and writes are checks._row and
-checks.write_scoped; asking is chat.asked and checks._ask.
+a yes (asset_second has no score to band: it asks the sentences whose best first-pass asset is under asset.ask_high). Question wording is all in decide/questions.py; rows and writes are scores.row and
+scores.write_scoped; asking is chat.asked and scores.answers.
 
 Every step honours projects (only those projects' sentences are asked, and
 only their rows are replaced), dry_run (estimates, nothing asked) and the
@@ -40,8 +40,10 @@ spend cap, and asks nothing the store already holds.
 """
 from wbg_portfolio.decide import ask
 from wbg_portfolio.decide import chat
-from wbg_portfolio.decide import checks
-from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import links
+from wbg_portfolio.decide import scores
+from wbg_portfolio.decide import asset_map
+from wbg_portfolio.decide import kept
 from wbg_portfolio.decide import questions as Q
 
 
@@ -69,11 +71,11 @@ def measure_second(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_r
     every measure's sentences: the band is a measure's own first-pass score). Writes kinds measure_ctx and
     measure_second (label_set the measure). Returns the pairs looked at, or
     None when a request failed or on a dry run."""
-    b = decide.band()
-    if checks.cannot_estimate(conn, dry_run, log, f"second look {name}", ("digital", "digital")):
+    b = kept.band()
+    if scores.cannot_estimate(conn, dry_run, log, f"second look {name}", ("digital", "digital")):
         return None
-    dig, low = decide.digital_scores(conn), decide.digital_ask_low()
-    in_band = [u for u, r in decide.measure_units(conn, corpus, name).items() if r["asked"]]
+    dig, low = kept.digital_scores(conn), kept.digital_ask_low()
+    in_band = [u for u, r in kept.measure_units(conn, corpus, name).items() if r["asked"]]
     waiting_dig = [u for u in in_band if u not in dig]
     skipped = [u for u in in_band if u in dig and dig[u] < low]
     units, scope = _in_scope(corpus, [u for u in in_band if u in dig and dig[u] >= low], projects, universe=in_band)
@@ -84,17 +86,17 @@ def measure_second(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_r
     log(f"second look {name}: {len(units):,} sentence(s) with a first score of {b['ask_low']} or more "
         f"and a digital score of {low} or more; {len(skipped):,} left out as not digital, "
         f"{len(waiting_dig):,} waiting for the digital question")
-    ctx = checks._ask(conn, model, [(u, corpus.context_state(u), {lab["id"]: cq}) for u in units],
+    ctx = scores.answers(conn, model, [(u, corpus.context_state(u), {lab["id"]: cq}) for u in units],
                       f"second:{name}:context", name, api_key, dry_run, workers, log, data)
     second, ok = chat.asked(conn, [(u, corpus.chat_state(u), sq) for u in units], f"second:{name}:chat", name,
                             api_key, dry_run, workers, log)
     if dry_run or ctx is None:
         return None
-    checks.write_scoped(conn, "measure_ctx", name,
-                        [checks._row("measure_ctx", name, lab["id"], u, corpus.context_state(u), cq, g[lab["id"]],
+    scores.write_scoped(conn, "measure_ctx", name,
+                        [scores.row("measure_ctx", name, lab["id"], u, corpus.context_state(u), cq, g[lab["id"]],
                                      score=Q.score(g[lab["id"]])) for u, g in ctx.items()], scope)
-    checks.write_scoped(conn, "measure_second", name,
-                        [checks._row("measure_second", name, lab["id"], u, corpus.chat_state(u), sq, a,
+    scores.write_scoped(conn, "measure_second", name,
+                        [scores.row("measure_second", name, lab["id"], u, corpus.chat_state(u), sq, a,
                                      score=a["grade"]) for u, a in second.items()], scope)
     log(f"  {len(ctx):,} context scores and {len(second):,} chat grades written; "
         f"{len(units) - len(second):,} pair(s) waiting for a second look (not committed)")
@@ -106,19 +108,19 @@ def digital(conn, data, corpus, names, *, model=Q.MODEL, api_key="", dry_run=Fal
     """How far each sentence in the asked band of some measure is about a digital technology, asked
     once whatever its measure (the decision stays with the committed ones). Writes kind digital (label_set and
     label digital), scored as the probability of the counted grades (read.grades), as a measure is."""
-    if checks.cannot_estimate(conn, dry_run, log, "digital", ("measure", "measure")):
+    if scores.cannot_estimate(conn, dry_run, log, "digital", ("measure", "measure")):
         return None
-    units, scope = _in_scope(corpus, decide.digital_asked_units(conn, corpus, names), projects,
+    units, scope = _in_scope(corpus, kept.digital_asked_units(conn, corpus, names), projects,
                              partial=_partial(names, every))
     q = Q.digital_question()
-    b = decide.band()
+    b = kept.band()
     log(f"digital: {len(units):,} sentence(s) with a first score of {b['ask_low']} or more")
-    got = checks._ask(conn, model, [(u, corpus.context_state(u), {"digital": q}) for u in units],
+    got = scores.answers(conn, model, [(u, corpus.context_state(u), {"digital": q}) for u in units],
                       "digital", "digital", api_key, dry_run, workers, log, data)
     if got is None:
         return None
-    checks.write_scoped(conn, "digital", "digital",
-                        [checks._row("digital", "digital", "digital", u, corpus.context_state(u), q, g["digital"],
+    scores.write_scoped(conn, "digital", "digital",
+                        [scores.row("digital", "digital", "digital", u, corpus.context_state(u), q, g["digital"],
                                      score=Q.score(g["digital"])) for u, g in got.items()], scope)
     log(f"  {len(got):,} digital scores written")
     return len(got)
@@ -128,9 +130,9 @@ def policy(conn, data, corpus, names, *, api_key="", dry_run=False, workers=ask.
            projects=None, every=None, **_):
     """Investment or policy for each committed, digital sentence, by the chat model.
     Writes kind policy (label_set and label policy; score 1 policy, 0 investment)."""
-    if checks.cannot_estimate(conn, dry_run, log, "policy", ("measure", "measure")):
+    if scores.cannot_estimate(conn, dry_run, log, "policy", ("measure", "measure")):
         return None
-    units, scope = _in_scope(corpus, decide.committed_digital_units(conn, corpus, names), projects,
+    units, scope = _in_scope(corpus, kept.committed_digital_units(conn, corpus, names), projects,
                              partial=_partial(names, every))
     q = Q.policy_question()
     log(f"policy: {len(units):,} committed sentence(s) that are digital")
@@ -138,7 +140,7 @@ def policy(conn, data, corpus, names, *, api_key="", dry_run=False, workers=ask.
                     dry_run, workers, log)
     if dry_run:
         return None
-    checks.write_scoped(conn, "policy", "policy", [checks._row("policy", "policy", "policy", u, corpus.context_state(u), q, a,
+    scores.write_scoped(conn, "policy", "policy", [scores.row("policy", "policy", "policy", u, corpus.context_state(u), q, a,
                                                    score=a["labels"][0] == "policy") for u, a in got.items()], scope)
     log(f"  {len(got):,} policy answers written")
     return len(got) if ok else None
@@ -156,11 +158,11 @@ def asset_second(conn, data, corpus, names, *, api_key="", dry_run=False, worker
     and the look fills only where there is none. A reply naming an asset the file does
     not have is unreadable (asked again), never stored. Writes kind asset_second
     (label_set assets, label second; the answer's labels are the asset ids)."""
-    if checks.cannot_estimate(conn, dry_run, log, "asset second look", ("asset", "classify"), digital=True):
+    if scores.cannot_estimate(conn, dry_run, log, "asset second look", ("asset", "classify"), digital=True):
         return None
-    high = decide.asset_ask_high()
-    own = decide.asset_map(conn, corpus)
-    digital_units = decide.committed_digital_units(conn, corpus, names)
+    high = asset_map.asset_ask_high()
+    own = asset_map.asset_map(conn, corpus)
+    digital_units = kept.committed_digital_units(conn, corpus, names)
     units, scope = _in_scope(corpus, [u for u in digital_units if max(own.get(u, {}).values(), default=0.0) < high],
                              projects, digital_units, _partial(names, every))
     q = Q.asset_second_question(Q.asset_catalogue()[0])
@@ -169,9 +171,9 @@ def asset_second(conn, data, corpus, names, *, api_key="", dry_run=False, worker
                     dry_run, workers, log)
     if dry_run:
         return None
-    rows = [checks._row("asset_second", Q.ASSETS, "second", u, corpus.context_state(u), q, a, score=len(a["labels"]))
+    rows = [scores.row("asset_second", Q.ASSETS, "second", u, corpus.context_state(u), q, a, score=len(a["labels"]))
             for u, a in got.items()]
-    checks.write_scoped(conn, "asset_second", Q.ASSETS, rows, scope)
+    scores.write_scoped(conn, "asset_second", Q.ASSETS, rows, scope)
     log(f"  {len(rows):,} asset second looks written, {sum(1 for r in rows if r['score']):,} with an asset; "
         f"{len(units) - len(rows):,} sentence(s) waiting (not counted)")
     return len(rows) if ok else None
@@ -179,8 +181,8 @@ def asset_second(conn, data, corpus, names, *, api_key="", dry_run=False, worker
 
 def counted_assets(conn, corpus):
     """{unit_id: [asset_id]} of the assets that count for each sentence, whichever look found them
-    (decide.unit_assets: the first pass at asset.floor, else the second look, else the paragraph)."""
-    ua = decide.unit_assets(corpus, decide.asset_map(conn, corpus), decide.asset_second_looks(conn))
+    (asset_map.unit_assets: the first pass at asset.floor, else the second look, else the paragraph)."""
+    ua = asset_map.unit_assets(corpus, asset_map.asset_map(conn, corpus), asset_map.asset_second_looks(conn))
     return {u: [a for a, _ in win] for u, (_, win, _) in ua.items() if win}
 
 
@@ -191,10 +193,10 @@ def asset_subtype(conn, data, corpus, names, *, api_key="", dry_run=False, worke
     so an asset the second look found gets its type too). Writes kind
     asset_subtype (label_set assets, label the asset). A reply that is not one
     of the asset's types is unreadable (counted, asked again), never stored."""
-    if checks.cannot_estimate(conn, dry_run, log, "asset types", ("asset", "classify"), digital=True):
+    if scores.cannot_estimate(conn, dry_run, log, "asset types", ("asset", "classify"), digital=True):
         return None
     counted = counted_assets(conn, corpus)
-    digital_units = decide.committed_digital_units(conn, corpus, names)
+    digital_units = kept.committed_digital_units(conn, corpus, names)
     units, scope = _in_scope(corpus, [u for u in digital_units if u in counted], projects,
                              digital_units, _partial(names, every))
     assets, subtypes = Q.asset_catalogue()
@@ -204,8 +206,8 @@ def asset_subtype(conn, data, corpus, names, *, api_key="", dry_run=False, worke
     got, ok = chat.asked(conn, items, "asset_subtype", Q.ASSETS, api_key, dry_run, workers, log)
     if dry_run:
         return None
-    checks.write_scoped(conn, "asset_subtype", Q.ASSETS,
-           [checks._row("asset_subtype", Q.ASSETS, a, u, corpus.context_state(u), qs[a], ans, score=1)
+    scores.write_scoped(conn, "asset_subtype", Q.ASSETS,
+           [scores.row("asset_subtype", Q.ASSETS, a, u, corpus.context_state(u), qs[a], ans, score=1)
             for (u, a), ans in got.items()], scope)
     log(f"  {len(got):,} asset types written")
     return len(got) if ok else None
@@ -220,13 +222,13 @@ def package_asset_second(conn, data, corpus, names=None, *, api_key="", dry_run=
     asked yes or no (package description, category, component, the asset's
     definition). Writes kind package_asset_second (label_set assets, label the
     asset, item the package; score 1 yes, 0 no)."""
-    if checks.cannot_estimate(conn, dry_run, log, "package asset second look", ("package_asset", "link")):
+    if scores.cannot_estimate(conn, dry_run, log, "package asset second look", ("package_asset", "link")):
         return None
-    decide.package_band()                                  # checks the asked band covers the decision band
-    low, high = decide.package_ask()
-    packages = {p["package_id"]: p for p in checks.load_packages(data, projects)}
+    links.package_band()                                  # checks the asked band covers the decision band
+    low, high = links.package_ask()
+    packages = {p["package_id"]: p for p in links.load_packages(data, projects)}
     assets = {a["id"]: a for a in Q.asset_catalogue()[0]}
-    post = decide.package_asset_posteriors(conn)
+    post = links.package_asset_posteriors(conn)
     qs = {a: Q.package_asset_second_question(assets[a]) for a in assets}
     pairs = sorted((pid, aid) for (pid, aid), p in post.items() if pid in packages and aid in qs and low <= p < high)
 
@@ -238,9 +240,9 @@ def package_asset_second(conn, data, corpus, names=None, *, api_key="", dry_run=
                     "package_asset_second", Q.ASSETS, api_key, dry_run, workers, log)
     if dry_run:
         return None
-    rows = [checks._row("package_asset_second", Q.ASSETS, aid, pid, state(packages[pid]), qs[aid], a,
+    rows = [scores.row("package_asset_second", Q.ASSETS, aid, pid, state(packages[pid]), qs[aid], a,
                         score=a["grade"]) for (pid, aid), a in got.items()]
-    checks.write_scoped(conn, "package_asset_second", Q.ASSETS, rows, packages if projects else None)
+    scores.write_scoped(conn, "package_asset_second", Q.ASSETS, rows, packages if projects else None)
     log(f"  {len(rows):,} package asset second looks written; {len(pairs) - len(rows):,} pair(s) waiting "
         f"(not counted)")
     return len(rows) if ok else None
@@ -248,24 +250,24 @@ def package_asset_second(conn, data, corpus, names=None, *, api_key="", dry_run=
 
 def package_asset_subtype(conn, data, corpus, names=None, *, api_key="", dry_run=False, workers=ask.WORKERS,
                           log=print, projects=None, **_):
-    """The type of each asset a package has (decide.package_asset_sets, after the package second look):
+    """The type of each asset a package has (links.package_asset_sets, after the package second look):
     the sentences' type question with the package as its subject, by the chat model, one question per
     package and asset. Writes kind package_asset_subtype (label_set assets, label the asset, item the
     package; the answer's labels are the type). A reply that is not one of the asset's types is
     unreadable (asked again), never stored."""
-    if checks.cannot_estimate(conn, dry_run, log, "package asset types", ("package_asset", "link")):
+    if scores.cannot_estimate(conn, dry_run, log, "package asset types", ("package_asset", "link")):
         return None
-    packages = {p["package_id"]: p for p in checks.load_packages(data, projects)}
+    packages = {p["package_id"]: p for p in links.load_packages(data, projects)}
     qs = Q.package_subtype_questions()
-    has = decide.package_asset_sets(conn, packages)
+    has = links.package_asset_sets(conn, packages)
     items = [((pid, aid), Q.package_state(packages[pid]), qs[aid])
              for pid in sorted(has) for aid in sorted(has[pid]) if aid in qs]
     log(f"package asset types: {len(items):,} package x asset pair(s) that count")
     got, ok = chat.asked(conn, items, "package_asset_subtype", Q.ASSETS, api_key, dry_run, workers, log)
     if dry_run:
         return None
-    rows = [checks._row("package_asset_subtype", Q.ASSETS, aid, pid, Q.package_state(packages[pid]), qs[aid], a,
+    rows = [scores.row("package_asset_subtype", Q.ASSETS, aid, pid, Q.package_state(packages[pid]), qs[aid], a,
                         score=1) for (pid, aid), a in got.items()]
-    checks.write_scoped(conn, "package_asset_subtype", Q.ASSETS, rows, packages if projects else None)
+    scores.write_scoped(conn, "package_asset_subtype", Q.ASSETS, rows, packages if projects else None)
     log(f"  {len(rows):,} package asset types written; {len(items) - len(rows):,} pair(s) waiting")
     return len(rows) if ok else None

@@ -16,7 +16,10 @@ from concurrent.futures import ThreadPoolExecutor
 from wbg_portfolio.shared import db, files, labels, openrouter, selection
 from wbg_portfolio.shared.paths import PACKAGE, REPO, data_root, where
 from wbg_portfolio.prepare import state
-from wbg_portfolio.decide import ask, checks, decide, funnel, second_look
+from wbg_portfolio.decide import ask, funnel, second_look
+from wbg_portfolio.decide import links
+from wbg_portfolio.decide import types
+from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import questions as Q
 
 
@@ -71,20 +74,20 @@ def measure(this):
 def _types(this, name):
     """A measure's types: proposed where the written ones leave a gap, asked, then placed."""
     c, data, corpus = this.conn, this.data, this.corpus
-    checks.propose(c, data, corpus, name, api_key=this.key, dry_run=this.dry, projects=this.projects)
-    return (this.did(checks.types(c, data, corpus, name, **this.kw))
-            and this.did(checks.place_types(c, data, corpus, name, **this.kw)))
+    types.propose(c, data, corpus, name, api_key=this.key, dry_run=this.dry, projects=this.projects)
+    return (this.did(types.types(c, data, corpus, name, **this.kw))
+            and this.did(types.place_types(c, data, corpus, name, **this.kw)))
 
 
 def link(this):
     """Which asset each package has, its second look and type, and its fit to the measures."""
     this.open_store(asks=True)
     c, data, corpus = this.conn, this.data, this.corpus
-    if not this.did(checks.package_assets(c, data, corpus, **this.kw)):
+    if not this.did(links.package_assets(c, data, corpus, **this.kw)):
         return False
     return all([this.did(step(c, data, corpus, this.every, **this.kw))
                 for step in (second_look.package_asset_second, second_look.package_asset_subtype,
-                             checks.package_measure)])
+                             links.package_measure)])
 
 
 def publish(this):
@@ -96,7 +99,7 @@ def publish(this):
         print("  postgres: not written: a run over named projects would replace the "
               "cohort's rows (set WBG_PUBLISH_SCOPED=1 for a scratch database)")
     else:
-        decide.publish(this.conn, this.data, corpus=this.corpus)
+        tables.publish(this.conn, this.data, corpus=this.corpus)
     return True
 
 

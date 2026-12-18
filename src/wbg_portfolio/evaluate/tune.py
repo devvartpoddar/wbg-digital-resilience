@@ -17,7 +17,7 @@ from collections import Counter
 import numpy
 
 from wbg_portfolio.shared import files
-from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import kept
 from wbg_portfolio.evaluate import graders as G
 from wbg_portfolio.publish import load_pg
 from wbg_portfolio.shared import control_panel
@@ -45,9 +45,9 @@ def _grid():
 
 def current():
     """The settings as the panel reads them now."""
-    b = decide.band()
+    b = kept.band()
     return {"low": b["low"], "context": b["context"], "second_grade": b["second_grade"],
-            "digital": decide.digital_floor(), "strong_yes": float(control_panel.require("link.strong_yes")),
+            "digital": kept.digital_floor(), "strong_yes": float(control_panel.require("link.strong_yes")),
             "types": float(control_panel.require("floor.types")), "asset": float(control_panel.require("asset.floor")),
             "asset_multiple": control_panel.flag("asset.multiple")}
 
@@ -123,12 +123,12 @@ def _f(x):
 
 
 def measure_kept(f, r):
-    """Kept under a candidate rule: the published rule itself (decide.band_rule, then decide.is_digital)
+    """Kept under a candidate rule: the published rule itself (kept.band_rule, then kept.is_digital)
     with the candidate's settings, row by row, so what is tuned is what is published."""
     b = {"low": r["low"], "context": r["context"], "second_grade": r["second_grade"]}
     out = numpy.zeros(len(f.rows))
     for i, (first, ctx, grade, dig) in enumerate(f.rule_inputs):
-        out[i] = decide.band_rule(first, ctx, grade, b)[0] and decide.is_digital(dig, r["digital"])
+        out[i] = kept.band_rule(first, ctx, grade, b)[0] and kept.is_digital(dig, r["digital"])
     return out
 
 
@@ -218,7 +218,7 @@ def strong_figures(f, t, ranges=False):
 def types_figures(f, t, ranges=False):
     hit, pred, true, none = [], [], [], []
     for r in f.rows:
-        p = {x for x, s in r["type_scores"].items() if s >= t and not x.startswith(decide.OTH)}
+        p = {x for x, s in r["type_scores"].items() if s >= t and not x.startswith(Q.OTH)}
         tr = set(r["truth"]["lenient"])
         hit.append(len(p & tr))
         pred.append(len(p))

@@ -599,8 +599,9 @@ class Demo:
 
     def links(self, p, pkgs):
         """Strong links to the group a package was made from; asset links to others sharing its asset;
-        each with its level, as decide.link_strength_rows gives it."""
-        from wbg_portfolio.decide import decide
+        each with its level, as links.link_strength_rows gives it."""
+        from wbg_portfolio.decide import links
+        from wbg_portfolio.shared import join_keys
         rng, pid = self.rng, p["project_id"]
         mine = [a for a in self.group_rows if a["project"] == pid]
         seen = set()
@@ -614,16 +615,16 @@ class Demo:
                 shared = pkg["asset"] if pkg["asset"] in a["assets"] else ""
                 st = a["assets"].get(shared) if shared else None
                 same_type = bool(shared and st and st != "unspecified" and st == pkg["subtype"])
-                rel = decide.component_relation(a["comp"][0], pkg["component"])
-                level = decide.link_level(strength == "strong", same_type, rel)
+                rel = join_keys.component_relation(a["comp"][0], pkg["component"])
+                level = links.link_level(strength == "strong", same_type, rel)
                 self.t["commitment_package_links"].append({
                     "project_id": pid, "label_set": a["measure"], "unit_id": uid, "package_id": pkg["id"], "strength": strength,
                     "shared_asset_ids": shared, "strong_p": round(rng.uniform(0.72, 0.97), 3) if strength == "strong" else "",
                     "package_category": pkg["category"], "level": level,
-                    "level_rank": decide.LINK_LEVELS.index(level) + 1, "same_type": str(same_type).lower(),
+                    "level_rank": links.LINK_LEVELS.index(level) + 1, "same_type": str(same_type).lower(),
                     "component_relation": rel, "sentence_component": a["comp"][0], "package_component": pkg["component"],
-                    "package_cancelled": str(decide.is_cancelled(pkg["status"])).lower(),
-                    "package_generic": str(decide.is_generic(pkg["text"])).lower()})
+                    "package_cancelled": str(links.is_cancelled(pkg["status"])).lower(),
+                    "package_generic": str(links.is_generic(pkg["text"])).lower()})
         for pkg in pkgs:
             if pkg["group"]:
                 link(pkg, pkg["group"], "strong")
@@ -646,13 +647,13 @@ class Demo:
                                          "sheet": "evaluation", "graded_units": rng.randint(60, 200),
                                          "precision": round(rng.uniform(0.72, 0.95), 2), "recall": round(rng.uniform(0.5, 0.85), 2),
                                          "evaluated_at": iso(ANCHOR) + "T00:00:00Z", "report_path": ""})
-        from wbg_portfolio.decide import decide
+        from wbg_portfolio.decide import commitments
         assets_of = defaultdict(list)
         for r in t["unit_assets"]:
             if r["asset_id"] and r["asset_level"] != "none":
                 assets_of[r["unit_id"]].append((r["asset_id"], r["subtype_id"]))
-        t["commitments"], t["commitment_members"] = decide.commitment_rows(
-            t["measure_findings"], assets_of, t["commitment_package_links"], decide.commitment_names())
+        t["commitments"], t["commitment_members"] = commitments.commitment_rows(
+            t["measure_findings"], assets_of, t["commitment_package_links"], commitments.commitment_names())
         t["data_release"] = [{"release_id": "demo", "commit": "demo", "code_dirty": "false", "loaded_at": iso(ANCHOR) + "T00:00:00Z",
                               "appraisal_fetched_date": iso(ANCHOR - datetime.timedelta(days=30)),
                               "procurement_fetched_date": iso(ANCHOR - datetime.timedelta(days=10)),

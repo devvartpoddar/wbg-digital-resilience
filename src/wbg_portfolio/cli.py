@@ -229,10 +229,10 @@ def main(argv=None):
         return _run(args, data)
     if args.cmd == "publish":
         from wbg_portfolio.shared import db
-        from wbg_portfolio.decide import decide
+        from wbg_portfolio.publish import tables
         with db.connect() as conn:
             db.ensure(conn)
-            decide.publish(conn, data)
+            tables.publish(conn, data)
         return 0
     if args.cmd == "check":
         return check(args, data)

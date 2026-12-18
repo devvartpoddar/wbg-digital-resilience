@@ -220,7 +220,7 @@ def placement_types(name, lab, data=None, oth=None):
 def type_place_question(lab, types):
     """Which one type of a measure a kept sentence is about, or none: one simple question to the chat
     model with the paragraph, the types one a line as "- id: name: definition" in the order of their ids.
-    Asked only of a sentence no type reached when each was asked on its own (checks.place_types)."""
+    Asked only of a sentence no type reached when each was asked on its own (types.place_types)."""
     types = sorted(types, key=lambda t: t["id"])
     return in_context(chat_question(
         f"{SENTENCE_FIELD[:1].upper() + SENTENCE_FIELD[1:]} is about {lab['name']}. Which one of these types "
@@ -452,7 +452,7 @@ def package_state(p):
 
 def included_projects(path=None):
     """The project ids of the cohort file's `included = true` rows: the one scope of
-    every paid question (Corpus.in_scope, checks.load_packages)."""
+    every paid question (Corpus.in_scope, links.load_packages)."""
     from wbg_portfolio.shared.paths import cohort_path
     with open(path or cohort_path(), newline="", encoding="utf-8") as fh:
         return {r["project_id"].strip() for r in csv.DictReader(fh) if r["included"].strip().lower() == "true"}

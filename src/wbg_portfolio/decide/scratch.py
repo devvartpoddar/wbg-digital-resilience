@@ -54,8 +54,8 @@ def slug_of(text):
 def expand(conn, ask, api_key, dry_run=False):
     """{name, definition, phrases, patterns} from one generative call, stored
     like any answer (the same ask gives the same files)."""
-    from wbg_portfolio.decide import checks
-    text = checks.generate(conn, EXPAND_PROMPT.format(ask=ask), api_key, dry_run, stage="try:expand")
+    from wbg_portfolio.decide import types
+    text = types.generate(conn, EXPAND_PROMPT.format(ask=ask), api_key, dry_run, stage="try:expand")
     if text is None:
         return None
     m = re.search(r"\{.*\}", text, re.S)

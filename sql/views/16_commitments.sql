@@ -1,4 +1,4 @@
--- Commitments: the grain of every dashboard. The commitment rule (src/wbg_portfolio/decide/decide.py
+-- Commitments: the grain of every dashboard. The commitment rule (src/wbg_portfolio/decide/commitments.py
 -- commitment_rows, no model call) writes wbg.commitments and wbg.commitment_members at publish:
 -- the kept sentences of a project and measure grouped by asset type (investment), by measure type
 -- (policy, or an investment sentence with no asset), else by paragraph. The views here add the

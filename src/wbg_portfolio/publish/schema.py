@@ -524,7 +524,7 @@ TABLES = {
         comment="Which digital asset a procurement package is for: one row per package and "
                 "asset asked (its best few by cosine over the asset taxonomy's phrases), with the "
                 "decision model's score (how far the package is for the asset, P(grades 2, 3)) and "
-                "its posterior (src/wbg_portfolio/decide/checks.py). A package has the asset (has_asset) "
+                "its posterior (src/wbg_portfolio/decide/links.py). A package has the asset (has_asset) "
                 "when posterior_probability reaches the control panel's link.asset_yes, or from "
                 "link.asset_band_low when the chat model's second look says yes; a package may have "
                 "several. subtype_id is the type of an asset it has, by the chat model.",
@@ -586,14 +586,14 @@ TABLES = {
             "component_relation": "same, different or unknown: the sentence's and the package's top-level component numbers, unknown when either is missing.",
             "sentence_component": "The sentence's top-level component, normalised (2.1 and Component 2 read as 2).",
             "package_component": "The package's top-level component in its plan, normalised the same way.",
-            "package_cancelled": "True when the package's plan status is Canceled or Terminated (the one rule, decide.CANCELLED, that package_status also reads).",
-            "package_generic": "True when the package description is about running the project (project management, audit, vehicles, office furniture, workshops, per diem, accounting, salaries; src/wbg_portfolio/decide/decide.py GENERIC). A flag to filter on, never a cut.",
+            "package_cancelled": "True when the package's plan status is Canceled or Terminated (the one rule, links.CANCELLED, that package_status also reads).",
+            "package_generic": "True when the package description is about running the project (project management, audit, vehicles, office furniture, workshops, per diem, accounting, salaries; src/wbg_portfolio/decide/links.py GENERIC). A flag to filter on, never a cut.",
         }),
     "commitments": dict(
         key=("commitment_id",),
         foreign=[("project_id", "projects", "project_id")],
         comment="The commitments: the kept sentences of a project and measure grouped by what they commit to, "
-                "with no model call (src/wbg_portfolio/decide/decide.py commitment_rows). An investment sentence "
+                "with no model call (src/wbg_portfolio/decide/commitments.py commitment_rows). An investment sentence "
                 "belongs to one commitment per asset type it has (asset_id and subtype_id; a sentence with "
                 "two assets is in two); with no asset, to one per measure type; a policy sentence to one per "
                 "measure type. What is left (no asset and no type, only an unspecified asset type, a policy "

@@ -1,15 +1,15 @@
-"""One rule in Python and in the views: which plan statuses mean a package was cancelled (decide.CANCELLED:
+"""One rule in Python and in the views: which plan statuses mean a package was cancelled (links.CANCELLED:
 the links' package_cancelled flag and the views' wbg.is_cancelled read the same list), and when two
 component names are one component (join_keys.same_component and wbg.same_component)."""
 import demo_seed
 from wbg_portfolio.shared import db
-from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import links
 
 
 def test_the_python_rule():
-    assert decide.CANCELLED == ("Canceled", "Terminated")
-    assert decide.is_cancelled("Terminated") and decide.is_cancelled("Canceled")
-    assert not any(decide.is_cancelled(s) for s in ("Pending", "Signed", "Completed", "", None))
+    assert links.CANCELLED == ("Canceled", "Terminated")
+    assert links.is_cancelled("Terminated") and links.is_cancelled("Canceled")
+    assert not any(links.is_cancelled(s) for s in ("Pending", "Signed", "Completed", "", None))
 
 
 def test_the_views_read_the_same_list(pg):
@@ -17,7 +17,7 @@ def test_the_views_read_the_same_list(pg):
     pg.commit()
     for status in ("Canceled", "Terminated", "Pending", "Signed", None):
         got = db.one(pg, f"SELECT {db.SCHEMA}.is_cancelled(%s)", (status,))[0]
-        assert got == decide.is_cancelled(status), status
+        assert got == links.is_cancelled(status), status
 
 
 def test_the_views_name_rule_is_the_component_readers(pg):

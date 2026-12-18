@@ -1,5 +1,5 @@
 """The chat model's asker, the context state, the band rule, the digital and
-policy questions (src/wbg_portfolio/decide/chat.py, decide/second_look.py, decide/decide.py), end to end on
+policy questions (src/wbg_portfolio/decide/chat.py, decide/second_look.py, decide/kept.py), end to end on
 the invented corpus with the fake decision and chat models. No model is called."""
 import json
 
@@ -7,9 +7,13 @@ import pytest
 
 from helpers import QUIET, first_pass
 from wbg_portfolio.decide import chat
-from wbg_portfolio.decide import checks
+from wbg_portfolio.decide import kept
+from wbg_portfolio.decide import scores
+from wbg_portfolio.decide import types
 from wbg_portfolio.shared import db
-from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import asset_map
+from wbg_portfolio.decide import links
+from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import load_pg
 from wbg_portfolio.shared import control_panel
@@ -235,20 +239,20 @@ def _band_of_these_tests(monkeypatch):
     (0.90, 0.9, 1, (False, False)),
 ])
 def test_the_band_rule(post, ctx, second, expect):
-    assert decide.band_rule(post, ctx, second, B) == expect
+    assert kept.band_rule(post, ctx, second, B) == expect
 
 
 def test_the_band_rule_reads_the_settings_it_is_given():
     b = {"low": 0.6, "context": 0.8, "second_grade": 3}
-    assert decide.band_rule(0.55, 0.99, 3, b) == (False, False)
-    assert decide.band_rule(0.7, 0.9, 3, b) == (True, False)
-    assert decide.band_rule(0.7, 0.9, 2, b) == (False, False)
+    assert kept.band_rule(0.55, 0.99, 3, b) == (False, False)
+    assert kept.band_rule(0.7, 0.9, 3, b) == (True, False)
+    assert kept.band_rule(0.7, 0.9, 2, b) == (False, False)
 
 
 # ------------------------------------------------------------ the steps
 
 def committed(pg, c, name="cra"):
-    return {u: (r["committed"], r["waiting"]) for u, r in decide.measure_units(pg, c, name).items()}
+    return {u: (r["committed"], r["waiting"]) for u, r in kept.measure_units(pg, c, name).items()}
 
 
 def test_a_pair_in_the_band_is_committed_only_when_both_looks_agree(pg, corpus, fake_chat):
@@ -257,7 +261,7 @@ def test_a_pair_in_the_band_is_committed_only_when_both_looks_agree(pg, corpus, 
     assert committed(pg, c)[u0] == (False, True)          # no second look yet: waiting, not committed
     assert look(pg, corpus, c, "cra") == 1
     assert committed(pg, c)[u0] == (True, False)
-    row = decide.measure_units(pg, c, "cra")[u0]
+    row = kept.measure_units(pg, c, "cra")[u0]
     assert row["score_first"] == pytest.approx(0.6) and row["score_context"] >= 0.6 and row["second_grade"] == 3
     ask = fake_chat.prompts()[0]
     assert "[sentence]" in ask and "[section]" in ask and "[context]" not in ask      # no paragraph for the chat grade
@@ -282,7 +286,7 @@ def test_a_high_first_score_is_asked_and_waits_until_both_looks_are_in(pg, corpu
     c = first_pass(pg, corpus, 0.95)
     u0 = c.index[0]["unit_id"]
     assert committed(pg, c)[u0] == (False, True)               # no free pass
-    assert decide.measure_units(pg, c, "cra")[u0]["asked"] is True
+    assert kept.measure_units(pg, c, "cra")[u0]["asked"] is True
     fake_chat.reply = lambda prompt: '{"grade": 0}'
     assert look(pg, corpus, c, "cra") == 1
     assert committed(pg, c)[u0] == (False, False)              # asked, and the chat model said no
@@ -310,18 +314,18 @@ def test_a_dry_run_and_a_scope_with_no_such_project_ask_nothing(pg, corpus, fake
 
 def test_later_stages_ask_about_the_sentences_committed_under_the_band_rule(pg, corpus, fake_chat, fake_model):
     c = first_pass(pg, corpus, 0.6)
-    assert checks.committed_at_ask(pg, c, "cra") == []                # in the band, no second look: not asked
+    assert kept.committed_at_ask(pg, c, "cra") == []                # in the band, no second look: not asked
     assert second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET) == 0   # no digital answer yet: waiting
-    assert checks.committed_at_ask(pg, c, "cra") == []                # nothing asked, nothing committed
+    assert kept.committed_at_ask(pg, c, "cra") == []                # nothing asked, nothing committed
     look(pg, corpus, c, "cra")
-    assert checks.committed_at_ask(pg, c, "cra") == [c.index[0]["unit_id"]]
-    assert checks.types(pg, corpus, c, "cra", api_key="k", **QUIET) == 2
+    assert kept.committed_at_ask(pg, c, "cra") == [c.index[0]["unit_id"]]
+    assert types.types(pg, corpus, c, "cra", api_key="k", **QUIET) == 2
     # the same sentence below the band is not asked: floor.ask no longer decides
     c = first_pass(pg, corpus, 0.6, units=())
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.8 WHERE kind = 'measure'")
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind IN ('measure_ctx', 'measure_second')")
     pg.commit()
-    assert checks.committed_at_ask(pg, c, "cra") == []
+    assert kept.committed_at_ask(pg, c, "cra") == []
 
 
 def test_digital_is_asked_once_per_committed_sentence_and_a_rerun_asks_nothing(pg, corpus, fake_chat, fake_model):
@@ -334,11 +338,11 @@ def test_digital_is_asked_once_per_committed_sentence_and_a_rerun_asks_nothing(p
     assert q["instructions"].startswith(Q.CONTEXT_NOTE + "How far is the sentence in the 'sentence' field about a "
                                         "digital technology? A digital technology is: ")
     assert len(q["criteria"]) == 4 and q["criteria"][0] == "Not at all."
-    dig = decide.digital_scores(pg)
+    dig = kept.digital_scores(pg)
     assert dig[u0] >= 0.5 > dig[u1]
-    assert (decide.is_digital(dig.get(u0)), decide.is_digital(dig.get(u1)), decide.is_digital(None)) == (True, False, False)
+    assert (kept.is_digital(dig.get(u0)), kept.is_digital(dig.get(u1)), kept.is_digital(None)) == (True, False, False)
     look(pg, corpus, c, "cra")
-    assert decide.committed_digital_units(pg, c, ["cra"]) == [u0]
+    assert kept.committed_digital_units(pg, c, ["cra"]) == [u0]
     n = len(fake_model)
     second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     assert len(fake_model) == n
@@ -353,14 +357,14 @@ def test_loosening_band_context_counts_the_newly_committed_sentences_with_no_mod
     look(pg, corpus, c, "cra")
     assert second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1           # asked though not committed
     assert committed(pg, c)[u0] == (False, False)
-    assert decide.committed_digital_units(pg, c, ["cra"]) == []
+    assert kept.committed_digital_units(pg, c, ["cra"]) == []
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.context": 0.6})    # loosened at publish
     n_model, n_chat = len(fake_model), len(fake_chat.calls)
     assert committed(pg, c)[u0] == (True, False)
-    assert decide.committed_digital_units(pg, c, ["cra"]) == [u0]
+    assert kept.committed_digital_units(pg, c, ["cra"]) == [u0]
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
-    decide.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed AND is_digital")[0] == 1
     assert second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1                      # all from the store
     assert (len(fake_model), len(fake_chat.calls)) == (n_model, n_chat)
@@ -373,7 +377,7 @@ def test_policy_is_asked_of_committed_digital_sentences_only_and_a_rerun_asks_no
     fake_chat.reply = lambda prompt: ('{"answer": "policy"}' if "road" in prompt else '{"answer": "investment"}')
     n = len(fake_chat.calls)
     assert second_look.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1
-    assert len(fake_chat.calls) - n == 1 and decide.instruments(pg) == {u0: "investment"}
+    assert len(fake_chat.calls) - n == 1 and kept.instruments(pg) == {u0: "investment"}
     assert "[context]" in fake_chat.prompts()[-1] and "technical assistance to draft a regulation" in fake_chat.prompts()[-1]
     second_look.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     assert len(fake_chat.calls) - n == 1
@@ -391,13 +395,13 @@ def test_publish_carries_the_new_columns_and_keeps_the_not_digital_out_of_the_co
     funnel_assets = funnel.run(pg, corpus, "assets", corpus=c, api_key="k", **QUIET)
     assert funnel_assets is not None
     look(pg, corpus, c, "cra")
-    checks.types(pg, corpus, c, "cra", api_key="k", **QUIET)
+    types.types(pg, corpus, c, "cra", api_key="k", **QUIET)
     second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     second_look.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
     logged = []
-    decide.publish(pg, corpus, corpus=c, log=logged.append)
+    tables.publish(pg, corpus, corpus=c, log=logged.append)
     rows = {r[0]: r for r in db.rows(
         pg, f"SELECT unit_id, is_committed, score_first, score_context, second_grade, is_digital, "
             f"digital_p, instrument, passes_measure_rule FROM {db.SCHEMA}.measure_findings")}
@@ -420,10 +424,10 @@ def test_a_published_schema_that_still_has_the_old_column_publishes_again(pg, co
     look(pg, corpus, c, "cra")
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
-    decide.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     pg.execute(f"ALTER TABLE {db.SCHEMA}.measure_findings ADD COLUMN decided_by text")
     pg.commit()
-    decide.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     cols = {n for (n,) in db.rows(pg, f"SELECT column_name FROM information_schema.columns "
                                       f"WHERE table_schema = '{db.SCHEMA}' AND table_name = 'measure_findings'")}
     assert "decided_by" not in cols and "score_context" in cols
@@ -433,7 +437,7 @@ def test_a_published_schema_that_still_has_the_old_column_publishes_again(pg, co
 def test_publish_says_how_many_pairs_wait_for_a_second_look(pg, corpus, fake_model):
     c = first_pass(pg, corpus, 0.6)
     logged = []
-    decide.publish(pg, corpus, corpus=c, log=logged.append, views=False)
+    tables.publish(pg, corpus, corpus=c, log=logged.append, views=False)
     assert any("waiting for a second look" in line for line in logged)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed")[0] == 0
 
@@ -446,17 +450,17 @@ def test_a_run_of_some_measures_keeps_the_rows_of_the_other_measures_sentences(
     run = getattr(second_look, step)
     look(pg, corpus, c, "cra")           # policy asks only committed, digital sentences
     q = Q.digital_question() if kind == "digital" else Q.policy_question()
-    checks.write_scores(pg, kind, kind, [checks._row(kind, kind, kind, other, {"s": 1}, q,
+    scores.write_scores(pg, kind, kind, [scores.row(kind, kind, kind, other, {"s": 1}, q,
                                                       {"labels": ["policy"]}, score=1)])
     pg.commit()
     # a subset run (cra of cra and another measure): the other measure's row stays
     kept = run(pg, corpus, c, ["cra"], every=["cra", "another"], api_key="k", **QUIET)
     assert kept == (2 if step == "digital" else 1)
-    items = {r[2] for r in decide.scores(pg, kind)}
+    items = {r[2] for r in scores.scores(pg, kind)}
     assert other in items and len(items) == kept + 1
     # a run over every measure replaces the whole kind, as before
     run(pg, corpus, c, ["cra"], every=["cra"], api_key="k", **QUIET)
-    assert other not in {r[2] for r in decide.scores(pg, kind)}
+    assert other not in {r[2] for r in scores.scores(pg, kind)}
 
 
 def test_every_chat_request_carries_max_tokens(pg, fake_chat):
@@ -530,7 +534,7 @@ def test_the_asked_band_is_what_is_asked_and_never_below_it(pg, corpus, fake_cha
     pin(monkeypatch, **{"band.ask_low": 0.4, "band.low": 0.4})
     assert look(pg, corpus, c, "cra") == 2
     c2 = first_pass(pg, corpus, 0.95, units=(0,))
-    assert decide.measure_units(pg, c2, "cra")[c2.index[0]["unit_id"]]["asked"] is True
+    assert kept.measure_units(pg, c2, "cra")[c2.index[0]["unit_id"]]["asked"] is True
 
 
 @pytest.mark.parametrize("settings,words", [
@@ -541,15 +545,15 @@ def test_the_asked_band_is_what_is_asked_and_never_below_it(pg, corpus, fake_cha
 def test_a_decision_band_wider_than_the_asked_band_fails_loudly(monkeypatch, settings, words):
     pin(monkeypatch, **settings)
     with pytest.raises(SystemExit) as e:
-        decide.band()
-        decide.package_band()
+        kept.band()
+        links.package_band()
     assert words in str(e.value)
 
 
 def test_the_asset_ask_line_cannot_be_under_the_asset_floor(monkeypatch):
     pin(monkeypatch, **{"asset.ask_high": 0.1})
     with pytest.raises(SystemExit) as e:
-        decide.asset_ask_high()
+        asset_map.asset_ask_high()
     assert "asset.ask_high (0.1) is below asset.floor" in str(e.value)
 
 
@@ -584,6 +588,6 @@ def test_lowering_ask_low_asks_the_newly_included_and_an_ask_low_above_the_floor
     assert second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET) == 2     # the road is asked too
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "digital.ask_low": 0.3, "digital.floor": 0.2})
     with pytest.raises(SystemExit, match="digital.ask_low"):
-        decide.digital_floor()
+        kept.digital_floor()
     with pytest.raises(SystemExit, match="digital.ask_low"):
         second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET)

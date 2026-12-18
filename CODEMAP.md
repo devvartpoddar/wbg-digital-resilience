@@ -8,8 +8,8 @@ Where each job's code lives. The folders are in the order a run goes, and a fold
 | `fetch/` | Pull from the World Bank interfaces: appraisal documents, procurement plans, notices and awards, project records. | `documents.py`, `procurement.py`, `plan_table.py`, `projects.py`, `cohort_list.py` | `docs/method/fetch.md`, `docs/method/procurement.md` |
 | `prepare/` | Turn what was fetched into clean tables, with no model: paragraphs, sentences, components, packages, the projects table. | `pdf_layout.py`, `text_rules.py`, `paragraphs.py`, `sentences.py`, `components.py`, `packages.py`, `plan_pdf.py`, `spacing.py`, `notice_links.py`, `projects.py`, `state.py`, `defects.py`, `sensitivity.py` | `docs/method/appraisal.md`, `docs/method/procurement.md` |
 | `search/` | Find the sentences worth asking about: the search units, their vectors, their scores against each label set's queries. | `units.py`, `embed.py`, `score.py` | `docs/method/search.md` |
-| `decide/` | Ask the models and read their scores into decisions: the classify, measure and link stages. | `questions.py`, `ask.py`, `chat.py`, `funnel.py`, `feedback.py`, `posterior.py`, `skip.py`, `fits.py`, `decide.py`, `checks.py`, `second_look.py`, `scratch.py` | `docs/method/decisions.md`, `docs/method/asset-map.md`, `docs/method/measures.md`, `docs/method/links.md` |
-| `publish/` | Write the tables and views the app reads, and record the release. | `load_pg.py`, `schema.py`, `release.py`, `run_note.py`, `brief.py` | `docs/method/postgres.md`, `docs/method/running.md` |
+| `decide/` | Ask the models and read their scores into decisions: the classify, measure and link stages. | `questions.py`, `ask.py`, `chat.py`, `funnel.py`, `feedback.py`, `posterior.py`, `skip.py`, `fits.py`, `scores.py`, `kept.py`, `asset_map.py`, `types.py`, `links.py`, `commitments.py`, `second_look.py`, `scratch.py` | `docs/method/decisions.md`, `docs/method/asset-map.md`, `docs/method/measures.md`, `docs/method/links.md` |
+| `publish/` | Write the tables and views the app reads, and record the release. | `tables.py`, `load_pg.py`, `schema.py`, `release.py`, `run_note.py`, `brief.py` | `docs/method/postgres.md`, `docs/method/running.md` |
 | `evaluate/` | Draw a sample from what is published, have it graded, tune the thresholds and report. | `sample.py`, `graders.py`, `tune.py`, `grading.py` | `docs/method/evaluation.md` |
 | `reader/` | Every query and number the app shows. Read only, no Shiny. | `app.py` | `docs/method/dashboards.md` |
 | `web/` | The pages of the app. | `pages.py`, `about.py`, `look.py` | `docs/method/dashboards.md` |
@@ -21,16 +21,13 @@ Where each job's code lives. The folders are in the order a run goes, and a fold
 
 ## Still to put right
 
-The files were moved whole into their folders on 18 Dec 2026. Five of them hold two jobs and keep a working name until they are split; the imports listed below are what the splits remove. The test fails when a line here is no longer true, so this section shrinks to nothing and cannot be forgotten.
+The files were moved whole into their folders on 18 Dec 2026. Three of them still hold two jobs and keep a working name until they are split; the imports listed below are what the splits remove. The test fails when a line here is no longer true, so this section shrinks to nothing and cannot be forgotten.
 
-**Working names, each to be split:** `decide/decide.py`, `decide/checks.py`, `publish/load_pg.py`, `evaluate/grading.py`, `reader/app.py`.
+**Working names, each to be split:** `publish/load_pg.py`, `evaluate/grading.py`, `reader/app.py`.
 
 **Imports that point backward:**
 
 | From | Imports | Why it is still there |
 |---|---|---|
 | `fetch/procurement.py` | `prepare/packages.py` | the fetch file reads a plan into rows with the prepare file's status and method words; the words move to a file both read |
-| `decide/decide.py` | `publish/load_pg.py` | the published tables are written beside the rules they read; the writing moves to `publish/` |
 | `publish/load_pg.py` | `reader/app.py` | the reader holds one write; it moves to `publish/` |
-
-**Files in a ring (each can reach itself through the others):** `decide/checks.py`, `decide/decide.py`, `publish/load_pg.py`.

@@ -41,7 +41,7 @@ LANGUAGE sql IMMUTABLE AS $$
   SELECT status IN ('Pending', 'Pending Implementation', 'Under Review', 'Planned')
 $$;
 -- The plan statuses that mean a package was cancelled: Canceled and Terminated. The list is
--- decide.CANCELLED, put in here at publish, so the package_cancelled flag of the links and this view
+-- links.CANCELLED, put in here at publish, so the package_cancelled flag of the links and this view
 -- read one rule.
 DROP FUNCTION IF EXISTS wbg.is_cancelled(text) CASCADE;
 CREATE FUNCTION wbg.is_cancelled(status text) RETURNS boolean

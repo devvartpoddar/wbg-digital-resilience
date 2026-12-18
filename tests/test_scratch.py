@@ -4,7 +4,7 @@ commitments read."""
 import json
 
 from wbg_portfolio.shared import db
-from wbg_portfolio.decide import decide
+from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
@@ -49,7 +49,7 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=log)
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=log)
-    decide.publish(pg, corpus, corpus=c, log=log)
+    tables.publish(pg, corpus, corpus=c, log=log)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE label_set = %s", (slug,))[0] == 0
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.labels WHERE label_set = %s", (slug,))[0] == 0
     lines = scratch.summary(pg, c, slug, 0.5)
@@ -59,11 +59,11 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
 
 
 def test_expand_parses_the_generative_answer_and_drops_a_bad_pattern(pg, monkeypatch):
-    from wbg_portfolio.decide import checks
+    from wbg_portfolio.decide import types
     answer = {"name": "E-waste management", "definition": "Collection, recycling or safe disposal of ICT equipment.",
               "phrases": ["The project will finance e-waste collection.", "  Recycling of obsolete ICT equipment  "],
               "patterns": [r"\be-?waste\b", "(unbalanced"]}
-    monkeypatch.setattr(checks, "generate", lambda conn, prompt, key, dry, **kw: "Here you go:\n" + json.dumps(answer))
+    monkeypatch.setattr(types, "generate", lambda conn, prompt, key, dry, **kw: "Here you go:\n" + json.dumps(answer))
     got = scratch.expand(pg, "e-waste", "k")
     assert got["name"] == "E-waste management" and got["patterns"] == [r"\be-?waste\b"]
     assert got["phrases"][1] == "Recycling of obsolete ICT equipment"

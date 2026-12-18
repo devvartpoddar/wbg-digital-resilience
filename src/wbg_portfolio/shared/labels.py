@@ -268,7 +268,7 @@ def load_patterns(name, dirs=None, taxonomy=None):
 
 def load_types(name, dirs=None, taxonomy=None):
     """Active types: [{label_id, type_id, type_name, definition, pattern,
-    regex}]. A proposed type (the chat model's list, used when no person wrote one: checks.propose)
+    regex}]. A proposed type (the chat model's list, used when no person wrote one: types.propose)
     has a definition and usually no pattern; its regex is then None and the candidates stage does
     not tag by it."""
     path, found = _optional(name, "_types", dirs, taxonomy)
