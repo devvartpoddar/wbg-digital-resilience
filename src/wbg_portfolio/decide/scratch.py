@@ -25,6 +25,8 @@ import os
 import re
 
 from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared import http
+from wbg_portfolio.shared.spend import close_window, open_window
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
@@ -65,7 +67,7 @@ def expand(conn, ask, api_key, dry_run=False):
     except ValueError:
         d = None
     if not d or not all(k in d for k in ("name", "definition", "phrases")):
-        raise openrouter.Transport(f"expansion is not the expected JSON: {text[:200]}")
+        raise http.Transport(f"expansion is not the expected JSON: {text[:200]}")
     pats = []
     for pt in d.get("patterns") or []:
         try:
@@ -176,7 +178,7 @@ def _run(args, data, conn):
     key = "" if args.dry_run else openrouter.key()
     command = {"try": slug, "projects": sorted(args.projects) if args.projects else None}
     if not args.dry_run:
-        print(openrouter.open_window(data, command, args.max_spend), flush=True)
+        print(open_window(data, command, args.max_spend), flush=True)
     name, definition, phrases, patterns = args.name or slug.replace("_", " "), args.definition, list(args.phrase or []), list(args.pattern or [])
     if args.expand:
         got = expand(conn, args.expand, key, dry_run=args.dry_run)
@@ -212,5 +214,5 @@ def _run(args, data, conn):
     if not args.dry_run:
         for line in summary(conn, corpus, slug, fl):
             print(line)
-        openrouter.close_window(data, command)
+        close_window(data, command)
     return 0

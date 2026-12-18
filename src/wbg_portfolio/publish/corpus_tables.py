@@ -13,7 +13,7 @@ import argparse, csv, os, sys, time
 
 from wbg_portfolio.publish import postgres, tables, views
 from wbg_portfolio.shared import db, labels
-from wbg_portfolio.shared.files import file_sha256
+from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import PACKAGE, data_root, where
 
 

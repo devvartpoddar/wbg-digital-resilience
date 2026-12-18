@@ -23,6 +23,7 @@ import sys
 import unicodedata
 
 from wbg_portfolio.shared import files
+from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared.paths import data_root, file_sha256, where
 from wbg_portfolio.fetch.plan_table import VOCAB
 
@@ -165,7 +166,7 @@ def cache_kept(out, cache):
     return write
 
 
-def read_all(data, log=files.say, only=None, read_new=True):
+def read_all(data, log=long_steps.say, only=None, read_new=True):
     """Rows of every plan PDF in the data folder, read once per PDF checksum.
 
     `only`, a set of plan document ids, restricts the read to those PDFs: a plan document no
@@ -180,9 +181,9 @@ def read_all(data, log=files.say, only=None, read_new=True):
     cache file holds them and is rewritten as each plan is read, so a run that stops part way
     through (reading a few hundred plans takes about an hour) keeps every plan already read
     and the next run reads only the rest. Each plan is read in a child process with a time
-    limit (files.limited, files.pdf_seconds); one that cannot be read or is not read in time
+    limit (long_steps.limited, long_steps.pdf_seconds); one that cannot be read or is not read in time
     is logged and left out, and tried again on the next run. A steady "n of total" line is
-    logged as plans are read (files.Progress)."""
+    logged as plans are read (long_steps.Progress)."""
     cache = {}
     path = _cache_path(data)
     if os.path.exists(path):
@@ -209,9 +210,9 @@ def read_all(data, log=files.say, only=None, read_new=True):
         log(f"plan_pdf: {len(todo):,} plans NOT read (plan_pdf.read_new is off): their packages keep "
             f"what the text rendition gives; set it on and run again to read them")
         todo = []
-    progress = files.Progress("plan_pdf", len(todo), log)
-    for (doc, p, sha), got, error in files.limited(lambda t: read_pdf(t[1]), todo,
-                                                    lambda t: files.pdf_seconds(t[1])):
+    progress = long_steps.Progress("plan_pdf", len(todo), log)
+    for (doc, p, sha), got, error in long_steps.limited(lambda t: read_pdf(t[1]), todo,
+                                                    lambda t: long_steps.pdf_seconds(t[1])):
         if error:
             progress.skip(doc, f"could not be read: {error[:100]}")
             continue

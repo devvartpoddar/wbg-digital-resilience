@@ -42,6 +42,8 @@ import time
 from threading import Lock
 
 from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared import http
+from wbg_portfolio.shared.spend import measured_cost
 from wbg_portfolio.decide import ask as asker
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import control_panel
@@ -294,7 +296,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
     if price is not None:
         basis = f"measured: US${price:.6f} an item"
     elif todo:
-        price, basis = openrouter.measured_cost(conn, stage, mdl)
+        price, basis = measured_cost(conn, stage, mdl)
     else:
         basis = "nothing to ask"
     stats = {"stored": sum(1 for k, v in have.items() if k not in legacy), "to_ask": len(todo),
@@ -313,13 +315,13 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
             for _ in range(EMPTY_TRIES):
                 try:
                     r = openrouter.post(PATH, body, api_key, timeout=120)
-                except openrouter.Refused as exc:
+                except http.Refused as exc:
                     exc.items = [key]
                     raise
                 try:
                     text = r["choices"][0]["message"]["content"]
                 except (KeyError, IndexError, TypeError):
-                    raise openrouter.Transport(f"reply has no message: {str(r)[:200]}")
+                    raise http.Transport(f"reply has no message: {str(r)[:200]}")
                 cost += cost_of(r, sent[key], text, q, request)
                 if isinstance(text, str) and text.strip():
                     break

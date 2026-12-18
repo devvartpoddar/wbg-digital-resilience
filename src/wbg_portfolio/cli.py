@@ -117,6 +117,7 @@ def _check(args, data, conn):
 def grade(args, data, conn):
     """check grade: the graders' answers for a drawn sample (paid: --max-spend), or the person's file."""
     from wbg_portfolio.shared import openrouter
+    from wbg_portfolio.shared.spend import close_window, open_window
     from wbg_portfolio.shared import db
     from wbg_portfolio.evaluate import graders
     if args.export_for_person is not None:
@@ -131,12 +132,12 @@ def grade(args, data, conn):
         if args.max_spend is None:
             raise SystemExit("check grade: the graders are paid; give --max-spend <US$> (what you expect it to "
                              "cost), or --dry-run for the estimate")
-        print(openrouter.open_window(data, command, args.max_spend), flush=True)
+        print(open_window(data, command, args.max_spend), flush=True)
     ok = graders.grade(conn, data, args.seed, args.graders, api_key="" if args.dry_run else openrouter.key(),
                        dry_run=args.dry_run, workers=args.workers)
     pipeline.refused_report()
     if ok and not args.dry_run:
-        openrouter.close_window(data, command)
+        close_window(data, command)
     return 0 if ok or args.dry_run else 1
 
 

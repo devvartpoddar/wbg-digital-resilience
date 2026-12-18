@@ -2,8 +2,9 @@
 import glob, hashlib, os, re
 
 from wbg_portfolio.publish import postgres, schema as S
-from wbg_portfolio.shared import db, join_keys
-from wbg_portfolio.shared.files import file_sha256
+from wbg_portfolio.shared import db
+from wbg_portfolio.shared import join_keys
+from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import REPO as ROOT
 
 

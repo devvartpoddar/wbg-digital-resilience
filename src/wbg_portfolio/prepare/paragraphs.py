@@ -16,12 +16,13 @@ from collections import Counter
 
 from wbg_portfolio.shared.paths import data_root, file_sha256, where  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
-from wbg_portfolio.shared.files import read_csv, sha_text, write_csv  # noqa: E402
+from wbg_portfolio.shared import long_steps  # noqa: E402
+from wbg_portfolio.shared.files import read_csv, sha_text, write_csv
 from wbg_portfolio.prepare.pdf_layout import SECTION_TITLE_MAX_CHARS  # noqa: E402
 from wbg_portfolio.prepare.text_rules import TOKEN, ROMAN, annex_match  # noqa: E402
-from wbg_portfolio.shared.join_keys import project_parts, project_at  # noqa: E402
+from wbg_portfolio.prepare.document_projects import project_parts, project_at
 
-# Which project each stretch of a document belongs to (join_keys.project_parts): one part holding
+# Which project each stretch of a document belongs to (document_projects.project_parts): one part holding
 # the interface's listing, or a combined document split at its data sheets.
 DOC_PART_COLS = ["doc_id", "part", "char_start", "char_end", "project_ids", "assigned_by",
                  "listed_project_ids"]
@@ -121,7 +122,7 @@ def parser_version():
 
 
 def _layout_job(path):
-    """Read one PDF by layout (run in a child process, files.limited)."""
+    """Read one PDF by layout (run in a child process, long_steps.limited)."""
     import pdfplumber
     from wbg_portfolio.prepare import pdf_layout
     raw = []
@@ -134,7 +135,7 @@ def layout_cached(data, docs, workers):
     """{doc_id: (text, spans, stats, error, raw)} for every document with a PDF;
     raw is the PDF's text as read, before cleaning.
 
-    Each PDF is read in a child process with a time limit (files.limited, files.pdf_seconds),
+    Each PDF is read in a child process with a time limit (long_steps.limited, long_steps.pdf_seconds),
     up to `workers` at once, and its read is cached as soon as it finishes, so a stop keeps
     every PDF already read. A PDF that cannot be read or is not read in time is reported with
     its error and tried again on the next run; a steady "n of total" line is logged."""
@@ -159,10 +160,10 @@ def layout_cached(data, docs, workers):
                 continue
         todo.append((doc["doc_id"], pdf, sha, cache))
     if todo:
-        files.say(f"  reading {len(todo)} PDFs with {workers} workers ({len(out)} cached)")
-        progress = files.Progress("  clean: PDFs read", len(todo))
-        for (did, pdf, sha, cache), got, err in files.limited(
-                lambda t: _layout_job(t[1]), todo, lambda t: files.pdf_seconds(t[1]), workers):
+        long_steps.say(f"  reading {len(todo)} PDFs with {workers} workers ({len(out)} cached)")
+        progress = long_steps.Progress("  clean: PDFs read", len(todo))
+        for (did, pdf, sha, cache), got, err in long_steps.limited(
+                lambda t: _layout_job(t[1]), todo, lambda t: long_steps.pdf_seconds(t[1]), workers):
             if err:
                 # Not cached: a failed read may be the box, not the PDF (memory, a half-
                 # written file), and is tried again.
@@ -258,7 +259,7 @@ def main():
         staged.append((os.path.join(clean_dir, f"{did}.txt"), clean))
 
         # Which project each stretch of the document belongs to: a combined appraisal
-        # document is split at its data sheets (shared/join_keys.py).
+        # document is split at its data sheets (prepare/document_projects.py).
         parts = project_parts(clean, doc["project_ids"], doc.get("doc_kind"))
         for k, (start, end, owners, how) in enumerate(parts, 1):
             doc_parts.append({"doc_id": did, "part": k, "char_start": start,
@@ -409,4 +410,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(files.exit_status(main()))
+    sys.exit(long_steps.exit_status(main()))

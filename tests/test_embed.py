@@ -1,5 +1,5 @@
 """The embedding run on a synthetic, invented corpus with no network: an autouse
-fixture replaces requests inside src/wbg_portfolio/shared/openrouter.py with an object that fails on any use,
+fixture replaces requests inside src/wbg_portfolio/shared/http.py with an object that fails on any use,
 so everything outside embed_texts() runs against a stub and the transport seam is
 what the suite proves.
 """
@@ -14,7 +14,8 @@ import numpy
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
-from wbg_portfolio.shared import openrouter  # noqa: E402
+from wbg_portfolio.shared import http, openrouter  # noqa: E402
+from wbg_portfolio.shared.spend import CapReached  # noqa: E402
 from wbg_portfolio.search import embed as E  # noqa: E402
 
 DIM = 8
@@ -49,7 +50,7 @@ class _NoNetwork:
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    monkeypatch.setattr(openrouter, "requests", _NoNetwork())
+    monkeypatch.setattr(http, "requests", _NoNetwork())
     monkeypatch.setenv(openrouter.KEY_VAR, FAKE_KEY)
 
 
@@ -518,8 +519,8 @@ def test_the_embeddings_request_pins_the_provider_and_retries_by_status(monkeypa
         def request(self, method, url, **kw):
             sent.append((method, url, kw["json"]))
             return answers.pop(0)
-    monkeypatch.setattr(openrouter, "requests", Net())
-    monkeypatch.setattr(openrouter.time, "sleep", lambda s: None)
+    monkeypatch.setattr(http, "requests", Net())
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
     vecs, meta = E.embed_texts(["a"], model=MODEL, api_key=FAKE_KEY, dimensions=DIM)
     assert vecs == [[1.0]] and meta["tokens"] == 3 and len(sent) == 2
     assert sent[0][1] == E.DEFAULT_BASE + "/embeddings"
@@ -596,7 +597,7 @@ def test_the_cap_stops_embedding_before_a_request_and_the_ledger_holds_what_was_
     monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000000001")
     stub = Stub()
-    with pytest.raises(openrouter.CapReached):
+    with pytest.raises(CapReached):
         run(corpus, stub, monkeypatch)
     assert stub.calls == []
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "1")

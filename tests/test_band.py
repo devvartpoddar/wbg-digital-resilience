@@ -170,18 +170,19 @@ def test_the_chat_asker_never_updates_or_deletes_an_answer_row(pg, fake_chat):
 
 def test_a_request_that_fails_is_counted_and_nothing_is_invented(pg, fake_chat, monkeypatch):
     from wbg_portfolio.shared import openrouter
+    from wbg_portfolio.shared import http
 
     def down(path, b, key, **kw):
-        raise openrouter.Transport("HTTP 503")
+        raise http.Transport("HTTP 503")
     monkeypatch.setattr(openrouter, "post", down)
     got, st = chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
     assert got == {} and len(st["failures"]) == 1
 
 
 def test_the_spend_cap_stops_a_chat_step_before_it_asks(pg, fake_chat, monkeypatch):
-    from wbg_portfolio.shared import openrouter
+    from wbg_portfolio.shared.spend import CapReached
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000001")
-    with pytest.raises(openrouter.CapReached):
+    with pytest.raises(CapReached):
         chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
     assert not fake_chat.calls
 

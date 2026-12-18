@@ -6,7 +6,7 @@ import json
 import pytest
 
 from helpers import QUIET, first_pass, looks
-from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared import http
 from wbg_portfolio.decide import kept
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import db
@@ -113,7 +113,7 @@ def test_a_failed_request_leaves_the_file_and_the_rows_as_the_last_run_left_them
 
     def failing(p):
         if PLACE in p and "OTH.drills" in p:
-            raise openrouter.Transport("the provider is down")
+            raise http.Transport("the provider is down")
         return answer(p)
     loop.reply = failing
     assert types.place_types(pg, corpus, c, "cra", api_key="k", **QUIET) is None

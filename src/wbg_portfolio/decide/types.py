@@ -10,7 +10,8 @@ from collections import defaultdict
 
 from wbg_portfolio.decide import ask, kept, scores
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.shared import control_panel, labels, openrouter
+from wbg_portfolio.shared import control_panel, labels
+from wbg_portfolio.shared import http
 from wbg_portfolio.shared.paths import where
 
 
@@ -84,7 +85,7 @@ def generate(conn, prompt, api_key, dry_run, stage="types:generate", label_set="
     through the chat asker like every chat question: the chat model (second.model), the same answer
     store (keyed on the prompt and the model), the spend cap and ledger, an empty reply asked again. Its
     own request size (chat.GENERATE_REQUEST), so a long proposal is never cut. Returns the text; None on
-    a dry run with nothing stored; openrouter.Transport when the request failed or was refused."""
+    a dry run with nothing stored; http.Transport when the request failed or was refused."""
     from wbg_portfolio.decide import chat
     mdl = chat.model()
     state, q = {"prompt": prompt}, {"type": "generate", "model": mdl}
@@ -94,7 +95,7 @@ def generate(conn, prompt, api_key, dry_run, stage="types:generate", label_set="
         return got["g"]["text"]
     if dry_run:
         return None
-    raise openrouter.Transport("; ".join(st["failures"][:1]) or "the provider refused it or gave no usable reply")
+    raise http.Transport("; ".join(st["failures"][:1]) or "the provider refused it or gave no usable reply")
 
 
 def parse_types(text, allow_empty=False):
@@ -104,16 +105,16 @@ def parse_types(text, allow_empty=False):
     except (ValueError, KeyError, TypeError):
         types = None
     if types is None:
-        raise openrouter.Transport(f"completion is not the expected JSON: {(text or '')[:200]}")
+        raise http.Transport(f"completion is not the expected JSON: {(text or '')[:200]}")
     out = []
     for t in types:
         if not all(k in t for k in ("type_id", "type_name", "definition")):
-            raise openrouter.Transport(f"a type lacks a field: {t}")
+            raise http.Transport(f"a type lacks a field: {t}")
         out.append({"type_id": re.sub(r"[^a-z0-9_]+", "_", str(t["type_id"]).lower()).strip("_"),
                     "type_name": " ".join(str(t["type_name"]).split()),
                     "definition": " ".join(str(t["definition"]).split())})
     if not out and not allow_empty:
-        raise openrouter.Transport("no types proposed")
+        raise http.Transport("no types proposed")
     return out
 
 
@@ -143,7 +144,7 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, m
                                    units=listing)
     try:
         text = generate(conn, prompt, api_key, dry_run, label_set=name, log=log)
-    except openrouter.Transport as exc:
+    except http.Transport as exc:
         log(f"{name}: proposal request failed ({str(exc)[:120]}); no types proposed")
         return None
     if text is None:
@@ -151,7 +152,7 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, m
         return None
     try:
         found = parse_types(text)
-    except openrouter.Transport as exc:
+    except http.Transport as exc:
         log(f"{name}: the proposal is not usable ({str(exc)[:120]}); no types proposed")
         return None
     rows = [{"measure_id": name, "type_id": t["type_id"], "type_name": t["type_name"],
@@ -252,7 +253,7 @@ def _propose_oth(conn, corpus, name, lab, units, listed, source, seed, api_key, 
         units="\n".join(f"{i}. {' '.join(corpus.texts[u].split())}" for i, u in enumerate(chosen, 1)))
     try:
         found = parse_types(generate(conn, prompt, api_key, False, label_set=name, log=log), allow_empty=True)
-    except openrouter.Transport as exc:
+    except http.Transport as exc:
         # a request that failed or a reply that is not the JSON asked for proposes nothing
         log(f"  {name}: type proposal not usable ({str(exc)[:120]}); none proposed this run")
         return None

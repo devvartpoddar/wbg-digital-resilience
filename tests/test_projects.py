@@ -98,14 +98,14 @@ class _Resp:
 
 
 def _serve(monkeypatch, answers):
-    from wbg_portfolio.shared import openrouter
+    from wbg_portfolio.shared import http
     seen = []
 
     def fake(method, url, **kw):
         seen.append(url)
         return answers.pop(0)
-    monkeypatch.setattr(openrouter.requests, "request", fake)
-    monkeypatch.setattr(openrouter.time, "sleep", lambda s: None)
+    monkeypatch.setattr(http.requests, "request", fake)
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
     return seen
 
 
@@ -118,10 +118,10 @@ def test_a_redirect_to_http_is_upgraded_and_throttling_is_asked_again(monkeypatc
 
 
 def test_a_missing_document_is_not_asked_again(monkeypatch):
-    from wbg_portfolio.shared import openrouter
+    from wbg_portfolio.shared import http
     from wbg_portfolio.fetch import documents
     seen = _serve(monkeypatch, [_Resp(404), _Resp(200)])
-    with pytest.raises(openrouter.Refused):
+    with pytest.raises(http.Refused):
         documents.get("https://a.example/gone")
     assert len(seen) == 1
 

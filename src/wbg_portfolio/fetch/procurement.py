@@ -22,7 +22,8 @@ from wbg_portfolio.fetch import plan_table                                     #
 from wbg_portfolio.fetch.documents import (get, now_stamp, read_cohort, write_atomic,  # noqa: E402
                                  complete_pdf)
 from wbg_portfolio.shared import files  # noqa: E402
-from wbg_portfolio.shared.files import read_csv, sha_text, write_csv  # noqa: E402
+from wbg_portfolio.shared import long_steps  # noqa: E402
+from wbg_portfolio.shared.files import read_csv, sha_text, write_csv
 from wbg_portfolio.shared.dates import iso_date                    # noqa: E402
 from wbg_portfolio.prepare.packages import (                        # noqa: E402
     STATUS_MAP, METHOD_TEXT, fold_chars,
@@ -689,7 +690,7 @@ def fetch_plan_pdfs(tasks, data, log, refresh, delay, workers, referenced=None):
     if not jobs:
         return out
     os.makedirs(pdf_dir, exist_ok=True)
-    progress = files.Progress("  plan PDFs", len(jobs), retry=FETCH_RETRY)
+    progress = long_steps.Progress("  plan PDFs", len(jobs), retry=FETCH_RETRY)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(_fetch_plan_pdf, os.path.join(pdf_dir, f"{d['doc_id']}.pdf"),
                                d["pdfurl"], refresh, delay): (pid, d) for pid, d in jobs}
@@ -834,7 +835,7 @@ def _collect(projects, data, folder, refresh, delay, fetch, to_row):
     raw_dir = where(data, folder)
     os.makedirs(raw_dir, exist_ok=True)
     rows, failures = [], []
-    progress = files.Progress(f"  {folder}", len(projects), retry=FETCH_RETRY)
+    progress = long_steps.Progress(f"  {folder}", len(projects), retry=FETCH_RETRY)
     for proj in projects:
         pid = proj["project_id"]
         try:

@@ -15,7 +15,7 @@ from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.publish import postgres, schema as S, views
 from wbg_portfolio.shared import control_panel, db, labels
-from wbg_portfolio.shared.files import file_sha256
+from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import where
 
 

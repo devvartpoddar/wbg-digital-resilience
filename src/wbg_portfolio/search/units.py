@@ -150,7 +150,7 @@ def _same_text(text):
     return " ".join(WORD.findall(text.lower()))
 
 
-from wbg_portfolio.shared.files import read_csv as _read  # noqa: E402
+from wbg_portfolio.shared.files import read_csv as _read
 
 
 def component_keys(data):

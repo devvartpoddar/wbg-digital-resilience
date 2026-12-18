@@ -1,5 +1,5 @@
 """A paid answer is never lost, never paid for twice and never blocks a run
-(src/wbg_portfolio/decide/ask.py, decide/chat.py, shared/openrouter.py): each answer is committed as it arrives, a batch with a bad
+(src/wbg_portfolio/decide/ask.py, decide/chat.py, shared/spend.py): each answer is committed as it arrives, a batch with a bad
 answer keeps its good ones, a refused item is skipped, an empty reply is retried, repeated states are
 asked once."""
 import json
@@ -7,6 +7,7 @@ import json
 import pytest
 
 from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared import http
 from wbg_portfolio.decide import ask
 from wbg_portfolio.decide import chat
 from wbg_portfolio.shared import db
@@ -96,7 +97,7 @@ def refuse_poison(monkeypatch, poison, status=400):
         sent.append(b)
         text = json.dumps(b["state"])
         if poison in text:
-            raise openrouter.Refused(f"HTTP {status} flagged", status=status)
+            raise http.Refused(f"HTTP {status} flagged", status=status)
         return {"model": "m", "usage": {"cost": 0.01}, "answers": good(b)}
     monkeypatch.setattr(openrouter, "post", post)
     return sent
@@ -125,15 +126,15 @@ def test_a_lone_refused_item_among_other_requests_is_skipped(pg, monkeypatch):
 @pytest.mark.parametrize("status", [401, 402])
 def test_a_bad_key_or_no_credit_stops_the_run(pg, monkeypatch, status):
     refuse_poison(monkeypatch, "", status=status)
-    with pytest.raises(openrouter.Refused):
+    with pytest.raises(http.Refused):
         ask.ask(pg, "m", items(4), stage="t", api_key="k", batch=10, **QUIET)
 
 
 def test_a_refusal_of_everything_is_a_refusal_of_the_request_and_stops_the_run(pg, monkeypatch):
     refuse_poison(monkeypatch, "", status=400)             # a bad model: nothing is ever answered
-    with pytest.raises(openrouter.Refused):
+    with pytest.raises(http.Refused):
         ask.ask(pg, "m", items(6), stage="t", api_key="k", batch=0, workers=1, **QUIET)
-    with pytest.raises(openrouter.Refused):
+    with pytest.raises(http.Refused):
         ask.ask(pg, "m", items(6), stage="t", api_key="k", batch=10, **QUIET)
 
 
@@ -144,13 +145,13 @@ def test_a_refused_chat_item_is_skipped_and_one_refused_everywhere_stops(pg, fak
 
     def post(path, b, key, **kw):
         if "s2" in b["messages"][0]["content"]:
-            raise openrouter.Refused("HTTP 400 flagged", status=400)
+            raise http.Refused("HTTP 400 flagged", status=400)
         return inner(path, b, key, **kw)
     monkeypatch.setattr(openrouter, "post", post)
     got, st = chat.ask(pg, its, stage="t", api_key="k", workers=1, **QUIET)
     assert sorted(got) == ["u0", "u1", "u3", "u4"] and st["refused"] == ["u2"]
-    monkeypatch.setattr(openrouter, "post", lambda *a, **k: (_ for _ in ()).throw(openrouter.Refused("HTTP 404", status=404)))
-    with pytest.raises(openrouter.Refused):
+    monkeypatch.setattr(openrouter, "post", lambda *a, **k: (_ for _ in ()).throw(http.Refused("HTTP 404", status=404)))
+    with pytest.raises(http.Refused):
         chat.ask(pg, [(f"v{i}", {"sentence": f"x{i}"}, q) for i in range(5)], stage="t", api_key="k",
                  workers=1, **QUIET)
 
@@ -207,7 +208,7 @@ def test_a_refused_sentence_does_not_stop_the_funnel_and_is_left_unscored(pg, co
 
     def post(path, b, key, **kw):
         if "The road will be widened" in json.dumps(b["state"]):
-            raise openrouter.Refused("HTTP 403 flagged", status=403)
+            raise http.Refused("HTTP 403 flagged", status=403)
         return inner(path, b, key, **kw)
     monkeypatch.setattr(openrouter, "post", post)
     out = funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None)

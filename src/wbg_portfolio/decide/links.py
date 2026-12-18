@@ -15,7 +15,9 @@ from wbg_portfolio.decide import ask, asset_map, kept, scores
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import included_projects
 from wbg_portfolio.search import embed, score as search
-from wbg_portfolio.shared import control_panel, join_keys, labels, openrouter
+from wbg_portfolio.shared import control_panel, labels
+from wbg_portfolio.shared import join_keys
+from wbg_portfolio.shared.spend import Spend
 from wbg_portfolio.shared.paths import where
 
 
@@ -213,7 +215,7 @@ def package_vectors(conn, data, packages, api_key, log, dry_run=False):
                 raise SystemExit(f"link: {len(todo)} package description(s) are not embedded yet and no key is set")
             log(f"link: {len(todo)} package description(s) are not embedded yet; a dry run does not embed them")
         else:
-            with openrouter.Spend(conn, "link:embed", "", model) as sp:
+            with Spend(conn, "link:embed", "", model) as sp:
                 sp.check(sum(len(unique[s]) for s in todo) / 4 / 1e6 * embed.PRICE_PER_MTOK,
                          "estimate from the descriptions' length")
                 _, failures = embed.fetch_missing(todo, unique, root, dim, model=model, api_key=api_key,

@@ -16,10 +16,11 @@ import unicodedata
 from collections import Counter, defaultdict
 
 from wbg_portfolio.shared import files  # noqa: E402
+from wbg_portfolio.shared import long_steps  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 
 from wbg_portfolio.prepare.text_rules import fold_chars                       # noqa: E402
-from wbg_portfolio.shared.join_keys import name_key, normal_number, COMPONENT_PREFIX   # noqa: E402
+from wbg_portfolio.shared.join_keys import name_key, normal_number, COMPONENT_PREFIX
 from wbg_portfolio.shared.dates import iso_date                                # noqa: E402
 from wbg_portfolio.fetch import plan_table                                        # noqa: E402
 from wbg_portfolio.prepare import spacing                                              # noqa: E402
@@ -1063,4 +1064,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(files.exit_status(main()))
+    sys.exit(long_steps.exit_status(main()))

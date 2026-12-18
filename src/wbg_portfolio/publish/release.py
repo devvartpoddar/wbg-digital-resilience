@@ -50,7 +50,7 @@ INDEX_COLS = ["release_id", "created_at", "commit", "code_dirty", "paragraphs", 
               "notices", "awards", "sentences_embedded", "search_runs", "classify_runs"]
 
 
-from wbg_portfolio.shared.files import file_sha256 as sha256_file  # noqa: E402
+from wbg_portfolio.shared.paths import file_sha256 as sha256_file  # noqa: E402
 
 
 def _rows(path):

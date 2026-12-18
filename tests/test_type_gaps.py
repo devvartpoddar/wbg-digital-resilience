@@ -7,7 +7,7 @@ import os
 import pytest
 
 from helpers import QUIET, first_pass, looks
-from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared.spend import CapReached
 from wbg_portfolio.decide import chat
 from wbg_portfolio.decide import kept
 from wbg_portfolio.decide import types
@@ -74,7 +74,7 @@ def test_the_spend_cap_stops_the_proposal_before_it_is_asked(pg, corpus, gaps, f
     c = ready(pg, corpus)
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.000001")
     monkeypatch.setenv("WBG_SPEND_SINCE", "2999-01-01")
-    with pytest.raises(openrouter.CapReached):
+    with pytest.raises(CapReached):
         types.types(pg, corpus, c, "cra", api_key="k", **QUIET)
     assert not gen_calls(gaps)
 

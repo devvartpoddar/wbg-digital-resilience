@@ -17,7 +17,7 @@ import argparse, csv, os, re, sys, unicodedata
 from collections import Counter, defaultdict
 
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
-from wbg_portfolio.shared.files import read_csv  # noqa: E402
+from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.prepare.packages import norm_ref, REF_INLINE  # noqa: E402
 from wbg_portfolio.prepare import spacing  # noqa: E402
 

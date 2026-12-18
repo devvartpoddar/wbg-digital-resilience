@@ -16,9 +16,10 @@ from collections import Counter, defaultdict
 
 from wbg_portfolio.shared.paths import data_root, file_sha256, where  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
-from wbg_portfolio.shared.files import write_csv  # noqa: E402
-from wbg_portfolio.shared.join_keys import (name_key, project_parts, project_at, number_key,  # noqa: E402
-                                normal_number, uses_roman, COMPONENT_PREFIX, ROMAN, same_component)
+from wbg_portfolio.shared import long_steps  # noqa: E402
+from wbg_portfolio.shared.files import write_csv
+from wbg_portfolio.prepare.document_projects import project_parts, project_at
+from wbg_portfolio.shared.join_keys import name_key, number_key, normal_number, uses_roman, COMPONENT_PREFIX, ROMAN, same_component
 from wbg_portfolio.prepare.pdf_layout import _title_line  # noqa: E402
 
 COMP_WORD = r"(?:Component|Composante|Componente|Komponen)"
@@ -666,7 +667,7 @@ def number_by_name(rows):
 
 def _documents(data, docs, paras):
     """For each document and each operation it covers (a combined document is split at its data
-    sheets, join_keys.project_parts): (doc id, document row, its paragraph rows, its cleaned text,
+    sheets, document_projects.project_parts): (doc id, document row, its paragraph rows, its cleaned text,
     the parts, the row base, the operation's project ids, the pages holding a component table,
     the cache key of that read, the PDF's path)."""
     for did in sorted(docs):
@@ -720,15 +721,15 @@ def main():
         cache = {}
 
     # The component tables to read from the PDFs, each in a child process with a time limit
-    # (files.limited); the cache is written as each is read, so a stop keeps them. A read that
+    # (long_steps.limited); the cache is written as each is read, so a stop keeps them. A read that
     # fails or runs out of time is reported, finds nothing this run and is tried again next run.
     todo = {}
     for did, *_, pages, key, pdf_path in _documents(args.data, docs, paras):
         if pages and os.path.exists(pdf_path) and key not in cache:
             todo.setdefault(key, (pdf_path, pages, did))
-    progress = files.Progress("components: PDF tables read", len(todo))
-    for key, found, err in files.limited(lambda k: read_table_pages(*todo[k][:2]), sorted(todo),
-                                          lambda k: files.pdf_seconds(todo[k][0])):
+    progress = long_steps.Progress("components: PDF tables read", len(todo))
+    for key, found, err in long_steps.limited(lambda k: read_table_pages(*todo[k][:2]), sorted(todo),
+                                          lambda k: long_steps.pdf_seconds(todo[k][0])):
         if err:
             progress.skip(todo[key][2], err[:120])
             continue
@@ -797,4 +798,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(files.exit_status(main()))
+    sys.exit(long_steps.exit_status(main()))

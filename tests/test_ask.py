@@ -98,6 +98,7 @@ def test_an_answer_in_the_old_file_store_is_read_once_and_copied(pg, fake_model,
 
 def test_a_refusal_stops_and_records_the_spend_so_far(pg, monkeypatch):
     from wbg_portfolio.shared import openrouter
+    from wbg_portfolio.shared import http
     n = [0]
 
     def post(path, b, key, **kw):
@@ -106,18 +107,18 @@ def test_a_refusal_stops_and_records_the_spend_so_far(pg, monkeypatch):
             return {"model": "m", "usage": {"cost": 0.01}, "answers": {
                 bq: {"type": "score", "probabilities": {"0": 1, "1": 0, "2": 0, "3": 0}}
                 for bq in b["questions"]}}
-        raise openrouter.Refused("HTTP 401")
+        raise http.Refused("HTTP 401")
     monkeypatch.setattr(openrouter, "post", post)
-    with pytest.raises(openrouter.Refused):
+    with pytest.raises(http.Refused):
         ask.ask(pg, "m", items(2), stage="t", api_key="k", batch=0, workers=1, log=lambda *_: None)
     assert db.one(pg, f"SELECT calls FROM {db.STORE}.spend")[0] == 1
 
 
 def test_the_spend_cap_stops_before_a_step_that_would_pass_it(pg, fake_model, monkeypatch):
-    from wbg_portfolio.shared import openrouter
+    from wbg_portfolio.shared.spend import CapReached
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000001")
     monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01")
-    with pytest.raises(openrouter.CapReached):
+    with pytest.raises(CapReached):
         ask.ask(pg, "m", items(2), stage="t", api_key="k", batch=10, log=lambda *_: None)
     assert not fake_model
 

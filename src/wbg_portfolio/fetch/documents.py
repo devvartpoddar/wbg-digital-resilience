@@ -10,8 +10,8 @@ Resumable: a PDF already on disk is not fetched again.
 import argparse, csv, os, re, sys, time
 import urllib.parse
 
-from wbg_portfolio.shared import openrouter  # noqa: E402
-from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv  # noqa: E402,F401
+from wbg_portfolio.shared import http  # noqa: E402
+from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 WDS = "https://search.worldbank.org/api/v3/wds"
 
@@ -52,18 +52,18 @@ PDF_TAIL = 2048
 
 
 def get(url, *, timeout=60, tries=6):
-    """GET through openrouter.request, following redirects here so an http://
+    """GET through http.request, following redirects here so an http://
     Location is upgraded to https: the proxy refuses plain http and answers
     with a 403 page that would be stored as the document."""
     for _ in range(MAX_REDIRECTS):
-        r = openrouter.request("GET", url, timeout=timeout, tries=tries, retry=RETRY,
+        r = http.request("GET", url, timeout=timeout, tries=tries, retry=RETRY,
                         headers=HEADERS, allow_redirects=False)
         if r.status_code not in REDIRECTS:
             return r
         url = urllib.parse.urljoin(url, r.headers.get("location", ""))
         if url.startswith("http://"):
             url = "https://" + url[len("http://"):]
-    raise openrouter.Transport(f"too many redirects from {url}")
+    raise http.Transport(f"too many redirects from {url}")
 
 
 def now_stamp():

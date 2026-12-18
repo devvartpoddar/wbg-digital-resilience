@@ -18,7 +18,10 @@ import numpy
 
 from wbg_portfolio.shared.paths import REPO as ROOT
 from wbg_portfolio.shared import openrouter  # noqa: E402
+from wbg_portfolio.shared import http  # noqa: E402
+from wbg_portfolio.shared.spend import CapReached, Spend  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
+from wbg_portfolio.shared import long_steps  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.search import units  # noqa: E402
 
@@ -80,13 +83,13 @@ def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, dimensions=None
     if dimensions:
         payload["dimensions"] = dimensions
     try:
-        r = openrouter.request("POST", url, json=payload, timeout=timeout, tries=tries,
+        r = http.request("POST", url, json=payload, timeout=timeout, tries=tries,
                         headers={**openrouter.OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
                                  "Content-Type": "application/json"})
-    except openrouter.Refused as exc:
+    except http.Refused as exc:
         # Bad key, bad model, bad payload: retrying changes nothing.
         raise SystemExit(f"embed: {exc}") from None
-    except (openrouter.Transport, OSError) as exc:
+    except (http.Transport, OSError) as exc:
         raise TransportError(str(exc)[:500]) from None
     return _parse(r, len(texts), model)
 
@@ -304,7 +307,7 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
 def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
                   workers=EMBED_WORKERS, spend=None):
     """Embed and cache every text in todo, several requests in flight at
-    once; each request's cost goes into `spend` (an openrouter.Spend) as it is paid.
+    once; each request's cost goes into `spend` (an spend.Spend) as it is paid.
     Returns (stats, failures)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     stats = {"requests": 0, "tokens": 0, "stored": 0, "retried_singly": 0}
@@ -315,7 +318,7 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
         futures = [pool.submit(_embed_batch, n, len(batches), batch, unique, root, dim,
                                model=model, api_key=api_key, base_url=base_url, log=log)
                    for n, batch in enumerate(batches, 1)]
-        progress = files.Progress("  embed: requests", len(batches), log)
+        progress = long_steps.Progress("  embed: requests", len(batches), log)
         counted = set()
         for f in as_completed(futures):
             counted.add(f)
@@ -323,7 +326,7 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
             if spend is not None and r:
                 try:
                     spend.add(t / 1e6 * PRICE_PER_MTOK, calls=r)
-                except openrouter.CapReached:
+                except CapReached:
                     pool.shutdown(wait=True, cancel_futures=True)       # nothing more is asked
                     for g in futures:                                   # what was in flight is paid: record it
                         if g not in counted and g.done() and not g.cancelled() and g.exception() is None:
@@ -463,7 +466,7 @@ def main():
         # request is paid, so a stop keeps the record of what was spent.
         with db.connect() as conn:
             db.ensure(conn)
-            with openrouter.Spend(conn, "embed", args.unit, args.model) as sp:
+            with Spend(conn, "embed", args.unit, args.model) as sp:
                 sp.check(hi / 1e6 * PRICE_PER_MTOK)
                 stats, failures = fetch_missing(todo, unique, root, args.dim,
                                                 model=args.model, api_key=api_key,

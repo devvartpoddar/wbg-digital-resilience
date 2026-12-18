@@ -1,4 +1,4 @@
-"""The spend cap (src/wbg_portfolio/shared/openrouter.py, decide/ask.py, decide/chat.py): a chat step is estimated from the ledger's
+"""The spend cap (src/wbg_portfolio/shared/spend.py, decide/ask.py, decide/chat.py): a chat step is estimated from the ledger's
 measured cost per request where there is one, else from the upper bound, and the log says which; the
 cost of requests in flight when the cap is reached still reaches the ledger; a package description's
 embedding is in the ledger and under the cap. The fake models only."""
@@ -7,7 +7,8 @@ import time
 
 import pytest
 
-from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared import http
+from wbg_portfolio.shared.spend import CapReached
 from wbg_portfolio.decide import ask
 from wbg_portfolio.decide import chat
 from wbg_portfolio.shared import db
@@ -63,7 +64,7 @@ def test_requests_in_flight_when_the_cap_is_reached_reach_the_ledger(pg, monkeyp
     stats = {"estimate_usd": 0.0, "failures": []}
     timer = threading.Timer(0.3, gate.set)
     timer.start()
-    with pytest.raises(openrouter.CapReached):
+    with pytest.raises(CapReached):
         ask.run_requests(pg, "m", [(i,) for i in range(4)], one, stats, stage="t", label_set="", api_key="k",
                          workers=4, **QUIET)
     total = db.one(pg, f"SELECT sum(cost_usd), sum(calls) FROM {db.STORE}.spend WHERE stage = 't'")
@@ -75,7 +76,7 @@ def test_what_a_split_batch_paid_before_it_failed_reaches_the_ledger(pg, monkeyp
 
     def one(i):
         if i == 1:                          # a refused batch asked item by item: two answered, then a failure
-            exc = openrouter.Transport("HTTP 502")
+            exc = http.Transport("HTTP 502")
             exc.paid = 0.5
             raise exc
         return 0.25
@@ -111,7 +112,7 @@ def test_a_package_description_embedding_is_in_the_ledger_and_under_the_cap(pg, 
     packages = [dict(p, text="A description never embedded", sha="f" * 64) for p in links.load_packages(corpus)[:1]]
     monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0")
-    with pytest.raises(openrouter.CapReached):
+    with pytest.raises(CapReached):
         links.package_vectors(pg, corpus, packages, "k", lambda *_: None)
 
     def fake_batch(n, total, batch, unique, root, dim, **kw):

@@ -16,7 +16,7 @@ import argparse, json, os, re, sys
 from wbg_portfolio.shared.paths import cohort_path, data_root, where  # noqa: E402
 from wbg_portfolio.fetch.documents import read_cohort  # noqa: E402
 from wbg_portfolio.shared.dates import iso_date  # noqa: E402
-from wbg_portfolio.shared.files import read_csv, write_csv  # noqa: E402
+from wbg_portfolio.shared.files import read_csv, write_csv
 
 COLS = ["project_id", "cohort_set", "sector", "in_projects_interface", "project_name", "status",
         "approval_date", "approval_fy", "closing_date", "region", "country_code",

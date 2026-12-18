@@ -20,7 +20,7 @@ editing a file people keep.
 import os
 from collections import Counter, defaultdict
 
-from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared.spend import cap_left
 from wbg_portfolio.decide import chat
 from wbg_portfolio.shared import files
 from wbg_portfolio.shared import db
@@ -156,7 +156,7 @@ def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, worke
     log(f"  estimate: about US${total:.2f} in all")
     if dry_run:
         return False
-    left = openrouter.cap_left(conn)
+    left = cap_left(conn)
     if left is not None and total > left and all(p is not None for _, p, _ in plan):
         raise SystemExit(f"check grade: the estimate (US${total:.2f}) is more than --max-spend leaves "
                          f"(US${max(left, 0):.2f}); nothing asked")
@@ -173,7 +173,7 @@ def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, worke
             ok = ok and not s1["failures"]
             price = measured_price(conn, g)
             _, st = _ask(conn, its, g, api_key="", dry_run=True, workers=workers, log=quiet, price=price, seed=seed)
-            left = openrouter.cap_left(conn)
+            left = cap_left(conn)
             log(f"  {g}: measured " + (f"US${price:.5f} an item" if price is not None else "no price (too few answers)")
                 + f"; {st['to_ask']:,} left to ask, about US${st['estimate_usd']:.2f}")
             if left is not None and st["estimate_usd"] > left:

@@ -386,7 +386,7 @@ def test_a_plan_that_never_finishes_is_skipped_and_the_rest_are_read(tmp_path, m
             _time.sleep(60)
         return [{"ref_printed": "A"}], 0
     monkeypatch.setattr(plan_pdf, "read_pdf", fake_read_pdf)
-    monkeypatch.setattr(plan_pdf.files, "pdf_seconds", lambda p: 1)
+    monkeypatch.setattr(plan_pdf.long_steps, "pdf_seconds", lambda p: 1)
     lines = []
     started = _time.time()
     out = plan_pdf.read_all(str(tmp_path), log=lines.append)

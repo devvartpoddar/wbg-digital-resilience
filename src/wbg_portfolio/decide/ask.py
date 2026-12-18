@@ -13,7 +13,7 @@ Postgres, so nothing already paid for is asked again.
 Each answer is committed as it is stored, so nothing paid for is lost to a crash. Items with the same state and
 question are asked once. A response with an incomplete answer keeps its complete ones (the cost is recorded once);
 a request the provider refuses is split into single items, and an item refused alone is recorded in
-<store>.refused and skipped (openrouter.Refused: a bad key, no credit or a run with no answer at all still stop it).
+<store>.refused and skipped (http.Refused: a bad key, no credit or a run with no answer at all still stop it).
 
 Batches: items sharing a question set go together, up to ask.batch_items a
 request and ask.batch_max_chars characters, ordered by the hash of their
@@ -27,7 +27,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 
 from wbg_portfolio.shared import openrouter
-from wbg_portfolio.shared import files
+from wbg_portfolio.shared import http
+from wbg_portfolio.shared.spend import CapReached, Spend
+from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
@@ -121,12 +123,12 @@ def _store(conn, model, rows, states, qs):
 def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, workers, log, tail=lambda: "",
                  lock=None):
     """The part every asker shares: check the cap against stats["estimate_usd"], run one(*job) for
-    each job on a pool, count the requests that failed (openrouter.Transport) in stats["failures"], stop
-    at the cap, log a steady "n of total" line (files.Progress), and keep the ledger row (openrouter.Spend)
+    each job on a pool, count the requests that failed (http.Transport) in stats["failures"], stop
+    at the cap, log a steady "n of total" line (long_steps.Progress), and keep the ledger row (spend.Spend)
     up to date as each request is paid. Sets stats calls, cost_usd and seconds. one(*job) returns
     what the request cost; `lock` is the lock one() holds while it writes to conn.
 
-    A refusal (openrouter.Refused) stops the run when it is about the whole request (a bad key, no credit, or
+    A refusal (http.Refused) stops the run when it is about the whole request (a bad key, no credit, or
     a refusal that does not say which item it is about). A refusal about one item (exc.items) is
     recorded in stats["refused"] and skipped, but only when the run has had at least one answer from
     the model, which shows the key and the model work; with none (three such refusals so far, or the
@@ -134,8 +136,8 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
     if not api_key:
         raise SystemExit(f"{stage}: no credential: set ${openrouter.KEY_VAR}")
     t0 = time.time()
-    progress = files.Progress(f"  {stage}: requests", len(jobs), log)
-    with openrouter.Spend(conn, stage, label_set, model, lock=lock) as spend:
+    progress = long_steps.Progress(f"  {stage}: requests", len(jobs), log)
+    with Spend(conn, stage, label_set, model, lock=lock) as spend:
         spend.check(stats["estimate_usd"], stats.get("estimate_basis", ""))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(one, *job) for job in jobs]
@@ -159,9 +161,9 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                     if paid:                     # part of a refused batch was answered and paid before it stopped
                         spend.add(paid, check=False)
                     spend.add(f.result())
-                except openrouter.Transport as exc:
+                except http.Transport as exc:
                     stats["failures"].append(str(exc)[:200])
-                except openrouter.Refused as exc:
+                except http.Refused as exc:
                     if not exc.fatal:
                         skipped.append(exc)
                         stats.setdefault("refused", []).extend(exc.items)
@@ -169,7 +171,7 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                     if exc.fatal or (spend.calls == 0 and len(skipped) >= 3):
                         stop()
                         raise
-                except openrouter.CapReached:
+                except CapReached:
                     stop()
                     raise
                 except BaseException:
@@ -276,9 +278,9 @@ def complete(answer, question):
 
 def split(response, b):
     """({batch qid: answer} for the complete answers, [batch qid] for the others) from one response;
-    openrouter.Transport when the response is not an object at all."""
+    http.Transport when the response is not an object at all."""
     if not isinstance(response, dict):
-        raise openrouter.Transport(f"response is not an object: {str(response)[:200]}")
+        raise http.Transport(f"response is not an object: {str(response)[:200]}")
     answers = response.get("answers") or {}
     ok = {qid: answers[qid] for qid, q in b["questions"].items() if complete(answers.get(qid), q)}
     return ok, [qid for qid in b["questions"] if qid not in ok]
@@ -404,7 +406,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
         def one(b, plan):
             try:
                 return send(b, plan)
-            except openrouter.Refused as exc:
+            except http.Refused as exc:
                 states_ = list(dict.fromkeys(p[0] for p in plan))
                 if exc.hard:
                     raise
@@ -426,7 +428,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                         try:
                             cost += send(sb, sub)
                             taken += 1
-                        except openrouter.Refused as e:
+                        except http.Refused as e:
                             if e.hard:
                                 raise
                             refused += [(p[0], p[2]) for p in sub]

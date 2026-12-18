@@ -19,6 +19,7 @@ import numpy
 
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared import openrouter  # noqa: E402
+from wbg_portfolio.shared.spend import Spend  # noqa: E402
 from wbg_portfolio.search import embed  # noqa: E402
 
 from wbg_portfolio.shared import labels  # noqa: E402
@@ -37,8 +38,9 @@ BLOCK = 20_000
 
 # ------------------------------------------------------------------ the labels
 
-from wbg_portfolio.shared.files import read_csv as _rows, file_sha256 as _sha_file  # noqa: E402
-from wbg_portfolio.shared.files import write_csv as _write  # noqa: E402
+from wbg_portfolio.shared.files import read_csv as _rows
+from wbg_portfolio.shared.paths import file_sha256 as _sha_file  # noqa: E402
+from wbg_portfolio.shared.files import write_csv as _write
 
 
 def _active(r):
@@ -166,7 +168,7 @@ def query_vectors(queries, data, model, dim, base_url, api_key, log=print):
         # Paid like the sentences' vectors: checked against --max-spend and in the ledger.
         with db.connect() as conn:
             db.ensure(conn)
-            with openrouter.Spend(conn, "search", "", model) as sp:
+            with Spend(conn, "search", "", model) as sp:
                 sp.check(sum(len(unique[s]) for s in todo) / 1e6 * embed.PRICE_PER_MTOK)
                 _stats, failures = embed.fetch_missing(todo, unique, root, dim, model=model,
                                                        api_key=api_key, base_url=base_url, log=log,

@@ -13,7 +13,10 @@ import datetime, json, os, subprocess, sys, time
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 
-from wbg_portfolio.shared import db, files, labels, openrouter, selection
+from wbg_portfolio.shared import db, labels, selection
+from wbg_portfolio.shared import long_steps
+from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared.spend import close_window, open_window
 from wbg_portfolio.shared.paths import PACKAGE, REPO, data_root, where
 from wbg_portfolio.prepare import state
 from wbg_portfolio.decide import ask, funnel, second_look
@@ -208,7 +211,7 @@ def _walk(this):
         if getattr(args, "max_spend", None) is None:
             raise SystemExit(f"run: {', '.join(paid)} can call a paid model; give --max-spend <US$> "
                              f"(what you expect it to cost), or --dry-run for the estimate")
-        print(openrouter.open_window(data, command, args.max_spend), flush=True)
+        print(open_window(data, command, args.max_spend), flush=True)
     this.key = "" if this.dry else openrouter.key()
     timings = []
     for stage in stages:
@@ -233,7 +236,7 @@ def _walk(this):
     if not this.dry:
         stage_times(data, t_all, timings)
         if paid:
-            openrouter.close_window(data, command)
+            close_window(data, command)
     return 0
 
 
@@ -334,7 +337,7 @@ def bring_up_to_date(sel=None, update=False, data=None, fetch=True, refresh_proj
                     record["stages"][name] = {"in": fp, "out": out}
                     state.save(data, record)
                 continue
-            if run_file(script, data=data) == files.PARTIAL:
+            if run_file(script, data=data) == long_steps.PARTIAL:
                 # Finished, but left items out (each named in its output): the next run runs it
                 # again, which reads only those items (the rest come from its caches).
                 print(f"-- {name}: some items were left out; this stage runs again next time", flush=True)
@@ -395,19 +398,19 @@ def _env(data):
 def run_file(script, *args, data, tail=0):
     """Run one stage's file. tail=N shows only the last N lines of its output (the
     defect counts print their whole report; it is in data/reports/ anyway). Returns 0, or
-    files.PARTIAL when the stage finished but left items out; any other failure
+    long_steps.PARTIAL when the stage finished but left items out; any other failure
     raises CalledProcessError."""
     env = _env(data)
     cmd = [*_stage_cmd(script), *args]
     print(f"== {script} {' '.join(args)}".rstrip(), flush=True)
     if not tail:
         code = subprocess.run(cmd, env=env, cwd=REPO).returncode
-        if code not in (0, files.PARTIAL):
+        if code not in (0, long_steps.PARTIAL):
             raise subprocess.CalledProcessError(code, cmd)
         return code
     done = subprocess.run(cmd, env=env, cwd=REPO, capture_output=True, text=True)
     print("\n".join(done.stdout.rstrip().splitlines()[-tail:]), flush=True)
-    if done.returncode not in (0, files.PARTIAL):
+    if done.returncode not in (0, long_steps.PARTIAL):
         sys.stderr.write(done.stderr)
         raise subprocess.CalledProcessError(done.returncode, cmd)
     return done.returncode

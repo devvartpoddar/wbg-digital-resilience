@@ -1,4 +1,4 @@
-"""What a long step needs to run unattended (files.Progress, files.limited,
+"""What a long step needs to run unattended (long_steps.Progress, long_steps.limited,
 files.write_atomic), the stages that use them, and the spend guard a restarted run relies on.
 Everything is invented; no model is called."""
 import json
@@ -7,16 +7,17 @@ import time
 
 import pytest
 
-from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared.spend import CapReached, Spend, cap_left, close_window, open_window
 from wbg_portfolio import cli, pipeline
 from wbg_portfolio.prepare import state
 from wbg_portfolio.shared import selection
 from wbg_portfolio.shared import files
+from wbg_portfolio.shared import long_steps
 
 
 @pytest.fixture(autouse=True)
 def no_skips_left(monkeypatch):
-    monkeypatch.setattr(files, "SKIPPED", [])
+    monkeypatch.setattr(long_steps, "SKIPPED", [])
 
 
 # ------------------------------------------------------------ the steady line
@@ -24,7 +25,7 @@ def no_skips_left(monkeypatch):
 def test_progress_says_n_of_total_on_the_first_item_then_once_a_minute_and_on_the_last():
     now = [0.0]
     lines = []
-    p = files.Progress("read", 5, lines.append, clock=lambda: now[0])
+    p = long_steps.Progress("read", 5, lines.append, clock=lambda: now[0])
     for t in (1, 2, 70, 80, 90):
         now[0] = t
         p.step("ok")
@@ -34,7 +35,7 @@ def test_progress_says_n_of_total_on_the_first_item_then_once_a_minute_and_on_th
 
 def test_progress_names_every_skipped_item_and_counts_them_at_the_end():
     lines = []
-    p = files.Progress("read", 3, lines.append)
+    p = long_steps.Progress("read", 3, lines.append)
     p.step()
     p.skip("D2", "not finished within 60 seconds")
     p.step()
@@ -42,11 +43,11 @@ def test_progress_names_every_skipped_item_and_counts_them_at_the_end():
     assert "read: 2 of 3: D2 skipped: not finished within 60 seconds" in lines
     assert lines[-1] == "read: 1 of 3 skipped (tried again on the next run): D2"
     # and the stage's exit status says it left something out
-    assert files.exit_status(0) == files.PARTIAL and files.exit_status(1) == 1
+    assert long_steps.exit_status(0) == long_steps.PARTIAL and long_steps.exit_status(1) == 1
 
 
 def test_a_stage_that_skipped_nothing_exits_0():
-    assert files.exit_status(0) == 0
+    assert long_steps.exit_status(0) == 0
 
 
 # ------------------------------------------------------------ the time limit
@@ -64,7 +65,7 @@ def _slow(item):
 def test_one_item_that_hangs_or_fails_is_reported_and_the_others_are_done():
     started = time.time()
     got = {item: (value, error) for item, value, error in
-           files.limited(_slow, ["a", "hang", "raise", "die", "b"], 1, workers=2)}
+           long_steps.limited(_slow, ["a", "hang", "raise", "die", "b"], 1, workers=2)}
     assert time.time() - started < 20
     assert got["a"] == ("A", "") and got["b"] == ("B", "")
     assert got["hang"] == (None, "not finished within 1 seconds")
@@ -77,14 +78,14 @@ def test_items_run_side_by_side_up_to_the_workers():
         time.sleep(1)
         return i
     started = time.time()
-    assert sorted(v for _, v, _ in files.limited(nap, range(4), 30, workers=4)) == [0, 1, 2, 3]
+    assert sorted(v for _, v, _ in long_steps.limited(nap, range(4), 30, workers=4)) == [0, 1, 2, 3]
     assert time.time() - started < 3
 
 
 def test_a_pdf_gets_a_limit_from_its_pages_and_at_least_a_minute(tmp_path):
     bad = tmp_path / "x.pdf"
     bad.write_bytes(b"not a pdf")
-    assert files.pdf_seconds(str(bad)) == files.PDF_MIN_SECONDS
+    assert long_steps.pdf_seconds(str(bad)) == long_steps.PDF_MIN_SECONDS
 
 
 # ------------------------------------------------------------ a file written whole
@@ -121,13 +122,13 @@ def test_clean_reads_each_pdf_with_a_limit_caches_each_as_it_is_read_and_reads_o
             time.sleep(60)
         return "text of " + os.path.basename(path), [[0, 4]], {"pages": 1}, "raw"
     monkeypatch.setattr(paragraphs, "_layout_job", fake_layout)
-    monkeypatch.setattr(files, "pdf_seconds", lambda p: 1)
+    monkeypatch.setattr(long_steps, "pdf_seconds", lambda p: 1)
     out = paragraphs.layout_cached(str(data), docs, workers=2)
     assert out["D1"][0] == "text of D1.pdf" and out["D3"][3] == ""
     assert out["D2"][3] == "not finished within 1 seconds"
     cache = data / "appraisal" / "cache"
     assert sorted(os.listdir(cache)) == ["D1.layout.json", "D3.layout.json"]
-    assert files.exit_status(0) == files.PARTIAL       # the stage runs again next time
+    assert long_steps.exit_status(0) == long_steps.PARTIAL       # the stage runs again next time
 
     # the next run reads only D2; D1 and D3 come from the cache
     def only_d2(path):
@@ -164,7 +165,7 @@ def test_a_stage_that_left_items_out_runs_again_next_time(tmp_path, monkeypatch)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         with open(out, "w") as fh:
             fh.write("x")
-        return files.PARTIAL if script == "s.py" and ran.count("s.py") == 1 else 0
+        return long_steps.PARTIAL if script == "s.py" and ran.count("s.py") == 1 else 0
     monkeypatch.setattr(pipeline, "run_file", fake_run)
     monkeypatch.setattr(state, "STAGES", [("s", "s.py", [], [], [("appraisal", "o.csv")])])
     pipeline.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
@@ -193,19 +194,19 @@ def test_the_cap_window_is_kept_across_a_restart_and_closes_when_the_run_ends(tm
     monkeypatch.delenv("WBG_SPEND_CAP_USD", raising=False)
     monkeypatch.delenv("WBG_SPEND_SINCE", raising=False)
     cmd = {"stages": ["classify"], "projects": None}
-    first = openrouter.open_window(str(tmp_path), cmd, 5)
+    first = open_window(str(tmp_path), cmd, 5)
     since = os.environ["WBG_SPEND_SINCE"]
     assert "did not end" not in first
     time.sleep(1.1)
-    again = openrouter.open_window(str(tmp_path), cmd, 7)           # the restart, with a higher cap
+    again = open_window(str(tmp_path), cmd, 7)           # the restart, with a higher cap
     assert os.environ["WBG_SPEND_SINCE"] == since and "did not end" in again
     assert os.environ["WBG_SPEND_CAP_USD"] == "7.0000"
     other = {"stages": ["link"], "projects": None}
-    openrouter.open_window(str(tmp_path), other, 1)
+    open_window(str(tmp_path), other, 1)
     assert os.environ["WBG_SPEND_SINCE"] >= since
-    openrouter.close_window(str(tmp_path), cmd)
+    close_window(str(tmp_path), cmd)
     time.sleep(1.1)
-    openrouter.open_window(str(tmp_path), cmd, 5)
+    open_window(str(tmp_path), cmd, 5)
     assert os.environ["WBG_SPEND_SINCE"] > since               # a new run, a new window
     with open(tmp_path / "reports" / "spend_windows.json") as fh:
         assert len(json.load(fh)) == 2
@@ -217,17 +218,17 @@ def test_the_ledger_holds_each_call_as_it_is_paid_so_a_kill_keeps_the_record(pg,
     from wbg_portfolio.shared import db
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "1")
     monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
-    s = openrouter.Spend(pg, "measure", "cra", "m")
+    s = Spend(pg, "measure", "cra", "m")
     s.add(0.25)
     s.add(0.25, calls=2)
     # killed here: nothing more runs in this step
     calls, cost = db.one(pg, f"SELECT calls, cost_usd FROM {db.STORE}.spend")
     assert (calls, float(cost)) == (3, 0.5)
-    assert openrouter.cap_left(pg) == pytest.approx(0.5)
-    with pytest.raises(openrouter.CapReached):
-        openrouter.Spend(pg, "measure", "cra", "m").check(0.6)
-    t = openrouter.Spend(pg, "link", "", "m")
-    with pytest.raises(openrouter.CapReached):
+    assert cap_left(pg) == pytest.approx(0.5)
+    with pytest.raises(CapReached):
+        Spend(pg, "measure", "cra", "m").check(0.6)
+    t = Spend(pg, "link", "", "m")
+    with pytest.raises(CapReached):
         t.add(0.6)
     assert float(db.one(pg, f"SELECT sum(cost_usd) FROM {db.STORE}.spend")[0]) == pytest.approx(1.1)
 
@@ -259,21 +260,21 @@ def test_components_reads_each_table_with_a_limit_and_keeps_what_it_read(tmp_pat
         return [{"number": "1", "name": "Roads", "cost_usd_m": "",
                  "action": "", "page": 3, "source": "datasheet"}]
     monkeypatch.setattr(components, "read_table_pages", hang_on_d2)
-    monkeypatch.setattr(files, "pdf_seconds", lambda p: 1)
+    monkeypatch.setattr(long_steps, "pdf_seconds", lambda p: 1)
     monkeypatch.setattr(sys, "argv", ["components.py", "--data", str(data)])
-    assert files.exit_status(components.main()) == files.PARTIAL
+    assert long_steps.exit_status(components.main()) == long_steps.PARTIAL
     with open(data / "appraisal" / "cache" / "components_cache.json") as fh:
         assert [k[:5] for k in json.load(fh)] == ["shaD1"]
     rows = files.read_csv(str(data / "appraisal" / "components.csv"))
     assert {r["doc_id"] for r in rows if r["source"] == "datasheet"} == {"D1"}
 
-    monkeypatch.setattr(files, "SKIPPED", [])
+    monkeypatch.setattr(long_steps, "SKIPPED", [])
 
     def only_d2(path, pages):
         assert path.endswith("D2.pdf"), path
         return hang_on_d2("D1.pdf", pages)
     monkeypatch.setattr(components, "read_table_pages", only_d2)
-    assert files.exit_status(components.main()) == 0
+    assert long_steps.exit_status(components.main()) == 0
     rows = files.read_csv(str(data / "appraisal" / "components.csv"))
     assert {r["doc_id"] for r in rows if r["source"] == "datasheet"} == {"D1", "D2"}
 
@@ -283,9 +284,9 @@ def test_an_item_that_takes_too_much_memory_fails_alone():
     and named; the machine and the other items are not affected."""
     def read(item):
         if item == "greedy":
-            return len(bytearray(files.CHILD_MEMORY + 1024 ** 3))
+            return len(bytearray(long_steps.CHILD_MEMORY + 1024 ** 3))
         return item
     got = {item: (result, error) for item, result, error in
-           files.limited(read, ["a", "greedy", "b"], 60)}
+           long_steps.limited(read, ["a", "greedy", "b"], 60)}
     assert got["a"] == ("a", "") and got["b"] == ("b", "")
     assert got["greedy"][0] is None and "MemoryError" in got["greedy"][1]
