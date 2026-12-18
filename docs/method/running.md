@@ -167,7 +167,7 @@ At the prices measured on 2026-11-20 (decision model about US$0.035 per 1,000 co
 
 Estimates (2026-10-22, 251 projects, about 150,000 searched sentences, starting gates 0.3): embedding about US$1; the asset map US$0.8 to 1.2; the twelve measures of that day US$3 to 5 (the measures now active are the label files in `analysis/labels/` and `wbg.labels`); types and package links US$1 to 2; **about US$6 to 9 for a clean run, US$15 to 19 with the second looks and the chat questions**. The dry run gives the figure for the corpus as it stands.
 
-**What the review fixes of 2026-11-21 re-ask.** These questions changed after the rewrite (`tests/test_question_wording.py` lists each hash); the next run asks them again. Every measure's first pass, context question, chat second grade and package-to-measure question, the digital question, the asset second look and the package asset second look are unchanged. Counts are those published on 2026-11-21.
+**What the review fixes of 2026-11-21 re-ask.** These questions changed after the rewrite (`tests/decide/test_questions.py` lists each hash); the next run asks them again. Every measure's first pass, context question, chat second grade and package-to-measure question, the digital question, the asset second look and the package asset second look are unchanged. Counts are those published on 2026-11-21.
 
 | What changed | What it re-asks | About |
 |---|---|---|

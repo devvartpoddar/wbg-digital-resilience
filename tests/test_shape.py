@@ -1,11 +1,14 @@
 """CODEMAP.md is true: every source file is in it, the folders import one way, and an exception
-is listed there with its reason and nowhere else."""
+is listed there with its reason and nowhere else. The tests mirror the source: a test file is
+named after the source file it tests, or sits in tests/end_to_end/."""
 import ast
 import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "src", "wbg_portfolio")
+TESTS = os.path.join(ROOT, "tests")
+CROSSING = "end_to_end"       # the folder of tests that cross jobs: named for what they check
 TOP = "(top)"
 
 
@@ -93,3 +96,17 @@ def test_no_files_import_each_other_in_a_ring():
     ring = sorted(src for src in graph if src in reaches(src))
     listed = sorted(re.findall(r"`([\w/]+\.py)`", section("Files in a ring")))
     assert ring == listed
+
+
+def test_a_test_file_is_named_after_the_source_file_it_tests():
+    known = set(sources())
+    stray = []
+    for base, _, names in os.walk(TESTS):
+        folder = os.path.relpath(base, TESTS).replace(os.sep, "/")
+        for n in names:
+            if not (n.startswith("test_") and n.endswith(".py")) or folder == CROSSING or (folder, n) == (".", "test_shape.py"):
+                continue
+            if name(TOP if folder == "." else folder, n[len("test_"):]) not in known:
+                stray.append(f"{folder}/{n}")
+    assert not stray
+    assert CROSSING not in folders()

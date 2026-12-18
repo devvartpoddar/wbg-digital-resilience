@@ -33,3 +33,6 @@ packages = ["src/wbg_portfolio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Test files sit in folders that mirror src/, so two may share a name; tests/ holds fixtures.py.
+addopts = "--import-mode=importlib"
+pythonpath = ["tests"]

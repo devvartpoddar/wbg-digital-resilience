@@ -2,6 +2,8 @@
 
 Where each job's code lives. The folders are in the order a run goes, and a folder imports only from folders above it in this table. `tests/test_shape.py` fails when a source file is missing from the table, when a file named here does not exist, and when an import points backward or closes a ring that is not listed under "The one exception".
 
+**Tests mirror this table.** The test of `prepare/packages.py` is `tests/prepare/test_packages.py`, and the same for `tests/test_cli.py`. A test that crosses jobs is in `tests/end_to_end/`, named for what it checks. What several test files share is in `tests/conftest.py` (pytest fixtures) and `tests/fixtures.py` (plain helpers). `tests/test_shape.py` fails on a test file named after no source file.
+
 | Folder | Its job | Files | Document |
 |---|---|---|---|
 | `shared/` | What every job needs: where things live, files, dates, the database, the control panel, the label sets, the provider and the spend ledger. Imports from no other folder. | `paths.py`, `files.py`, `long_steps.py`, `dates.py`, `db.py`, `control_panel.py`, `labels.py`, `join_keys.py`, `selection.py`, `http.py`, `openrouter.py`, `spend.py` | `docs/method/storage.md`, `docs/method/decisions.md` |

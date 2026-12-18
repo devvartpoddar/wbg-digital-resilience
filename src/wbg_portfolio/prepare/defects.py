@@ -7,7 +7,7 @@ Reads  data/appraisal/paragraphs.csv, data/appraisal/text/{doc_id}.txt
 Writes data/reports/defects.txt, data/reports/defects_procurement.txt
 
 Each check reports a count, a share of its scope and a few examples.
-tests/test_corpus_quality.py and tests/test_clean_procurement.py gate the rates.
+tests/prepare/test_defects.py and tests/prepare/test_packages.py gate the rates.
 
   PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects                    # both counts
   PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects --appraisal --examples 8 --block narrative

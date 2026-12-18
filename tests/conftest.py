@@ -42,7 +42,12 @@ def _test_panel():
 
 
 from wbg_portfolio.shared import control_panel as _panel
+
 _panel.PATH = _test_panel()
+
+# After the panel is pinned: these import the package, which reads settings as it loads.
+from wbg_portfolio.shared import db              # noqa: E402
+from fixtures import LIVE, wide_corpus           # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -325,9 +330,6 @@ def fake_model(monkeypatch):
     return calls
 
 
-LIVE = {}       # the fake decision model of the running test, for helpers.looks
-
-
 class _Chat:
     """The fake chat model's record: every request body, and `reply`, a
     function from the prompt to the text the model sends back."""
@@ -369,3 +371,32 @@ def fake_chat(monkeypatch, fake_model):
                 "choices": [{"message": {"content": chat.reply(b["messages"][-1]["content"])}}]}
     monkeypatch.setattr(openrouter, "post", post)
     return chat
+
+
+@pytest.fixture
+def schema(monkeypatch):
+    """Scores, decision tables and views in schema t_<x>; stored answers in t_<x>_store
+    (WBG_SCHEMA=t_<x> WBG_STORE=t_<x>_store, as WBG_SCHEMA=wbg_v2 WBG_STORE=wbg_store would)."""
+    try:
+        conn = db.connect()
+    except Exception as exc:                                    # noqa: BLE001
+        pytest.skip(f"no Postgres at {db.DSN}: {exc}")
+    name = "t_" + uuid.uuid4().hex[:10]
+    monkeypatch.setattr(db, "SCHEMA", name)
+    monkeypatch.setattr(db, "STORE", name + "_store")
+    monkeypatch.setenv("WBG_SCHEMA", name)
+    monkeypatch.setenv("WBG_STORE", name + "_store")
+    db.ensure(conn)
+    conn.execute(f"CREATE SCHEMA IF NOT EXISTS {name}")
+    conn.commit()
+    yield conn
+    conn.rollback()
+    conn.execute(f"DROP SCHEMA IF EXISTS {name} CASCADE")
+    conn.execute(f"DROP SCHEMA IF EXISTS {name}_store CASCADE")
+    conn.commit()
+    conn.close()
+
+
+@pytest.fixture
+def wide(corpus, fake_model, fake_chat, monkeypatch):
+    return wide_corpus(corpus, fake_model, monkeypatch)
