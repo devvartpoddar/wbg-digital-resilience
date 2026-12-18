@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draft the run report as a note for the project folder in the notes vault.
 
-Reads  data/reports/{fetch,clean,audit,fetch_procurement,clean_procurement,
-       audit_procurement}.txt, the last run's stage times (run_stages.jsonl, as
+Reads  data/reports/{fetch,clean,defects,fetch_procurement,clean_procurement,
+       defects_procurement}.txt, the last run's stage times (run_stages.jsonl, as
        ./wbg_portfolio run writes them), and from Postgres the spend of that run's window
        (<store>.spend) and the evaluation's precision and recall per measure
        (<schema>.measure_quality). A missing database leaves those sections empty
@@ -45,7 +45,7 @@ def grab(text, label):
 
 
 def checks(text):
-    """(name, hits, share, severity) for every audit check row."""
+    """(name, hits, share, severity) for every row of a defects report."""
     out = []
     for line in text.splitlines():
         m = CHECK_ROW.match(line.rstrip())
@@ -165,9 +165,9 @@ def _query(sql, params=()):
 def build(data, topic, today):
     fetch = read(where(data, "reports", "fetch.txt"))
     clean = read(where(data, "reports", "clean.txt"))
-    audit = read(where(data, "reports", "audit.txt"))
+    found = read(where(data, "reports", "defects.txt"))
     pclean = read(where(data, "reports", "clean_procurement.txt"))
-    paudit = read(where(data, "reports", "audit_procurement.txt"))
+    pfound = read(where(data, "reports", "defects_procurement.txt"))
 
     rows = [
         ("Appraisal documents", grab(fetch, "documents written")),
@@ -184,7 +184,7 @@ def build(data, topic, today):
     # Looked up by label, so adding a row cannot shift what the summary says.
     got = dict(rows)
     problems = []
-    for name, text in (("appraisal", audit), ("procurement", paudit)):
+    for name, text in (("appraisal", found), ("procurement", pfound)):
         for check, hits, share, sev in checks(text):
             if hits:
                 problems.append(f"- {name}, {sev}: {check}: {hits:,} ({share:.2f}%)")
@@ -196,7 +196,7 @@ def build(data, topic, today):
     spend = {g: (c, k) for g, c, k in spend_by_stage(run)}
     sheet, qual = quality()
     stages = [s for s in ("fetch", "prepare", "embed", "search", "classify", "measure", "link",
-                          "publish", "audit") if s in timing]
+                          "publish", "defects") if s in timing]
 
     lines = [
         "---",
@@ -215,7 +215,7 @@ def build(data, topic, today):
         f"- {got['Appraisal documents']} appraisal documents, {got['Paragraphs kept']} "
         f"paragraphs ({got['  given to the model']} given to the model) and "
         f"{got['Sentences']} sentences; {got['Procurement packages']} procurement packages.",
-        f"- {defects} defect-level audit checks with hits"
+        f"- {defects} defect-level checks with hits"
         + (" - see Problems found." if defects else "."),
         "",
         "## What ran",
@@ -251,7 +251,7 @@ def build(data, topic, today):
          if qual else ["- No evaluation has been run (`./wbg_portfolio check evaluate`)."]) + [
         "",
         "## Problems found",
-    ] + (problems or ["- None: every audit check is at zero."]) + [
+    ] + (problems or ["- None: every defect check is at zero."]) + [
         "",
         "## Decisions needed",
         "- (for the reader to fill in)",

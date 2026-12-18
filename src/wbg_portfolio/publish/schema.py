@@ -11,7 +11,7 @@ rules:
   - real types: date, timestamptz, numeric, boolean, integer, text[] for a
     pipe-joined list; never a date or a flag as text;
   - a PRIMARY KEY on every table and a FOREIGN KEY on every join column
-    (declared NOT VALID: an orphan row is reported by the audits, not fatal);
+    (declared NOT VALID: an orphan row is reported by the defect counts, not fatal);
   - COMMENT ON every table and every column a reader could misread;
   - everything a dashboard reads lives in one schema, wbg; the record
     (answers, grades, fits, spend) lives in wbg_store (src/wbg_portfolio/shared/db.py) and is

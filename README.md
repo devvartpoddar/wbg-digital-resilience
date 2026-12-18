@@ -23,7 +23,7 @@ Reads World Bank appraisal documents for what each project commits to for the di
 ./wbg_portfolio list    --region "South Asia"        # which cohort projects a selection covers
 ./wbg_portfolio summary --country KE                 # where each selected project stands
 ./wbg_portfolio status                               # one screen: release, what the store holds, spend, what waits
-./wbg_portfolio audit                                # the parse and procurement audits (data/reports/)
+./wbg_portfolio defects                              # known defects counted in the text and the tables (data/reports/)
 python -m pytest                           # tests (not on the box)
 ```
 

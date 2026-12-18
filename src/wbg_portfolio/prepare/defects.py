@@ -4,12 +4,12 @@ procurement tables, on every row rather than a sample.
 
 Reads  data/appraisal/paragraphs.csv, data/appraisal/text/{doc_id}.txt
        data/procurement/{packages,notices,awards}.csv (and the *_raw.csv vocabulary)
-Writes data/reports/audit.txt, data/reports/audit_procurement.txt
+Writes data/reports/defects.txt, data/reports/defects_procurement.txt
 
 Each check reports a count, a share of its scope and a few examples.
 tests/test_corpus_quality.py and tests/test_clean_procurement.py gate the rates.
 
-  PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects                    # both audits
+  PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects                    # both counts
   PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects --appraisal --examples 8 --block narrative
   PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects --procurement
 """
@@ -297,7 +297,7 @@ def _notice_desc(row):
 # --------------------------------------------------------------- running
 
 def scan(kind, units):
-    """(hits, scope) for one audit. units yields (where, key, value): where is
+    """(hits, scope) for one check. units yields (where, key, value): where is
     a block or a table, value what the checks take."""
     hits, scope = defaultdict(list), Counter()
     for at, key, value in units:
@@ -433,7 +433,7 @@ def procurement(data, examples=5):
     load_vocab(data)
     hits, scope = scan("procurement", ((t, (t, row), row) for t in PROCUREMENT_TABLES
                                        for row in tables[t]))
-    out = ["procurement audit - prepared tables", ""]
+    out = ["procurement defects - prepared tables", ""]
     out += [f"{t:<10}{len(tables[t]):>8,} rows" for t in PROCUREMENT_TABLES]
     out += [""] + check_table("procurement", hits, scope)
     out += ["", "examples (the first few, in row order)", "-" * 86]
@@ -478,34 +478,34 @@ def procurement(data, examples=5):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", default=data_root())
-    ap.add_argument("--appraisal", action="store_true", help="the appraisal audit only")
-    ap.add_argument("--procurement", action="store_true", help="the procurement audit only")
+    ap.add_argument("--appraisal", action="store_true", help="the appraisal text only")
+    ap.add_argument("--procurement", action="store_true", help="the procurement tables only")
     ap.add_argument("--examples", type=int, default=0,
                     help="examples per check (default 4 appraisal, 5 procurement)")
     ap.add_argument("--block", default="", help="appraisal: one block only")
-    ap.add_argument("--out", default="", help="report path (with one audit only)")
+    ap.add_argument("--out", default="", help="report path (with --appraisal or --procurement)")
     args = ap.parse_args(argv)
     both = args.appraisal == args.procurement
     if args.out and both:
-        raise SystemExit("audit: --out needs --appraisal or --procurement")
+        raise SystemExit("defects: --out needs --appraisal or --procurement")
     ran = 0
     if both or args.appraisal:
         out = appraisal(args.data, args.examples or 4, args.block)
         if out is None and not both:
-            raise SystemExit("audit: run src/wbg_portfolio/prepare/paragraphs.py first")
+            raise SystemExit("defects: run src/wbg_portfolio/prepare/paragraphs.py first")
         if out is not None:
-            write_report(out, args.out or where(args.data, "reports", "audit.txt"))
+            write_report(out, args.out or where(args.data, "reports", "defects.txt"))
             ran += 1
     if both or args.procurement:
         out = procurement(args.data, args.examples or 5)
         if out is None and not both:
-            raise SystemExit("audit: run src/wbg_portfolio/prepare/packages.py first")
+            raise SystemExit("defects: run src/wbg_portfolio/prepare/packages.py first")
         if out is not None:
-            write_report(out, args.out or where(args.data, "reports", "audit_procurement.txt"),
+            write_report(out, args.out or where(args.data, "reports", "defects_procurement.txt"),
                          head=40)
             ran += 1
     if not ran:
-        raise SystemExit("audit: nothing to audit; run src/wbg_portfolio/prepare/paragraphs.py or "
+        raise SystemExit("defects: nothing to count; run src/wbg_portfolio/prepare/paragraphs.py or "
                          "src/wbg_portfolio/prepare/packages.py first")
     return 0
 

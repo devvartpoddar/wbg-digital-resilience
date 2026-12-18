@@ -1,6 +1,6 @@
 """Corpus-level quality gates: src/wbg_portfolio/prepare/defects.py's defect rates asserted (skipped when
-data/ is absent), and the audit's checks on invented text. Gates sit a little above
-the measured rates; read the audit's examples before relaxing one.
+data/ is absent), and the defect checks on invented text. Gates sit a little above
+the measured rates; read the report's examples before relaxing one.
 """
 import csv
 import os
@@ -214,7 +214,7 @@ def _fn(kind, name):
     return next(fn for n, _s, _sev, fn in A.CHECKS[kind] if n == name)
 
 
-def test_a_character_defect_is_one_rule_for_both_audits():
+def test_a_character_defect_is_one_rule_for_both_reports():
     text = "Fibre� link\x07 to the  hub"
     assert _fn("appraisal", "unicode replacement character")(text) == ["�"]
     assert _fn("appraisal", "control or format character")(text) == ["\x07"]
@@ -236,7 +236,7 @@ def test_pattern_rules_keep_their_scope():
         {"description_clean": "Servers Activity Reference No. 4"}) == ["Activity Reference No."]
 
 
-def test_the_appraisal_audit_writes_its_report(tmp_path, capsys):
+def test_the_appraisal_defects_report_is_written(tmp_path, capsys):
     text = "The towers were built.  Page 4 of the plan.\n"
     (tmp_path / "appraisal" / "text").mkdir(parents=True)
     (tmp_path / "appraisal" / "text" / "D1.txt").write_text(text, encoding="utf-8")
@@ -247,7 +247,7 @@ def test_the_appraisal_audit_writes_its_report(tmp_path, capsys):
         w.writerow(cols)
         w.writerow(["D1:p1", "D1", "narrative", "", 0, len(text) - 1, 9, "true"])
     assert A.main(["--appraisal", "--data", str(tmp_path)]) == 0
-    report = (tmp_path / "reports" / "audit.txt").read_text(encoding="utf-8")
+    report = (tmp_path / "reports" / "defects.txt").read_text(encoding="utf-8")
     assert "page number left inline" in report and "D1:p1" in report
     with pytest.raises(SystemExit, match="prepare/packages"):
         A.main(["--procurement", "--data", str(tmp_path)])

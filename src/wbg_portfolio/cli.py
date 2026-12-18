@@ -2,7 +2,7 @@
 """The pipeline's command line and the one place its stages are ordered.
 
     ./wbg_portfolio run [--from S] [--to S] [--only S] [--measures a b] [--max-spend US$] [--dry-run]
-        fetch > prepare > embed > search > classify > measure > link > publish (> audit)
+        fetch > prepare > embed > search > classify > measure > link > publish (> defects)
     ./wbg_portfolio add <set>...        a measure from its files to Postgres (run --from search --to measure)
     ./wbg_portfolio publish             every decision read again from the scores, then the views
     ./wbg_portfolio check draw|fill|evaluate|spotcheck|import   the grading cycle (src/wbg_portfolio/evaluate/grading.py)
@@ -10,7 +10,7 @@
         grade it (--max-spend), tune on one part and report on the other (docs/method/evaluation.md)
     ./wbg_portfolio list|prepare|summary [filters]              the cohort, the corpus, where each project stands
     ./wbg_portfolio try <slug> --expand "..." | --definition ... --phrase ...   a scratch measure in minutes (src/wbg_portfolio/decide/scratch.py)
-    ./wbg_portfolio status | release | audit | sensitivity
+    ./wbg_portfolio status | release | defects | sensitivity
 
 Projects are selected from inputs/config/cohort.csv (included rows), kept by
 people and only read here. The corpus stages (fetch, prepare) skip what is up
@@ -246,7 +246,7 @@ def _env(data):
 
 def _run(script, *args, data, tail=0):
     """Run one stage. tail=N shows only the last N lines of its output (the
-    audits print their whole report; it is in data/reports/ anyway). Returns 0, or
+    defect counts print their whole report; it is in data/reports/ anyway). Returns 0, or
     files.PARTIAL when the stage finished but left items out; any other failure
     raises CalledProcessError."""
     env = _env(data)
@@ -707,7 +707,7 @@ def _print_rows(rows, cols):
 # ------------------------------------------------------------------ the run
 
 RUN_STAGES = ("fetch", "prepare", "embed", "search", "classify", "measure", "link", "publish",
-              "audit")
+              "defects")
 
 
 # The stages that can call a model that is paid for (the embedding model included): a run of
@@ -775,7 +775,7 @@ def _run_stages(args, data, opened):
         t0 = time.time()
         print(f"#### {stage}", flush=True)
         ok = True
-        if stage in ("fetch", "prepare", "embed", "audit"):
+        if stage in ("fetch", "prepare", "embed", "defects"):
             try:
                 if stage == "fetch":
                     prepare(_sel(args), update=args.update, data=data, fetch=True,
@@ -1020,7 +1020,7 @@ def main(argv=None):
     p.add_argument("--setting", action="append", metavar="NAME=VALUE",
                    help="tune: also report these settings on the holdout set (repeat)")
     p.add_argument("--dry-run", action="store_true")
-    sub.add_parser("audit", help="the parse and procurement audits (reports in data/reports/)")
+    sub.add_parser("defects", help="count known defects in the cleaned text and the procurement tables (reports in data/reports/)")
     p = sub.add_parser("sensitivity", help="how much the cleaned text depends on its settings")
     p.add_argument("--docs", type=int, default=10)
     sub.add_parser("status", help="one screen: the code and data release, what the store holds, what was "
@@ -1060,7 +1060,7 @@ def main(argv=None):
     if args.cmd == "release":
         _run("publish/release.py", data=data)
         return 0
-    if args.cmd == "audit":
+    if args.cmd == "defects":
         _run("prepare/defects.py", data=data, tail=2)
         return 0
     if args.cmd == "sensitivity":

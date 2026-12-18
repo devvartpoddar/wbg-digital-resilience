@@ -237,6 +237,6 @@ def test_run_walks_the_stages_in_order():
     assert wbg.stages_between("link", "publish") == ["link", "publish"]
     assert wbg.stages_between("search", "measure") == ["search", "classify", "measure"]
     assert wbg.stages_between(only="link") == ["link"]
-    assert wbg.stages_between(stop="audit")[-1] == "audit"
+    assert wbg.stages_between(stop="defects")[-1] == "defects"
     with pytest.raises(SystemExit):
         wbg.stages_between("measure", "search")

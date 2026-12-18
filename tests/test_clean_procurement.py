@@ -1,7 +1,7 @@
 """The procurement cleaning rules on invented fixtures (shaped like the plans'
 wrap artefacts, markers, four languages and placeholders), then the procurement
-audit's rates gated against the prepared tables (skipped when data/ is absent).
-Gates sit just above the measured rates; read the audit's examples before moving one.
+defect rates gated against the prepared tables (skipped when data/ is absent).
+Gates sit just above the measured rates; read the report's examples before moving one.
 """
 import csv
 import os
@@ -331,7 +331,7 @@ MAX_RATE = {
 
 
 @pytest.mark.parametrize("name", sorted(MAX_RATE))
-def test_audit_check_is_within_its_gate(name):
+def test_a_defect_check_is_within_its_gate(name):
     tables = {t: _load(t) for t in ("packages", "notices", "awards")}
     if not AP.VOCAB:
         AP.load_vocab(DATA)
