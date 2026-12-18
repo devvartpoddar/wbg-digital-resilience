@@ -16,7 +16,7 @@ import urllib.parse
 
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 from wbg_portfolio.fetch.documents import get, read_cohort  # noqa: E402
-from wbg_portfolio.fetch.procurement import store_keeping_old  # noqa: E402
+from wbg_portfolio.fetch.procurement import store_keeping_old
 
 PROJECTS = "https://search.worldbank.org/api/v2/projects"
 

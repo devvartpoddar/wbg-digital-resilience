@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Clean the procurement tables: packages from the plans, notices and awards.
 
 Reads  data/procurement/{packages_raw,notices_raw,awards_raw}.csv,
@@ -11,22 +10,16 @@ folded only in a matching copy and boilerplate is flagged, never dropped.
 Characters are folded as on the appraisal side (text_rules.fold_chars). Every
 output is rebuilt from the raw tables in one pass.
 """
-import argparse, os, re, sys
-import unicodedata
+import argparse, os, re, sys, unicodedata
 from collections import Counter, defaultdict
 
-from wbg_portfolio.shared import files  # noqa: E402
-from wbg_portfolio.shared import long_steps  # noqa: E402
-from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
+from wbg_portfolio.fetch import plan_table
+from wbg_portfolio.prepare import amounts, notice_links, plan_pdf, spacing
+from wbg_portfolio.prepare.text_rules import fold_chars
+from wbg_portfolio.shared import control_panel, files, long_steps
+from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, name_key, normal_number
+from wbg_portfolio.shared.paths import data_root, where
 
-from wbg_portfolio.prepare.text_rules import fold_chars                       # noqa: E402
-from wbg_portfolio.shared.join_keys import name_key, normal_number, COMPONENT_PREFIX
-from wbg_portfolio.shared.dates import iso_date                                # noqa: E402
-from wbg_portfolio.fetch import plan_table                                        # noqa: E402
-from wbg_portfolio.prepare import spacing                                              # noqa: E402
-from wbg_portfolio.prepare import notice_links                                             # noqa: E402
-from wbg_portfolio.shared import control_panel                                             # noqa: E402
-from wbg_portfolio.prepare import plan_pdf                                          # noqa: E402
 
 CLEAN_VERSION = "proc-clean-11"
 
@@ -527,57 +520,6 @@ def norm_approach(value):
     return re.sub(r"\s*[-/]\s*", " - ", v).strip()
 
 
-DATELINE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|"
-                         r"\d{1,2}[- ][A-Za-z]{3}[- ]\d{4})\b")
-# A figure with a currency mark on either side, and the scale word a plan sometimes writes
-# after it ('US$ 1.5 million', 'USD 2 M', '3 milliards FCFA').
-_SCALE = r"(?:millions?|mn|m|millones|milh[oõ]es|milliards?|billions?|bn|b)"
-MONEY_RE = re.compile(
-    rf"(?:US\$|USD|\$|EUR|€|GBP|£)\s?([\d.,]+)(?:\s?({_SCALE})\b)?"
-    rf"|([\d.,]+)(?:\s?({_SCALE}))?\s?(?:US\$|USD|EUR|€|GBP|£)", re.I)
-_MILLION = {"million", "millions", "mn", "m", "millones", "milhoes", "milhões"}
-_BILLION = {"billion", "billions", "bn", "b", "milliard", "milliards"}
-
-
-def money_value(figure, scale=""):
-    """The figure as printed, read as a number: '12,500.00' and '1,5' (a
-    decimal comma: a comma followed by one or two digits and no point) and
-    scaled by a following 'million' or 'billion'. None when unreadable."""
-    raw = (figure or "").strip().strip(".,")
-    if not raw:
-        return None
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})*,\d{1,2}", raw):
-        raw = raw.replace(".", "").replace(",", ".")
-    else:
-        raw = raw.replace(",", "")
-    try:
-        value = float(raw)
-    except ValueError:
-        return None
-    s = (scale or "").lower()
-    if s in _MILLION:
-        value *= 1e6
-    elif s in _BILLION:
-        value *= 1e9
-    return value
-
-
-def extract_amount_and_date(text):
-    """Amounts and dates sometimes sit inside the description string. Pull them
-    out so they are not matched as text later."""
-    amount = ""
-    m = MONEY_RE.search(text or "")
-    if m:
-        value = money_value(m.group(1) or m.group(3), m.group(2) or m.group(4))
-        amount = "" if value is None else f"{value:.2f}"
-    # Stored as ISO or not at all: the summaries compare dates as strings.
-    date = ""
-    m = DATELINE_RE.search(text or "")
-    if m:
-        date = iso_date(m.group(1))
-    return amount, date
-
-
 # ------------------------------------------------------------------ assemble
 
 PACKAGE_COLS = [
@@ -660,7 +602,7 @@ def clean_packages(rows, counters, vocab=None, names=None, comps=None):
         counters[f"component_source_{comp_source or 'none'}"] += 1
         stored_amount = r.get("estimated_amount") or ""
         amount_source = "plan" if stored_amount else ""
-        amount_in_text, date_in_text = extract_amount_and_date(raw_desc)
+        amount_in_text, date_in_text = amounts.extract_amount_and_date(raw_desc)
         if not stored_amount and amount_in_text:
             stored_amount = amount_in_text
             amount_source = "description"

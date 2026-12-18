@@ -1,6 +1,4 @@
-#!/usr/bin/env python3
-"""Collect each project's components and tag paragraphs with the component they
-belong to.
+"""Collect each project's components.
 
 Reads  data/raw/documents.csv, data/appraisal/paragraphs.csv and text/,
        data/raw/pdf/{doc_id}.pdf (only the pages holding a component table)
@@ -8,160 +6,28 @@ Writes data/appraisal/components.csv (one row per component or sub-component, pe
        document and source: datasheet, restructuring or heading),
        data/reports/components.txt
 
-Sources are not reconciled here. Tagger and mentions() are applied by prepare/paragraphs.py:
-the component a paragraph sits under, and the component numbers it names.
+Sources are not reconciled here. The headings are read with the rules of
+prepare/component_tags.py, which also tags each paragraph with its component.
 """
 import argparse, csv, hashlib, json, os, re, sys
 from collections import Counter, defaultdict
 
-from wbg_portfolio.shared.paths import data_root, file_sha256, where  # noqa: E402
-from wbg_portfolio.shared import files  # noqa: E402
-from wbg_portfolio.shared import long_steps  # noqa: E402
+from wbg_portfolio.prepare import component_tags
+from wbg_portfolio.prepare.document_projects import project_at, project_parts
+from wbg_portfolio.prepare.pdf_layout import _title_line
+from wbg_portfolio.shared import files, long_steps
 from wbg_portfolio.shared.files import write_csv
-from wbg_portfolio.prepare.document_projects import project_parts, project_at
-from wbg_portfolio.shared.join_keys import name_key, number_key, normal_number, uses_roman, COMPONENT_PREFIX, ROMAN, same_component
-from wbg_portfolio.prepare.pdf_layout import _title_line  # noqa: E402
-
-COMP_WORD = r"(?:Component|Composante|Componente|Komponen)"
-# A component's number: digits, a capital letter (A, B, C) or a run of I, V, X (II, III);
-# 'ICT' or 'CERC' is no number. A letter is the number only when no digit or '.N' follows it
-# ('Component B.1' and 'Component A1' are sub-components of B and A).
-_LET = r"(?-i:[A-Z](?![A-Za-z\d]|\.\d)|[IVX]{2,4}(?![A-Za-z\d]|\.\d))"
-# The number is followed by punctuation ('Component 2: ...') or, in some templates, by the
-# title alone ('Component 1 Extending digital connectivity'). A letter is followed by a colon,
-# full stop, closing bracket, dash or spaced hyphen, or by the title alone; never by a hyphen
-# that runs into the next word ('Component E-Government Services' is no component E).
-_COMP_NUM_HEAD = re.compile(
-    rf"^\s*{COMP_WORD}\s*(\d{{1,2}})(?:\s*[:.\-–)]\s*|\s+(?=(?-i:[A-Z(])))(.+?)\s*$", re.I)
-_COMP_LET_HEAD = re.compile(
-    rf"^\s*{COMP_WORD}\s*({_LET})(?:\s*[:.–—)]\s*|\s*-\s+|\s+(?=(?-i:[A-Z(])))(.+?)\s*$", re.I)
-# Sub-component number: 2.1, or lettered 'A.1' / 'A1', or roman 'II.1'.
-_SUBID = r"((?-i:\d{1,2}(?=\.)|[A-Z]|[IVX]{2,4}))(?:\.|(?<=[A-Z])(?=\d))(\d{1,2})"
-SUB_HEAD = re.compile(
-    r"^\s*(?:Sub-?component|Sous-composante|Subcomponente)?\s*"
-    r"((?-i:\d{1,2}|[A-Z]|[IVX]{2,4}))\.(\d{1,2})\.?"
-    r"\s*[:.\-–)]?\s*([A-ZÀ-Þ].+?)\s*$", re.I)
-SUB_WORD_HEAD = re.compile(
-    rf"^\s*(?:Sub-?component|Sous-composante|Subcomponente)\s*{_SUBID}\.?"
-    r"\s*[:.\-–)]?\s*(.+?)\s*$", re.I)
-# 'Component B.1: ...' and 'Component A1: ...': only a letter before the sub-number.
-SUB_COMP_HEAD = re.compile(
-    rf"^\s*{COMP_WORD}\s*(?!\d){_SUBID}\.?\s*[:.\-–)]?\s*(.+?)\s*$", re.I)
-
-
-def _ok(m):
-    """The match, unless its component number is letters that are no letter or numeral."""
-    if m is None:
-        return None
-    n = m.group(1)
-    return m if n.isdigit() or len(n) == 1 or ROMAN.match(n) else None
-
-
-def comp_match(text):
-    return _ok(_COMP_NUM_HEAD.match(text)) or _ok(_COMP_LET_HEAD.match(text))
-
-
-class _Head:
-    """COMP_HEAD.match, for what reads the heading pattern directly."""
-    match = staticmethod(lambda text: comp_match(text))
-
-
-COMP_HEAD = _Head
-
-
-def sub_word_match(text):
-    """'Sub-component 2.1: ...', 'Subcomponent A.2', 'Component B.1: ...'."""
-    return _ok(SUB_WORD_HEAD.match(text)) or _ok(SUB_COMP_HEAD.match(text))
-
-
-def sub_bare_match(text):
-    return _ok(SUB_HEAD.match(text))
-
-
-COST_IN_TEXT = re.compile(
-    r"\(\s*(?:US\$|USD|\$|EUR|€|SDR)\s*([\d.,]+)\s*(million|m|billion)?", re.I)
-_SEP = r"\s*(?:,|and|&|et|e|y|or|to|-|–)\s*"
-_LID = r"(?-i:[A-Z])(?:\.?\d{1,2})?(?![A-Za-z\d])"
-MENTION = re.compile(
-    r"\b(?:Sub-?components?|Components?|Composantes?|Sous-composantes?|Componentes?|"
-    r"Subcomponentes?)\s+((?:\d{1,2}(?:\.\d{1,2})?)"
-    rf"(?!\d)(?:{_SEP}\d{{1,2}}(?:\.\d{{1,2}})?(?![\d.]?\d))*"
-    rf"|{_LID}(?:{_SEP}{_LID})*)", re.I)
-RUN_IN_NUMBER = re.compile(r"^\s*\d{1,3}\.\s+")
-RUN_IN_COMP = re.compile(rf"^\s*{COMP_WORD}\s*(?:(\d{{1,2}})\s*[:.\-\u2013)]\s*|({_LET})(?:\s*[:.\u2013\u2014)]\s*|\s*-\s+))[A-Z]")
-
-
-def run_in_match(text):
-    """A run-in 'Component 3: Title' or 'Component C: Title' (a letter never runs into a hyphenated word);
-    the match's group(1) is the number."""
-    m = RUN_IN_COMP.match(text)
-    if m is None:
-        return None
-    return _Run(m)
-
-
-class _Run:
-    def __init__(self, m):
-        self.m = m
-
-    def group(self, _=1):
-        return self.m.group(1) or self.m.group(2)
-
-
-# A document's lettered components are real only when its lettered headings form a sequence that
-# starts A, B (or I, II): a lone 'Component E-Government' or 'Component X Activities' is not one.
-_ROMANS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
-
-
-def _is_letter(n):
-    return not n[:1].isdigit()
-
-
-def sequence_letters(found):
-    """The component letters a document may use, from the letters its headings carry: the run from
-    A (or the roman run from I) that is unbroken and holds at least two; empty otherwise."""
-    found = {str(n).split(".")[0].upper() for n in found if _is_letter(str(n))}
-    out = set()
-    for seq in (list(map(chr, range(65, 91))), _ROMANS):
-        run = []
-        for x in seq:
-            if x not in found:
-                break
-            run.append(x)
-        if len(run) >= 2:
-            out.update(run)
-    return out
-
-
-def document_letters(units):
-    """The component letters a document's headings may use: units are (text, block) in order.
-    Reads the same headings the Tagger reads, with no letter filter, and returns sequence_letters
-    of what it finds."""
-    found = set()
-    for text, block in units:
-        if block not in TAGGED_BLOCKS:
-            continue
-        short = len(text.split()) <= 30
-        if not short and block in ("narrative", "annex"):
-            head = RUN_IN_NUMBER.sub("", text, count=1)
-            for m in (sub_word_match(head[:200]), _ok(run_in_match(head))):
-                if m:
-                    found.add(m.group(1))
-        if block == "heading" or (short and block in ("narrative", "annex")):
-            for m in (comp_match(text), sub_word_match(text)):
-                if m:
-                    found.add(m.group(1))
-    return sequence_letters(found)
-
+from wbg_portfolio.shared.join_keys import name_key, number_key, same_component, uses_roman
+from wbg_portfolio.shared.paths import data_root, file_sha256, where
 
 
 def _reader_version():
-    """The table reader's identity: this file, the text rules and the
+    """The table reader's identity: this file, the heading rules, the text rules and the
     pdfplumber version, which decides how a table is read."""
     import pdfplumber
     here = os.path.dirname(os.path.abspath(__file__))
     h = hashlib.sha256()
-    for name in ("components.py", "text_rules.py"):
+    for name in ("components.py", "component_tags.py", "text_rules.py"):
         with open(os.path.join(here, name), "rb") as fh:
             h.update(fh.read())
     h.update(pdfplumber.__version__.encode())
@@ -169,100 +35,6 @@ def _reader_version():
 
 
 READER_VERSION = _reader_version()
-TAGGED_BLOCKS = {"narrative", "annex", "table", "heading", "footnote"}
-
-
-def mentions(text):
-    """Component numbers a paragraph names: 'Components 1 and 3',
-    'Sub-component 2.1', 'Composante 2', 'Components A and B'. Sorted, unique."""
-    out = set()
-    for m in MENTION.finditer(text):
-        out.update(normal_number(v) for v in
-                   re.findall(r"\d{1,2}(?:\.\d{1,2})?|[A-Z](?:\.?\d{1,2})?", m.group(1)))
-    return sorted(out, key=number_key)
-
-
-class Tagger:
-    """Walk a document's units in order and say which component each sits
-    under. A component heading opens a component, and a sub-component heading
-    a sub-component inside it. Both close at the first section that is not the
-    one the component opened in, or inside it: after the last component of
-    'II.B Project Components', 'II.C Project Beneficiaries' belongs to none."""
-
-    def __init__(self, close_at_section=True, letters=None):
-        # close_at_section=False keeps a component open until the next component heading;
-        # src/wbg_portfolio/prepare/sensitivity.py compares the two.
-        # letters: the component letters this document may use (document_letters of its units);
-        # None applies no document test (a Tagger fed unit by unit, in a test).
-        self.close_at_section = close_at_section
-        self.letters = letters
-        self._close()
-
-    def _allowed(self, m):
-        """The match, unless its number is a letter this document's headings do not support."""
-        if m is None or self.letters is None or not _is_letter(m.group(1)):
-            return m
-        return m if m.group(1).split(".")[0].upper() in self.letters else None
-
-    def _close(self):
-        self.comp, self.sub, self.home = "", "", None
-        # The titles as the headings print them, so a paragraph under a component the data
-        # sheet did not list still carries its name.
-        self.comp_name, self.sub_name = "", ""
-
-    def _open(self, comp, name, path):
-        self.comp, self.sub, self.home = comp, "", path
-        self.comp_name, self.sub_name = clean_name(name), ""
-        return self.comp, ""
-
-    def _open_sub(self, m, name, path):
-        # A sub-component heading N.M belongs to component N: if another component is open,
-        # the heading that would have opened N was missed, so N is opened here rather than
-        # the sub-component ignored.
-        if m.group(1) != self.comp:
-            self.comp, self.comp_name, self.home = m.group(1), "", path
-        self.sub, self.sub_name = f"{m.group(1)}.{m.group(2)}", clean_name(name)
-        return self.comp, self.sub
-
-    def see(self, text, block, section_path):
-        path = section_path or ""
-        if self.close_at_section and self.home is not None and path != self.home \
-                and not path.startswith(self.home + "."):
-            self._close()
-        if block not in TAGGED_BLOCKS:
-            return "", ""
-        short = len(text.split()) <= 30
-        # A run-in title opening a long numbered paragraph: '31. Subcomponent 2.2: Data
-        # centre. This subcomponent will finance ...'.
-        if not short and block in ("narrative", "annex"):
-            head = RUN_IN_NUMBER.sub("", text, count=1)
-            m = self._allowed(sub_word_match(head[:200]))
-            # A run-in title ends at its first full stop.
-            # (after the number: 'Component 1. Title. ...' has its first stop behind 'Component 1').
-            title = re.split(r"\.\s+", COMPONENT_PREFIX.sub("", head[:200], count=1))[0]
-            if m:
-                return self._open_sub(m, title, path)
-            m = self._allowed(_ok(run_in_match(head)))
-            if m:
-                return self._open(m.group(1), title, path)
-        # A short footnote or table row that names a component ("Component 2: see Annex 3",
-        # a cost table's row) refers to it; it does not open it.
-        if block == "heading" or (short and block in ("narrative", "annex")):
-            m = self._allowed(comp_match(text))
-            if m:
-                return self._open(m.group(1), m.group(2), path)
-            # A numbered sub-component title is a heading even when set in plain type, if it
-            # carries a cost: '1.2. Infrastructure ... (US$15.3 million equivalent)'.
-            titled = block == "heading" or bool(COST_IN_TEXT.search(text))
-            m = self._allowed(sub_word_match(text))
-            if m:
-                return self._open_sub(m, text, path)
-            # A bare 'N.M Title' is a sub-component only under component N: elsewhere it is
-            # as likely a numbered paragraph or a table row.
-            m = sub_bare_match(text) if titled else None
-            if m and self.comp and m.group(1) == self.comp:
-                return self._open_sub(m, text, path)
-        return self.comp, self.sub
 
 
 # ------------------------------------------------------------- extraction
@@ -312,8 +84,8 @@ def _cell(c):
 
 NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
                 "seven": 7, "eight": 8, "nine": 9, "ten": 10}
-_CNUM = rf"(?:\d{{1,2}}|{'|'.join(NUMBER_WORDS)}|{_LET})"
-COMP_START = re.compile(rf"^\s*{COMP_WORD}\s*{_CNUM}(?![A-Za-z\d])", re.I)
+_CNUM = rf"(?:\d{{1,2}}|{'|'.join(NUMBER_WORDS)}|{component_tags.LETTER})"
+COMP_START = re.compile(rf"^\s*{component_tags.COMP_WORD}\s*{_CNUM}(?![A-Za-z\d])", re.I)
 
 
 def _split_number(name, order):
@@ -321,10 +93,10 @@ def _split_number(name, order):
     'Component Two - Digital Connectivity' or '2. Digital Connectivity'; the
     row order when the name carries no number. A name never runs into the next
     component: the 2024 data sheet prints every name in one cell."""
-    m = re.match(rf"^\s*(?:{COMP_WORD}\s*)?(\d{{1,2}}|{'|'.join(NUMBER_WORDS)})"
+    m = re.match(rf"^\s*(?:{component_tags.COMP_WORD}\s*)?(\d{{1,2}}|{'|'.join(NUMBER_WORDS)})"
                  r"\s*[.:)\-–]?\s+(.+)$", name, re.I)
     # A letter or numeral is a number only after the word 'Component' ('A. Plan' may be a name).
-    ml = _ok(re.match(rf"^\s*{COMP_WORD}\s*({_LET})\s*[.:)\-–]?\s+(.+)$", name, re.I))
+    ml = component_tags.real_number(re.match(rf"^\s*{component_tags.COMP_WORD}\s*({component_tags.LETTER})\s*[.:)\-–]?\s+(.+)$", name, re.I))
     if ml and not (m and m.group(1).isdigit()):
         number, rest = ml.group(1), ml.group(2).strip()
         m = ml
@@ -333,7 +105,7 @@ def _split_number(name, order):
         number, rest = str(NUMBER_WORDS.get(n, n)), m.group(2).strip()
     else:
         number, rest = str(order), name
-    nxt = re.search(rf"\s{COMP_WORD}\s*{_CNUM}(?![A-Za-z\d])", rest, re.I)
+    nxt = re.search(rf"\s{component_tags.COMP_WORD}\s*{_CNUM}(?![A-Za-z\d])", rest, re.I)
     if nxt:
         rest = rest[:nxt.start()]
     return number, rest.strip(" -–:"), bool(m)
@@ -391,10 +163,10 @@ def read_datasheet(grid):
                 re.search(r"current component", joined, re.I):
             start, header_text = i + 1, joined
             # The 2024 template packs the first component into the header row.
-            if re.search(rf"{COMP_WORD}\s*(?:1\b|(?-i:A)(?![A-Za-z\d]))", joined, re.I):
+            if re.search(rf"{component_tags.COMP_WORD}\s*(?:1\b|(?-i:A)(?![A-Za-z\d]))", joined, re.I):
                 start = i
             break
-        if any(re.match(rf"^{COMP_WORD}\s*(?:1|(?-i:A)(?![A-Za-z\d]))\s*[.:]", v, re.I)
+        if any(re.match(rf"^{component_tags.COMP_WORD}\s*(?:1|(?-i:A)(?![A-Za-z\d]))\s*[.:]", v, re.I)
                for v in r):
             start = i
             break
@@ -413,14 +185,14 @@ def read_datasheet(grid):
             continue
         # In the 2024 template a header cell repeats every name; take the cell that names
         # one component.
-        name = next((t for t in texts if re.match(rf"^{COMP_WORD}\s*{_CID}", t, re.I)),
+        name = next((t for t in texts if re.match(rf"^{component_tags.COMP_WORD}\s*{_CID}", t, re.I)),
                     texts[-1] if texts else "")
         # ... unless it opens with the next component's number ("3. Increasing access ...":
         # a row whose cost is printed on the next page).
-        opens_next = re.match(rf"^(?:{COMP_WORD}\s*)?(?:{len(out) + 1}|(?-i:{chr(65 + len(out) % 26)}))"
+        opens_next = re.match(rf"^(?:{component_tags.COMP_WORD}\s*)?(?:{len(out) + 1}|(?-i:{chr(65 + len(out) % 26)}))"
                               r"\s*[.:]\s", name, re.I)
         if not nums and out and name and not opens_next \
-                and not re.match(rf"^{COMP_WORD}\s*{_CID}", name, re.I):
+                and not re.match(rf"^{component_tags.COMP_WORD}\s*{_CID}", name, re.I):
             out[-1]["name"] = (out[-1]["name"] + " " + name).strip()
             continue
         if not name:
@@ -482,7 +254,7 @@ def read_restructuring(grid):
                 out[-1]["name"] = (out[-1]["name"] + " " + extra).strip()
             continue
         # A proposed name cut short ('Component One -') is no name.
-        bare = re.sub(rf"^{COMP_WORD}\s*\S+\s*[-–:.]?", "", proposed, flags=re.I).strip()
+        bare = re.sub(rf"^{component_tags.COMP_WORD}\s*\S+\s*[-–:.]?", "", proposed, flags=re.I).strip()
         if len(bare) > 3:
             name, side = proposed, "proposed"
         else:
@@ -500,34 +272,6 @@ def read_restructuring(grid):
                     if before and after else "",
                     "action": action})
     return out
-
-
-def clean_name(name):
-    """A component's name without what the heading or cell prints around it:
-    its number, its cost in brackets, a sentence that follows, figures from
-    the next columns. '' when what is left is not a name (it opens in lower
-    case: a sentence picked up as a heading)."""
-    n = COMPONENT_PREFIX.sub("", name or "", count=1)
-    m = re.search(r"\s*\((?=[^)]*(?:US\$|U\$|US%|IDA|IBRD|SDR|Estimated|[Uu]p to|"
-                  r"million|xxx|GoM|PCM))", n)
-    if m:
-        n = n[:m.start()]
-    n = n.split("**")[0]
-    n = re.split(r"\.\s+(?=(?:This|The|It|These|Under|Proposed)\b)", n)[0]
-    # A cost printed as ' - $30.00m)' rather than in brackets.
-    n = re.sub(r"\s*[-\u2013]?\s*(?:US)?\$\s*[\d.,]+\s*(?:m|million)?\)?\s*$", "", n)
-    n = re.sub(r"(?:\s+(?:[\d.,]+|N/A))+$", "", n)
-    n = re.sub(r"\s+The World Bank$", "", n)     # the page footer, read into the cell
-    n = n.strip(" :-\u2013(.;,")
-    # A cell read twice over: 'National Digital Connectivity Infrastructure Digital
-    # Connectivity Infrastructure' is the name and the tail of it again.
-    words = n.split()
-    # 'Project Management Management' is the same with one word.
-    for k in range(len(words) // 2, 0, -1):
-        if words[-k:] == words[:-k][-k:]:
-            n = " ".join(words[:-k])
-            break
-    return "" if not n or n[:1].islower() else n
 
 
 def _tidy(found):
@@ -558,7 +302,7 @@ def read_headings(rows, text):
     """Components and sub-components from body headings in Section II and the
     annexes."""
     out, seen = [], set()
-    letters = document_letters((text[int(r["char_start"]):int(r["char_end"])], r["block"]) for r in rows)
+    letters = component_tags.document_letters((text[int(r["char_start"]):int(r["char_end"])], r["block"]) for r in rows)
     for r in rows:
         s = text[int(r["char_start"]):int(r["char_end"])]
         if r["block"] != "heading":
@@ -570,8 +314,8 @@ def read_headings(rows, text):
                     or not _title_line(first):
                 continue
             s = first
-        m = comp_match(s)
-        if m and _is_letter(m.group(1)) and m.group(1).upper() not in letters:
+        m = component_tags.comp_match(s)
+        if m and component_tags.is_letter(m.group(1)) and m.group(1).upper() not in letters:
             m = None
         level, number, name = None, None, None
         if m:
@@ -579,11 +323,11 @@ def read_headings(rows, text):
         else:
             # 'Sub-component 2.1: ...' always; a bare '2.1 Title' only once component 2 has
             # been seen, else it is a numbered section.
-            m = sub_word_match(s)
-            if m and _is_letter(m.group(1)) and m.group(1).upper() not in letters:
+            m = component_tags.sub_word_match(s)
+            if m and component_tags.is_letter(m.group(1)) and m.group(1).upper() not in letters:
                 m = None
             if not m:
-                m = sub_bare_match(s)
+                m = component_tags.sub_bare_match(s)
                 if m and ("component", m.group(1)) not in seen:
                     m = None
             if m:
@@ -597,12 +341,12 @@ def read_headings(rows, text):
                 or "=" in name:
             continue
         seen.add((level, number))
-        cost = COST_IN_TEXT.search(name)
+        cost = component_tags.COST_IN_TEXT.search(name)
         value = ""
         if cost:
             v = float(cost.group(1).replace(",", "").rstrip("."))
             value = f"{v * 1000:.2f}" if (cost.group(2) or "").lower() == "billion" else f"{v:.2f}"
-        name = COST_IN_TEXT.split(name)[0].strip(" :-–(")
+        name = component_tags.COST_IN_TEXT.split(name)[0].strip(" :-–(")
         out.append({"level": level, "number": number, "name": name,
                     "cost_usd_m": value, "action": "", "page": r["page_from"]})
     return out
@@ -746,14 +490,14 @@ def main():
             if key in cache:
                 used[key] = found
         for c in found:
-            c = dict(c, name=clean_name(c["name"]) or c["name"])
+            c = dict(c, name=component_tags.clean_name(c["name"]) or c["name"])
             out.append(dict(base, project_ids=owners, level="component", **c))
             stats[f"rows_{c['source']}"] += 1
         if found:
             stats[f"docs_{found[0]['source']}"] += 1
         part_rows = [r for r in rows if project_at(parts, int(r["char_start"])) == owners]
         heads = read_headings(part_rows, text)
-        heads = [dict(c, name=clean_name(c["name"])) for c in heads]
+        heads = [dict(c, name=component_tags.clean_name(c["name"])) for c in heads]
         heads = [c for c in heads if c["name"]]
         for c in heads:
             out.append(dict(base, project_ids=owners, source="heading", **c))

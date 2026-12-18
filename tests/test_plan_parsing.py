@@ -11,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from wbg_portfolio.fetch import procurement as F  # noqa: E402
+from wbg_portfolio.fetch import plan_rows  # noqa: E402
 from wbg_portfolio.prepare import packages as C  # noqa: E402
 
 
@@ -19,7 +20,7 @@ class TestOrphanedReference:
     one to four lines later and another column's text in the gap."""
 
     def test_the_reference_and_its_description_are_rejoined(self):
-        out = F._join_wrapped_refs([
+        out = plan_rows._join_wrapped_refs([
             "ZZ-AAA-111-CS-QCBS",
             "        4. Some other column's text",
             "/ A description here",
@@ -36,7 +37,7 @@ class TestOrphanedReference:
             ["ZZ-AAA-111-CS-QCBS", "a", "b", "c", "d", "e"],
             ["ZZ-AAA-111-CS-QCBS", "no slash anywhere"],
         ):
-            out = F._join_wrapped_refs(list(block))
+            out = plan_rows._join_wrapped_refs(list(block))
             joined = "".join(out).replace(" ", "")
             for line in block:
                 assert line.replace(" ", "").lstrip("/") == "" or \
@@ -46,7 +47,7 @@ class TestOrphanedReference:
         """A slash line belonging to a LATER reference must not be stolen by an
         earlier one. Stopping at the next reference is the only thing between
         this and silently attaching one package's description to another."""
-        out = F._join_wrapped_refs([
+        out = plan_rows._join_wrapped_refs([
             "ZZ-AAA-111-CS-QCBS",
             "ZZ-BBB-222-GO-RFQ",
             "/ Belongs to the second one",
@@ -55,7 +56,7 @@ class TestOrphanedReference:
         assert "ZZ-AAA-111-CS-QCBS" in out
 
     def test_a_reference_with_no_digits_is_not_a_reference(self):
-        out = F._join_wrapped_refs(["SOME-ALL-CAPS-HEADING", "/ not a description"])
+        out = plan_rows._join_wrapped_refs(["SOME-ALL-CAPS-HEADING", "/ not a description"])
         assert out == ["SOME-ALL-CAPS-HEADING", "/ not a description"]
 
 
@@ -63,41 +64,41 @@ class TestClosedValueSets:
     """The Method, Market Approach and Process Status cells."""
 
     def test_an_accented_status_is_recognised(self):
-        assert F._first_token("... 50,000.00  Achevé  2019-11-20", F.STATUS_TOKENS)
+        assert plan_rows._first_token("... 50,000.00  Achevé  2019-11-20", plan_rows.STATUS_TOKENS)
 
     def test_a_status_split_across_a_column_wrap_is_recognised(self):
         """The cell is wider than its column, so it prints as two pieces with
         the rest of the row's gap between them. 9,036 rows of the corpus."""
-        assert F._first_token("0.00   Under Implementati      on   2021-05-05",
-                              F.STATUS_TOKENS) == "Under implementation"
+        assert plan_rows._first_token("0.00   Under Implementati      on   2021-05-05",
+                              plan_rows.STATUS_TOKENS) == "Under implementation"
 
     def test_a_wrapped_pending_implementation_is_not_read_as_pending(self):
         """'Pending' is its own STEP value; when 'Implementation' wraps onto
         later lines between other cells, the cell is still Pending
         Implementation."""
-        assert F._status_token("0.00   Pending Impl   Open   ementat   ion") == \
+        assert plan_rows._status_token("0.00   Pending Impl   Open   ementat   ion") == \
             "Pending Implementation"
-        assert F._status_token("0.00   Pending   2021-05-05") == "Pending"
+        assert plan_rows._status_token("0.00   Pending   2021-05-05") == "Pending"
 
     def test_an_interleaved_status_is_read_from_its_head(self):
-        assert F._status_token("Under Imple   Open - National   mentation") == \
+        assert plan_rows._status_token("Under Imple   Open - National   mentation") == \
             "Under implementation"
 
     def test_the_longer_exact_match_wins_over_a_shorter_one(self):
         """Tokens are tried longest first, so 'Pending Implementation' is not
         read as 'Pending'."""
-        assert F._first_token("   Pending Implementation   ", F.STATUS_TOKENS) == \
+        assert plan_rows._first_token("   Pending Implementation   ", plan_rows.STATUS_TOKENS) == \
             "Pending Implementation"
 
     def test_the_printed_words_are_kept(self):
-        assert F._first_token("  50,000.00  Achevé  2019-11-20", F.STATUS_TOKENS) == "Achevé"
+        assert plan_rows._first_token("  50,000.00  Achevé  2019-11-20", plan_rows.STATUS_TOKENS) == "Achevé"
 
     def test_a_french_method_is_recognised(self):
-        assert F._first_token("  Demande de prix   Limited  ", F.METHOD_TOKENS) \
+        assert plan_rows._first_token("  Demande de prix   Limited  ", plan_rows.METHOD_TOKENS) \
             == "Demande de prix"
 
     def test_nothing_is_returned_for_a_cell_that_says_nothing(self):
-        assert F._first_token("   2021-05-05   0.00   ", F.STATUS_TOKENS) == ""
+        assert plan_rows._first_token("   2021-05-05   0.00   ", plan_rows.STATUS_TOKENS) == ""
 
 
 class TestNormalisationOfForeignValues:
@@ -280,12 +281,12 @@ class TestOnlyTheStepTables:
                 "more preamble prose here\n"
                 "GOODS\n" + GUTTER_HEADER + "\n"
                 "ZZ-AAA-111 / A real package   IBRD / 900   Limited   50.00   0.00   Signed\n")
-        rows, free = F.parse_plan_text(text, META)
+        rows, free = plan_rows.parse_plan_text(text, META)
         assert [r["borrower_ref"] for r in rows] == ["ZZ-AAA-111"]
         assert any("Annexe" in l for l in free)
 
     def test_a_rendition_with_no_step_table_parses_to_nothing(self):
-        rows, free = F.parse_plan_text("Just preamble.\nNo tables here.\n", META)
+        rows, free = plan_rows.parse_plan_text("Just preamble.\nNo tables here.\n", META)
         assert rows == []
         assert len(free) >= 2
 
@@ -302,7 +303,7 @@ class TestSectionComesFromTheTable:
                 "of ordinary prose so the heading test cannot reach the table.\n"
                 "GOODS\n" + GUTTER_HEADER + "\n"
                 "ZZ-AAA-111 / A thing   IBRD / 900   Limited   50.00   0.00   Signed\n")
-        rows, _ = F.parse_plan_text(text, META)
+        rows, _ = plan_rows.parse_plan_text(text, META)
         assert [r["category_raw"] for r in rows] == ["GOODS"]
 
     def test_each_table_labels_its_own_records(self):
@@ -310,7 +311,7 @@ class TestSectionComesFromTheTable:
                 "ZZ-AAA-111 / A thing   IBRD / 900   Limited   50.00   0.00   Signed\n"
                 "CONSULTING FIRMS\n" + GUTTER_HEADER + "\n"
                 "ZZ-BBB-222 / A study   IBRD / 900   Limited   70.00   0.00   Signed\n")
-        rows, _ = F.parse_plan_text(text, META)
+        rows, _ = plan_rows.parse_plan_text(text, META)
         assert [(r["borrower_ref"], r["category_raw"]) for r in rows] == \
             [("ZZ-AAA-111", "GOODS"), ("ZZ-BBB-222", "CONSULTING FIRMS")]
 
@@ -323,14 +324,14 @@ class TestTheEstimatedAmountColumn:
     def test_no_estimated_column_means_no_estimated_amount(self):
         text = ("GOODS\n" + NO_ESTIMATE_HEADER + "\n"
                 "ZZ-AAA-111 / A thing   IBRD / 900   Limited   0.00   Signed\n")
-        rows, _ = F.parse_plan_text(text, META)
+        rows, _ = plan_rows.parse_plan_text(text, META)
         assert rows[0]["estimated_amount"] == ""
         assert rows[0]["status_raw"] == "Signed"
 
     def test_an_estimated_column_is_read_as_before(self):
         text = ("GOODS\n" + GUTTER_HEADER + "\n"
                 "ZZ-AAA-111 / A thing   IBRD / 900   Limited   50.00   0.00   Signed\n")
-        rows, _ = F.parse_plan_text(text, META)
+        rows, _ = plan_rows.parse_plan_text(text, META)
         assert rows[0]["estimated_amount"] == "50.00"
 
     def test_the_question_is_asked_per_table_not_per_document(self):
@@ -339,7 +340,7 @@ class TestTheEstimatedAmountColumn:
                 "ZZ-AAA-111 / A thing   IBRD / 900   Limited   50.00   0.00   Signed\n"
                 "CONSULTING FIRMS\n" + NO_ESTIMATE_HEADER + "\n"
                 "ZZ-BBB-222 / A study   IBRD / 900   Limited   70.00   Signed\n")
-        rows, _ = F.parse_plan_text(text, META)
+        rows, _ = plan_rows.parse_plan_text(text, META)
         assert rows[0]["estimated_amount"] == "50.00"
         assert rows[1]["estimated_amount"] == ""
 
@@ -366,19 +367,19 @@ class TestTheWrapJoinAndTheLoanCell:
     matches, and the row is gone."""
 
     def test_a_loan_cell_is_never_glued_onto_a_reference(self):
-        out = F._join_wrapped_refs(["MZ-AAA-111-GO-RFQ", "IDA / X1111",
+        out = plan_rows._join_wrapped_refs(["MZ-AAA-111-GO-RFQ", "IDA / X1111",
                                     "/ Acquisition of furniture"])
         assert "MZ-AAA-111-GO-RFQIDA / X1111" not in out
         assert "MZ-AAA-111-GO-RFQ" in " ".join(out)
 
     def test_a_genuine_wrapped_reference_still_joins(self):
-        out = F._join_wrapped_refs(["BB-RADIO-222222-CW-",
+        out = plan_rows._join_wrapped_refs(["BB-RADIO-222222-CW-",
                                     "RFB / Estudio de las torres"])
         assert out == ["BB-RADIO-222222-CW-RFB / Estudio de las torres"]
 
     def test_a_tail_that_lands_after_the_loan_line_still_joins(self):
         """The loan line between a clipped reference and its tail is skipped."""
-        out = F._join_wrapped_refs([
+        out = plan_rows._join_wrapped_refs([
             " ZZ-AAAAA-111111-CS-IND      Component 4. Project Manag   Individual Consult",
             "                             IDA / 11111   Prior   Open - National   48,000.00",
             " V / A consultant role       ement and Implementation    ant Selection",
@@ -388,7 +389,7 @@ class TestTheWrapJoinAndTheLoanCell:
 
     def test_the_cells_between_the_two_halves_are_kept(self):
         """The loan and the amounts sit in that gap and belong to this record."""
-        out = F._join_wrapped_refs([
+        out = plan_rows._join_wrapped_refs([
             " ZZ-AAAAA-111111-CS-IND",
             "   IDA / 11111   Prior   48,000.00",
             " V / A consultant role",
@@ -398,7 +399,7 @@ class TestTheWrapJoinAndTheLoanCell:
     def test_a_long_token_is_not_glued_on_across_a_gap(self):
         """A clipped fragment is a character or three. Allowing any length at a
         distance would rebuild the loan-cell bug with a different cell."""
-        out = F._join_wrapped_refs([
+        out = plan_rows._join_wrapped_refs([
             " ZZ-AAAAA-111111-CS-IND",
             "   some other column text",
             " SOMETHINGLONG / An unrelated phrase",
@@ -406,7 +407,7 @@ class TestTheWrapJoinAndTheLoanCell:
         assert not any("ZZ-AAAAA-111111-CS-INDSOMETHINGLONG" in l for l in out)
 
     def test_the_gapped_scan_will_not_cross_into_the_next_record(self):
-        out = F._join_wrapped_refs([
+        out = plan_rows._join_wrapped_refs([
             " ZZ-AAAAA-111111-CS-IND",
             " ZZ-BBBBB-222222-GO-RFQ / A different package",
             " V / Belongs to neither",
@@ -422,13 +423,13 @@ class TestTheWrapJoinAndTheLoanCell:
     ("RW-RISA-309523-GO-RFB-(1.2) / Purchase of laptops", "RW-RISA-309523-GO-RFB-(1.2)"),
     ("MN-MDDC-406526-CS-INDV-4.1.4 / Technical Specialist", "MN-MDDC-406526-CS-INDV-4.1.4")])
 def test_unusual_reference_shapes_are_read(line, ref):
-    m = F.REF_RE.match(line)
+    m = plan_rows.REF_RE.match(line)
     assert m and m.group(1) == ref
 
 
 def test_a_clipped_head_takes_a_tail_that_looks_like_a_record():
     lines = [" ET-AAAAA-BBBBB-160097-", "GO-RFB / Procurement of servers"]
-    assert F._join_wrapped_refs(lines) == ["ET-AAAAA-BBBBB-160097-GO-RFB / Procurement of servers"]
+    assert plan_rows._join_wrapped_refs(lines) == ["ET-AAAAA-BBBBB-160097-GO-RFB / Procurement of servers"]
 
 
 def test_a_year_after_a_slash_is_not_the_reference():
@@ -443,18 +444,18 @@ def test_a_stored_response_keeps_no_personal_field():
 
 
 def test_the_planned_actual_band_is_not_a_status(monkeypatch):
-    from wbg_portfolio.fetch import procurement as F
-    assert F.HEADER_LINE_RE.match("  Planned   Actual   Planned   Actual")
-    assert F.HEADER_LINE_RE.match("Planned")
-    assert not F.HEADER_LINE_RE.match("Planned maintenance of the data centre")
+    from wbg_portfolio.fetch import plan_rows
+    assert plan_rows.HEADER_LINE_RE.match("  Planned   Actual   Planned   Actual")
+    assert plan_rows.HEADER_LINE_RE.match("Planned")
+    assert not plan_rows.HEADER_LINE_RE.match("Planned maintenance of the data centre")
 
 
 def test_figures_one_space_apart_are_both_read():
-    from wbg_portfolio.fetch import procurement as F
+    from wbg_portfolio.fetch import plan_rows
     rec = {"col0": ["Supply of servers"], "ref": "X-1", "body": ["Post  Request for Bids  Open - National 100,000.00 0.00  Signed  2024-01-01  2024-06-01"]}
     meta = {"project_id": "P1", "doc_id": "D1", "disclosure_date": "2024-01-01",
             "content_sha256": "x", "fetched_at": "t"}
-    row = F._plan_row(rec, "GOODS", True, meta, 1)
+    row = plan_rows._plan_row(rec, "GOODS", True, meta, 1)
     assert row["estimated_amount"] == "100000.00" and row["actual_amount"] == "0.00"
     assert row["status_raw"] == "Signed"
 

@@ -11,7 +11,7 @@ and a listing shorter than the interface's own count stops the run.
 """
 import argparse, datetime, sys
 
-from wbg_portfolio.fetch.procurement import fetch_pages  # noqa: E402
+from wbg_portfolio.fetch.procurement import fetch_pages
 from wbg_portfolio.fetch.projects import PROJECTS  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared.files import write_csv

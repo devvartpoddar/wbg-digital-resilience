@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from wbg_portfolio.prepare import paragraphs as C        # noqa: E402
 from wbg_portfolio.prepare import components as K   # noqa: E402
+from wbg_portfolio.prepare import component_tags   # noqa: E402
 
 DOC = [  # (text, block, section_path) - invented
     ("Project Development Objective", "heading", "II.A"),
@@ -22,7 +23,7 @@ DOC = [  # (text, block, section_path) - invented
 
 
 def test_paragraphs_take_the_component_above_them_until_the_section_changes():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     got = [t.see(text, block, path)[0] for text, block, path in DOC]
     assert got == ["", "", "1", "1", "2", "2", "", ""]
 
@@ -36,7 +37,7 @@ def test_a_footnote_that_is_only_a_reference_and_a_link_is_left_out_of_the_model
 
 
 def test_a_run_in_subcomponent_title_opens_it():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     t.see("Component 2: Shared Masts", "heading", "II.B")
     long = ("31. Subcomponent 2.2: Weather-proof cabinets. This subcomponent will finance "
             "cabinets for the shared masts with backup power and cooling, sized for the "
@@ -50,7 +51,7 @@ def test_a_run_in_subcomponent_title_opens_it():
     ("Shared Weather Stations Weather Stations", "Shared Weather Stations"),
 ])
 def test_names_lose_a_doubled_tail_and_the_page_footer(raw, clean):
-    assert K.clean_name(raw) == clean
+    assert component_tags.clean_name(raw) == clean
 
 
 @pytest.mark.parametrize("cell,ok", [("+2.5 +3.3", False), ("0.1", False),
@@ -118,17 +119,17 @@ def test_a_title_leading_in_a_list_is_read_as_a_heading():
 
 
 def test_a_heading_with_no_colon_opens_its_component_and_names_it():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     t.see("Component 5: Project implementation", "heading", "II.B")
     assert t.see("Component 1 Extending rural connectivity (US$45 million equivalent)",
                  "heading", "II.B") == ("1", "")
     assert t.comp_name == "Extending rural connectivity"
     # 'Component 1 will support...' is a sentence, not a heading.
-    assert not K.COMP_HEAD.match("Component 1 will support the extension")
+    assert not component_tags.COMP_HEAD.match("Component 1 will support the extension")
 
 
 def test_a_subcomponent_heading_opens_its_own_component_when_another_is_open():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     t.see("Component 2: Digital finance", "heading", "II.B")
     long = "51. Sub-component 3.1 - Strengthening the data ecosystem. " + "word " * 40
     assert t.see(long, "narrative", "II.B") == ("3", "3.1")
@@ -141,12 +142,12 @@ def test_a_subcomponent_heading_opens_its_own_component_when_another_is_open():
     ("Component 324 refers", []),
     ("Sub-component 2.1 and 2.2", ["2.1", "2.2"])])
 def test_mentions_read_whole_numbers_only(text, found):
-    assert K.mentions(text) == found
+    assert component_tags.mentions(text) == found
 
 
 def test_a_bare_decimal_heading_opens_nothing_without_its_component():
-    from wbg_portfolio.prepare import components
-    t = components.Tagger()
+    from wbg_portfolio.prepare import component_tags
+    t = component_tags.Tagger()
     assert t.see("1.2 Sectoral and Institutional Context", "heading", "I") == ("", "")
     t.see("Component 1: Connectivity", "heading", "II.B")
     assert t.see("1.2 Last-mile access", "heading", "II.B") == ("1", "1.2")
@@ -222,14 +223,14 @@ LETTERED = [
 
 
 def test_lettered_components_and_subcomponents_tag_their_paragraphs():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     got = [t.see(text, block, path) for text, block, path in LETTERED]
     assert got == [("A", ""), ("A", ""), ("B", ""), ("B", ""), ("B", "B.1"), ("B", "B.1"),
                    ("B", "B.2"), ("B", "B.2"), ("C", ""), ("C", ""), ("", ""), ("", "")]
 
 
 def test_lettered_titles_are_kept_without_their_letter():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     t.see("Component A: Rules and Institutions (US$5 million)", "heading", "II.B")
     assert t.comp_name == "Rules and Institutions"
     t.see("Component A1: Spectrum Rules", "heading", "II.B")
@@ -237,20 +238,20 @@ def test_lettered_titles_are_kept_without_their_letter():
 
 
 def test_a_bare_lettered_subheading_opens_only_under_its_component():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     assert t.see("B.1 Tower Sites", "heading", "II.B") == ("", "")
     t.see("Component B: Shared Masts", "heading", "II.B")
     assert t.see("B.1 Tower Sites", "heading", "II.B") == ("B", "B.1")
 
 
 def test_a_lettered_subcomponent_heading_opens_its_missed_component():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     t.see("Component A: Rules", "heading", "II.B")
     assert t.see("Subcomponent C.1: Training", "heading", "II.B") == ("C", "C.1")
 
 
 def test_a_long_run_in_lettered_title_opens_it():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     body = ("Component D: Data Centre. " + "This component will finance the building and "
             "equipping of a data centre with backup power for the ministry. " * 2)
     assert t.see(body, "narrative", "II.B") == ("D", "")
@@ -259,7 +260,7 @@ def test_a_long_run_in_lettered_title_opens_it():
 
 
 def test_words_that_start_with_capitals_are_not_component_letters():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     assert t.see("Component CERC Details", "heading", "II.B") == ("", "")
     assert t.see("Component Management", "heading", "II.B") == ("", "")
     assert t.see("Component A will help.", "narrative", "II.B") == ("", "")
@@ -294,11 +295,11 @@ def test_roman_components_are_numbers_and_sort_by_value():
 
 
 def test_numbered_components_still_read_as_before():
-    t = K.Tagger()
+    t = component_tags.Tagger()
     assert t.see("Component 1: Rules", "heading", "II.B") == ("1", "")
     assert t.see("Component 1 Extending connectivity", "heading", "II.B") == ("1", "")
     assert t.see("Sub-component 1.2: Masts", "heading", "II.B") == ("1", "1.2")
-    assert K.mentions("Component 2 and Sub-component 10.1") == ["2", "10.1"]
+    assert component_tags.mentions("Component 2 and Sub-component 10.1") == ["2", "10.1"]
 
 
 @pytest.mark.parametrize("heading", [
@@ -309,7 +310,7 @@ def test_numbered_components_still_read_as_before():
     "Component E: Contingent Emergency Response Component (CERC)",
     "Component 5 Contingent Emergency Response Component (CERC) - US$0.00"])
 def test_a_contingent_emergency_response_component_heading_opens_its_component(heading):
-    t = K.Tagger()
+    t = component_tags.Tagger()
     t.see("Component 4: Project Management", "heading", "II.B")
     comp, _ = t.see(heading, "heading", "II.B")
     assert comp == heading.split()[1].rstrip(":")
@@ -323,10 +324,10 @@ def test_a_contingent_emergency_response_component_heading_opens_its_component(h
 
 
 def test_mentions_read_lettered_components():
-    assert K.mentions("Components A and B, and Sub-component C.2") == ["A", "B", "C.2"]
-    assert K.mentions("Component A1 will") == ["A.1"]
-    assert K.mentions("Component 3, A Study of masts") == ["3"]
-    assert K.mentions("Component Bank financing") == []
+    assert component_tags.mentions("Components A and B, and Sub-component C.2") == ["A", "B", "C.2"]
+    assert component_tags.mentions("Component A1 will") == ["A.1"]
+    assert component_tags.mentions("Component 3, A Study of masts") == ["3"]
+    assert component_tags.mentions("Component Bank financing") == []
 
 
 def test_a_datasheet_table_with_lettered_components_is_read():
@@ -345,8 +346,8 @@ def test_name_keys_and_names_drop_a_lettered_prefix():
     from wbg_portfolio.shared.join_keys import name_key
     assert name_key("Component A: Data Centre") == name_key("Data centre") == "datacentre"
     assert name_key("Subcomponent B.1 Data Centre") == "datacentre"
-    assert K.clean_name("Component A: Data Centre") == "Data Centre"
-    assert K.clean_name("Component ICT Services") == "Component ICT Services"
+    assert component_tags.clean_name("Component A: Data Centre") == "Data Centre"
+    assert component_tags.clean_name("Component ICT Services") == "Component ICT Services"
 
 
 def test_a_plan_matches_a_lettered_component_by_name_or_letter():
@@ -380,9 +381,9 @@ def test_a_plan_matches_a_lettered_component_by_name_or_letter():
     "Component E: E-Government Services",
 ])
 def test_a_lone_lettered_heading_in_a_numbered_document_is_no_component(heading):
-    letters = K.document_letters([("Component 1: Rules", "heading"), (heading, "heading"),
+    letters = component_tags.document_letters([("Component 1: Rules", "heading"), (heading, "heading"),
                                   ("Component 2: Masts", "heading")])
-    t = K.Tagger(letters=letters)
+    t = component_tags.Tagger(letters=letters)
     assert t.see("Component 1: Rules", "heading", "II.B") == ("1", "")
     assert t.see(heading, "heading", "II.B") == ("1", "")            # still under component 1
     text = "Component 1: Rules\n" + heading + "\nComponent 2: Masts\n"
@@ -392,10 +393,10 @@ def test_a_lone_lettered_heading_in_a_numbered_document_is_no_component(heading)
 def test_a_letter_that_runs_into_a_hyphenated_word_is_no_component_even_in_a_lettered_document():
     units = [("Component A: Rules", "heading"), ("Component B: Masts", "heading"),
              ("Component E-Government Services", "heading")]
-    t = K.Tagger(letters=K.document_letters(units))
+    t = component_tags.Tagger(letters=component_tags.document_letters(units))
     t.see(*units[0][:1], "heading", "II.B")
     assert t.see("Component E-Government Services", "heading", "II.B")[0] == "A"
-    assert K.comp_match("Component E - Government Services").group(1) == "E"      # a spaced dash is a separator
+    assert component_tags.comp_match("Component E - Government Services").group(1) == "E"      # a spaced dash is a separator
 
 
 def test_a_lettered_document_needs_a_and_b_and_an_unbroken_run():
@@ -403,14 +404,14 @@ def test_a_lettered_document_needs_a_and_b_and_an_unbroken_run():
             "A: One|B: Two|D: Four": {"A", "B"}}
     for heads, expect in docs.items():
         units = [(f"Component {h}", "heading") for h in heads.split("|")]
-        assert K.document_letters(units) == expect, heads
-    assert K.document_letters([("Component I: One", "heading"), ("Component II: Two", "heading")]) >= {"I", "II"}
+        assert component_tags.document_letters(units) == expect, heads
+    assert component_tags.document_letters([("Component I: One", "heading"), ("Component II: Two", "heading")]) >= {"I", "II"}
 
 
 def test_a_lettered_document_still_tags_its_components_and_a_stray_letter_is_ignored():
     units = [("Component A: Rules", "heading"), ("Component B: Masts", "heading"),
              ("Component X Activities of the project", "heading")]
-    t = K.Tagger(letters=K.document_letters(units))
+    t = component_tags.Tagger(letters=component_tags.document_letters(units))
     assert t.see(units[0][0], "heading", "II.B") == ("A", "")
     assert t.see(units[2][0], "heading", "II.B") == ("A", "")
     assert t.see(units[1][0], "heading", "II.B") == ("B", "")

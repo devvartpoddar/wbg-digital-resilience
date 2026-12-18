@@ -16,8 +16,9 @@ from wbg_portfolio.shared.paths import data_root  # noqa: E402
 DATA = data_root()
 
 from wbg_portfolio.prepare import packages as P  # noqa: E402
+from wbg_portfolio.prepare import amounts  # noqa: E402
 from wbg_portfolio.prepare import defects as AP  # noqa: E402
-from wbg_portfolio.fetch import procurement as FP  # noqa: E402
+from wbg_portfolio.fetch import plan_rows  # noqa: E402
 
 
 # ------------------------------------------------------- step 1: characters
@@ -233,7 +234,7 @@ def test_step9_normalises_category(raw, want):
 # --------------------------------------------------------- steps 3-4 / final note
 
 def test_amounts_and_dates_inside_a_description_move_to_their_own_columns():
-    amount, date = P.extract_amount_and_date(
+    amount, date = amounts.extract_amount_and_date(
         "Supply of equipment (US$ 12,500.00) - delivery by 2025-03-31")
     assert amount == "12500.00"
     assert date == "2025-03-31"
@@ -450,7 +451,7 @@ WRAPPED = ("Project information\n"
 
 
 def test_a_reference_wrapped_across_two_lines_becomes_one_record():
-    merged = FP._join_wrapped_refs(WRAPPED.split("\n"))
+    merged = plan_rows._join_wrapped_refs(WRAPPED.split("\n"))
     assert any(ln.startswith("AA-AGENCY-123456-CW-RFB / Construction") for ln in merged)
     assert "AA-AGENCY-123456-CW-" not in merged
 
@@ -458,7 +459,7 @@ def test_a_reference_wrapped_across_two_lines_becomes_one_record():
 def test_a_reference_clipped_mid_token_needs_no_separator():
     """The same clip, one iteration earlier: the column edge fell inside 'QCBS'.
     Merging must not invent a separator that the rendition did not print."""
-    assert FP._join_wrapped_refs(["AA-AGENCY-220449-CS-QCB",
+    assert plan_rows._join_wrapped_refs(["AA-AGENCY-220449-CS-QCB",
                                   "S / Upgrades to the establishment"]) == \
         ["AA-AGENCY-220449-CS-QCBS / Upgrades to the establishment"]
 
@@ -467,7 +468,7 @@ def test_a_line_with_the_shape_but_no_number_is_left_alone():
     """A section heading is the same shape as a clipped reference. Every borrower
     reference in this corpus carries a digit; headings do not."""
     lines = ["NON-CONSULTING-", "S / SERVICES"]
-    assert FP._join_wrapped_refs(lines) == lines
+    assert plan_rows._join_wrapped_refs(lines) == lines
 
 
 def test_parse_plan_text_recovers_a_wrapped_reference_end_to_end():
@@ -477,9 +478,9 @@ def test_parse_plan_text_recovers_a_wrapped_reference_end_to_end():
     meta = {"project_id": "P1", "doc_id": "d1", "disclosure_date": "2024-01-01",
             "content_sha256": "x", "fetched_at": "t"}
     lines = WRAPPED.split("\n")
-    assert not any(FP.REF_RE.match(ln) for ln in lines), \
+    assert not any(plan_rows.REF_RE.match(ln) for ln in lines), \
         "fixture is wrong - the unmerged text should have no record boundary"
-    rows, _free = FP.parse_plan_text(WRAPPED, meta)
+    rows, _free = plan_rows.parse_plan_text(WRAPPED, meta)
     assert len(rows) == 1
     assert rows[0]["borrower_ref"] == "AA-AGENCY-123456-CW-RFB"
     assert rows[0]["description"] == "Construction of the fibre duct"
@@ -704,18 +705,18 @@ def test_a_row_printed_twice_identically_is_one_package():
 # ------------------------------------------------- amounts and dates in text, again
 
 def test_an_amount_in_the_text_keeps_its_scale_word_and_decimal_comma():
-    assert P.extract_amount_and_date("Supply of servers US$ 1.5 million")[0] == "1500000.00"
-    assert P.extract_amount_and_date("Travaux USD 2,5 millions")[0] == "2500000.00"
-    assert P.extract_amount_and_date("Audit USD 1,5")[0] == "1.50"
-    assert P.extract_amount_and_date("Audit USD 1,500")[0] == "1500.00"
-    assert P.extract_amount_and_date("Audit 3 bn USD")[0] == "3000000000.00"
+    assert amounts.extract_amount_and_date("Supply of servers US$ 1.5 million")[0] == "1500000.00"
+    assert amounts.extract_amount_and_date("Travaux USD 2,5 millions")[0] == "2500000.00"
+    assert amounts.extract_amount_and_date("Audit USD 1,5")[0] == "1.50"
+    assert amounts.extract_amount_and_date("Audit USD 1,500")[0] == "1500.00"
+    assert amounts.extract_amount_and_date("Audit 3 bn USD")[0] == "3000000000.00"
 
 
 def test_a_date_in_the_text_is_stored_as_iso_or_not_at_all():
-    assert P.extract_amount_and_date("delivery by 30/06/2024")[1] == "2024-06-30"
-    assert P.extract_amount_and_date("delivery by 14-Sep-2026")[1] == "2026-09-14"
+    assert amounts.extract_amount_and_date("delivery by 30/06/2024")[1] == "2024-06-30"
+    assert amounts.extract_amount_and_date("delivery by 14-Sep-2026")[1] == "2026-09-14"
     # Both readings fit: nothing is stored rather than a guess.
-    assert P.extract_amount_and_date("delivery by 03/06/2024")[1] == ""
+    assert amounts.extract_amount_and_date("delivery by 03/06/2024")[1] == ""
 
 
 def test_a_lone_review_word_at_the_end_is_part_of_the_description():

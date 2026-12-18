@@ -1,12 +1,12 @@
 # Code map
 
-Where each job's code lives. The folders are in the order a run goes, and a folder imports only from folders above it in this table. `tests/test_shape.py` fails when a source file is missing from the table, when a file named here does not exist, and when an import points backward or closes a ring that is not listed under "Still to put right".
+Where each job's code lives. The folders are in the order a run goes, and a folder imports only from folders above it in this table. `tests/test_shape.py` fails when a source file is missing from the table, when a file named here does not exist, and when an import points backward or closes a ring that is not listed under "The one exception".
 
 | Folder | Its job | Files | Document |
 |---|---|---|---|
 | `shared/` | What every job needs: where things live, files, dates, the database, the control panel, the label sets, the provider and the spend ledger. Imports from no other folder. | `paths.py`, `files.py`, `long_steps.py`, `dates.py`, `db.py`, `control_panel.py`, `labels.py`, `join_keys.py`, `selection.py`, `http.py`, `openrouter.py`, `spend.py` | `docs/method/storage.md`, `docs/method/decisions.md` |
-| `fetch/` | Pull from the World Bank interfaces: appraisal documents, procurement plans, notices and awards, project records. | `documents.py`, `procurement.py`, `plan_table.py`, `projects.py`, `cohort_list.py` | `docs/method/fetch.md`, `docs/method/procurement.md` |
-| `prepare/` | Turn what was fetched into clean tables, with no model: paragraphs, sentences, components, packages, the projects table. | `pdf_layout.py`, `text_rules.py`, `paragraphs.py`, `sentences.py`, `components.py`, `document_projects.py`, `packages.py`, `plan_pdf.py`, `spacing.py`, `notice_links.py`, `projects.py`, `state.py`, `defects.py`, `sensitivity.py` | `docs/method/appraisal.md`, `docs/method/procurement.md` |
+| `fetch/` | Pull from the World Bank interfaces: appraisal documents, procurement plans, notices and awards, project records. | `documents.py`, `procurement.py`, `plan_rows.py`, `plan_table.py`, `projects.py`, `cohort_list.py` | `docs/method/fetch.md`, `docs/method/procurement.md` |
+| `prepare/` | Turn what was fetched into clean tables, with no model: paragraphs, sentences, components, packages, the projects table. | `pdf_layout.py`, `text_rules.py`, `paragraphs.py`, `sentences.py`, `components.py`, `component_tags.py`, `document_projects.py`, `packages.py`, `amounts.py`, `plan_pdf.py`, `spacing.py`, `notice_links.py`, `projects.py`, `state.py`, `defects.py`, `sensitivity.py` | `docs/method/appraisal.md`, `docs/method/procurement.md` |
 | `search/` | Find the sentences worth asking about: the search units, their vectors, their scores against each label set's queries. | `units.py`, `embed.py`, `score.py` | `docs/method/search.md` |
 | `decide/` | Ask the models and read their scores into decisions: the classify, measure and link stages. | `questions.py`, `corpus.py`, `ask.py`, `chat.py`, `funnel.py`, `feedback.py`, `posterior.py`, `skip.py`, `fits.py`, `scores.py`, `kept.py`, `asset_map.py`, `types.py`, `links.py`, `commitments.py`, `second_look.py`, `scratch.py` | `docs/method/decisions.md`, `docs/method/asset-map.md`, `docs/method/measures.md`, `docs/method/links.md` |
 | `publish/` | Write the tables and views the app reads, and record the release. | `postgres.py`, `corpus_tables.py`, `tables.py`, `views.py`, `schema.py`, `release.py`, `run_note.py`, `brief.py` | `docs/method/postgres.md`, `docs/method/running.md` |
@@ -19,12 +19,10 @@ Where each job's code lives. The folders are in the order a run goes, and a fold
 
 **Why `evaluate/` sits after `publish/`.** The sample is drawn from what is published, and the tuning writes its quality rows through the publish code.
 
-## Still to put right
-
-One import still points backward. The test fails when a line here is no longer true, so this section shrinks to nothing and cannot be forgotten.
+## The one exception
 
 **Imports that point backward:**
 
-| From | Imports | Why it is still there |
+| From | Imports | Why it stays |
 |---|---|---|
-| `fetch/procurement.py` | `prepare/packages.py` | the fetch file reads a plan into rows with the prepare file's status and method words; the words move to a file both read |
+| `fetch/procurement.py` | `prepare/text_rules.py` | one function, `fold_chars`, cleans a notice's and an award's text with the same character map as the appraisal side. The map is one of the constants the PDF reader's version is made from, so moving it to another file would re-read every PDF on the box |

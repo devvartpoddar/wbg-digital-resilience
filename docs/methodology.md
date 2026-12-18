@@ -50,8 +50,8 @@ The method is split by stage so a change reads only its part. **When you change 
 |---|---|---|
 | 0 | `docs/method/running.md` | `./wbg_portfolio run`, its stages, what each costs, the clean run, adding a measure, a scratch measure (`./wbg_portfolio try`), the status brief, what the app sees (`pipeline.py`, `cli.py`, `prepare/state.py`, `shared/selection.py`, `decide/scratch.py`, `publish/brief.py`) |
 | 1 | `docs/method/fetch.md` | what is pulled, the projects table (`fetch/documents.py`, `fetch/projects.py`, `prepare/projects.py`) |
-| 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components (`prepare/pdf_layout.py`, `prepare/text_rules.py`, `prepare/paragraphs.py`, `prepare/sentences.py`, `prepare/components.py`, `prepare/document_projects.py`, `shared/join_keys.py`) |
-| 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links (`fetch/procurement.py`, `prepare/packages.py`, `fetch/plan_table.py`, `prepare/spacing.py`, `prepare/notice_links.py`, `procurement_vocab.json`) |
+| 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components (`prepare/pdf_layout.py`, `prepare/text_rules.py`, `prepare/paragraphs.py`, `prepare/sentences.py`, `prepare/components.py`, `prepare/component_tags.py`, `prepare/document_projects.py`, `shared/join_keys.py`) |
+| 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links (`fetch/procurement.py`, `fetch/plan_rows.py`, `prepare/packages.py`, `prepare/amounts.py`, `fetch/plan_table.py`, `prepare/spacing.py`, `prepare/notice_links.py`, `procurement_vocab.json`) |
 | 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views (`shared/db.py`, `publish/postgres.py`, `publish/corpus_tables.py`, `publish/tables.py`, `publish/views.py`, `publish/schema.py`, `sql/views/`) |
 | 5, 5a | `docs/method/search.md` | search units, embedding, label sets, scoring (`search/units.py`, `search/embed.py`, `search/score.py`, `shared/labels.py`) |
 | 5b | `docs/method/asset-map.md` | the asset map and how a sentence gets its asset |

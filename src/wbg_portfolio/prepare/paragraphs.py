@@ -206,7 +206,7 @@ def translations(docs):
 
 def main():
     from wbg_portfolio.prepare import sentences
-    from wbg_portfolio.prepare import components
+    from wbg_portfolio.prepare import component_tags
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=data_root())
     ap.add_argument("--workers", type=int, default=3,
@@ -266,7 +266,7 @@ def main():
                               "char_end": end, "project_ids": owners, "assigned_by": how,
                               "listed_project_ids": doc["project_ids"]})
         kept, doc_paras = 0, []
-        tagger = components.Tagger(letters=components.document_letters(
+        tagger = component_tags.Tagger(letters=component_tags.document_letters(
             (clean[a:b], block) for a, b, _p, _t, block, *_ in spans))
         for ordinal, (a, b, path, title, block, p0, p1, meta) in enumerate(spans, 1):
             body = clean[a:b]
@@ -296,7 +296,7 @@ def main():
                 "component_name": tagger.comp_name if comp else "",
                 "subcomponent_number": sub,
                 "subcomponent_name": tagger.sub_name if sub else "",
-                "component_mentions": "|".join(components.mentions(body)),
+                "component_mentions": "|".join(component_tags.mentions(body)),
             })
             kept += 1
             if block in SENTENCE_BLOCKS:

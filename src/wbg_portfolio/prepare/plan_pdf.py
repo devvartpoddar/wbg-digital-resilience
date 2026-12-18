@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read the tables of a procurement plan PDF: reference, component and estimated amount.
 
-The text rendition the Bank publishes (fetch/plan_table.py, fetch/procurement.py) loses the
+The text rendition the Bank publishes (fetch/plan_table.py, fetch/plan_rows.py) loses the
 table's column structure; the PDF keeps it. pdfplumber's table extraction reads the plan's
 own Component and Estimated Amount columns on most plans. This module only reads; what to do
 with the cells (fill what the text reading left blank, never overwrite) is

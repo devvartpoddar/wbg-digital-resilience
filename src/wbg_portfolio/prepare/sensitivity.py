@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How much the cleaned appraisal text depends on three settings: paragraph joining
 (pdf_layout LINE_GAP, LOOSE_GAP; re-reads a sample of PDFs), component tags
-(components.Tagger) and sentence splitting (sentences MIN_WORDS, ABBREV).
+(component_tags.Tagger) and sentence splitting (sentences MIN_WORDS, ABBREV).
 
 Reads  data/raw/documents.csv, data/raw/pdf/*.pdf, data/appraisal/{paragraphs.csv,text/}
 Writes data/reports/sensitivity.md (nothing the pipeline writes is changed)
@@ -12,7 +12,7 @@ import argparse, hashlib, os, sys
 from collections import Counter, defaultdict
 
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
-from wbg_portfolio.prepare import components  # noqa: E402
+from wbg_portfolio.prepare import component_tags  # noqa: E402
 from wbg_portfolio.prepare import pdf_layout  # noqa: E402
 from wbg_portfolio.prepare import sentences  # noqa: E402
 from wbg_portfolio.prepare.paragraphs import MODEL_BLOCKS  # noqa: E402
@@ -88,10 +88,10 @@ def component_closing(data):
     change (default) and when they run on; and how many differ."""
     tagged = Counter()
     for did, rows, text in _documents_text(data):
-        letters = components.document_letters(
+        letters = component_tags.document_letters(
             (text[int(r["char_start"]):int(r["char_end"])], r["block"]) for r in rows)
-        a = components.Tagger(letters=letters)
-        b = components.Tagger(close_at_section=False, letters=letters)
+        a = component_tags.Tagger(letters=letters)
+        b = component_tags.Tagger(close_at_section=False, letters=letters)
         for r in rows:
             body = text[int(r["char_start"]):int(r["char_end"])]
             ta = a.see(body, r["block"], r["section_path"])

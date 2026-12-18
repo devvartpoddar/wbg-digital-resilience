@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from wbg_portfolio.prepare import pdf_layout as PL  # noqa: E402
-from wbg_portfolio.prepare import components as K  # noqa: E402
+from wbg_portfolio.prepare import component_tags  # noqa: E402
 
 
 def _ln(text, bold=False, x0=36.0, x1=300.0):
@@ -98,7 +98,7 @@ def test_a_bold_component_title_with_a_full_stop_is_not_run_into_the_paragraph_a
 def test_a_run_in_title_numbered_with_a_full_stop_keeps_its_name():
     """'21. Component 1. Public finance (US$3 million). ...': the paragraph's first full stop
     sits behind 'Component 1', so cutting there left an empty name."""
-    t = K.Tagger()
+    t = component_tags.Tagger()
     tail = (" The component will finance work on budgets, audits and registries across ministries,"
             " including training for staff, new reports and a review of the rules in each district.")
     assert t.see("21. Component 1. Expenditure management strengthening (US$3.0 million)." + tail,

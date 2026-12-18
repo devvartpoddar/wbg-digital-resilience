@@ -1,5 +1,5 @@
-"""CODEMAP.md is true: every source file is in it, the folders import one way, and what is
-still to put right is listed there and nowhere else."""
+"""CODEMAP.md is true: every source file is in it, the folders import one way, and an exception
+is listed there with its reason and nowhere else."""
 import ast
 import os
 import re
@@ -24,7 +24,7 @@ def section(title):
 def folders():
     """Folder -> its files, in the table's order: the order a folder may import in."""
     out = {}
-    for line in codemap().split("## Still to put right")[0].splitlines():
+    for line in codemap().split("## The one exception")[0].splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) == 4 and (cells[0].startswith("`") or cells[0] == TOP):
             out[cells[0].strip("`/")] = re.findall(r"`(\w+\.py)`", cells[2])
