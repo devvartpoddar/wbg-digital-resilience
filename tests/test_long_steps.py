@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from wbg_portfolio import api
+from wbg_portfolio.shared import openrouter as api
 from wbg_portfolio import cli
-from wbg_portfolio import common
+from wbg_portfolio.shared import files as common
 
 
 @pytest.fixture(autouse=True)
@@ -106,7 +106,7 @@ def test_a_write_stopped_part_way_leaves_the_old_file_and_no_temporary(tmp_path,
 
 def test_clean_reads_each_pdf_with_a_limit_caches_each_as_it_is_read_and_reads_only_the_rest(
         tmp_path, monkeypatch):
-    from wbg_portfolio import clean
+    from wbg_portfolio.prepare import paragraphs as clean
     data = tmp_path / "data"
     (data / "raw" / "pdf").mkdir(parents=True)
     docs = []
@@ -137,7 +137,7 @@ def test_clean_reads_each_pdf_with_a_limit_caches_each_as_it_is_read_and_reads_o
 
 
 def test_a_layout_cache_left_unreadable_is_read_again_not_a_crash(tmp_path, monkeypatch):
-    from wbg_portfolio import clean
+    from wbg_portfolio.prepare import paragraphs as clean
     data = tmp_path / "data"
     (data / "raw" / "pdf").mkdir(parents=True)
     (data / "raw" / "pdf" / "D1.pdf").write_bytes(b"x")
@@ -212,7 +212,7 @@ def test_the_cap_window_is_kept_across_a_restart_and_closes_when_the_run_ends(tm
 def test_the_ledger_holds_each_call_as_it_is_paid_so_a_kill_keeps_the_record(pg, monkeypatch):
     """A step killed part way (no __exit__) has its calls in the ledger already, and a restarted
     run's cap counts them."""
-    from wbg_portfolio import db
+    from wbg_portfolio.shared import db
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "1")
     monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
     s = api.Spend(pg, "measure", "cra", "m")
@@ -234,7 +234,7 @@ def test_components_reads_each_table_with_a_limit_and_keeps_what_it_read(tmp_pat
     """A component table read that never finishes is stopped and named; the documents read are
     in the cache before the stage ends, and the next run reads only the one left out."""
     import sys
-    from wbg_portfolio import components
+    from wbg_portfolio.prepare import components
     data = tmp_path / "data"
     text = "Component name and cost of the work.\n\nMore words follow here for the record."
     docs, paras = [], []

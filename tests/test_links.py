@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "src"))
-from wbg_portfolio import links  # noqa: E402
+from wbg_portfolio.prepare import notice_links as links  # noqa: E402
 
 PACKAGES = [
     {"package_id": "P1:ab-g-1", "project_id": "P1", "borrower_ref_norm": "ab-g-1",
@@ -54,7 +54,7 @@ def test_link_all_writes_the_columns_and_counts_them():
     ("", ""),
 ])
 def test_a_notice_reference_chain_gives_the_plan_reference(printed, ref):
-    from wbg_portfolio import plan_table
+    from wbg_portfolio.fetch import plan_table
     assert plan_table.chain_ref(printed) == ref
 
 
@@ -78,7 +78,7 @@ def test_an_award_names_the_notices_of_its_reference_and_package():
 
 
 def test_package_asset_sets_indexes_the_packages_once(pg, monkeypatch):
-    from wbg_portfolio import decide
+    from wbg_portfolio.decide import decide
     monkeypatch.setattr(decide, "package_asset_posteriors",
                         lambda conn: {(f"pk{i}", "fiber"): 0.99 for i in range(2000)})
 

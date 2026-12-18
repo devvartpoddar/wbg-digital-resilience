@@ -3,13 +3,13 @@ listed as a set, run through the measures' funnel as kind scratch, and read by n
 commitments read."""
 import json
 
-from wbg_portfolio import db
-from wbg_portfolio import decide
-from wbg_portfolio import funnel
-from wbg_portfolio import labels
-from wbg_portfolio import questions as Q
-from wbg_portfolio import scratch
-from wbg_portfolio import search
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.shared import labels
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide import scratch
+from wbg_portfolio.search import score as search
 
 
 def _scratch(corpus, monkeypatch, slug="e_waste", phrases=("assess hazards",), patterns=()):
@@ -31,7 +31,7 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     slug = _scratch(corpus, monkeypatch, patterns=(r"\bhazard assessment\b",))
     log = lambda *_: None                                                      # noqa: E731
     import numpy
-    from wbg_portfolio import embed
+    from wbg_portfolio.search import embed
     # the definition is not in the fixture's cache: a fake embedder gives it a vector near nothing
     monkeypatch.setattr(embed, "embed_texts", lambda texts, **kw: (
         [numpy.eye(4, dtype="float32")[3] for _ in texts], {"model": embed.DEFAULT_MODEL, "tokens": 0, "cost": 0.0, "rate_limit": {}}))
@@ -44,7 +44,7 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     assert max(float(r[2]) for r in rows) > 0.85                               # the hazard sentence
     scratch.record(pg, slug, "E-waste", "Collection and recycling.", ["assess hazards"], [r"\bhazard assessment\b"], "test")
     # the publish does not read the scratch set
-    from wbg_portfolio import load_pg
+    from wbg_portfolio.publish import load_pg
     funnel.run(pg, corpus, "assets", corpus=c, api_key="k", log=log)
     funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=log)
     with load_pg.transaction(pg):
@@ -59,7 +59,7 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
 
 
 def test_expand_parses_the_generative_answer_and_drops_a_bad_pattern(pg, monkeypatch):
-    from wbg_portfolio import checks
+    from wbg_portfolio.decide import checks
     answer = {"name": "E-waste management", "definition": "Collection, recycling or safe disposal of ICT equipment.",
               "phrases": ["The project will finance e-waste collection.", "  Recycling of obsolete ICT equipment  "],
               "patterns": [r"\be-?waste\b", "(unbalanced"]}

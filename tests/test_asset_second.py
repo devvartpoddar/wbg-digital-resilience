@@ -6,13 +6,13 @@ import json
 import pytest
 
 from helpers import QUIET, count, first_pass, looks
-from wbg_portfolio import db
-from wbg_portfolio import decide
-from wbg_portfolio import funnel
-from wbg_portfolio import labels
-from wbg_portfolio import load_pg
-from wbg_portfolio import questions as Q
-from wbg_portfolio import second
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.shared import labels
+from wbg_portfolio.publish import load_pg
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide import second_look as second
 
 NAMES = ["cra"]
 
@@ -20,7 +20,7 @@ NAMES = ["cra"]
 @pytest.fixture
 def only_where_none(monkeypatch):
     """asset.ask_high at asset.floor: the second look is asked only of a sentence with no first-pass asset."""
-    from wbg_portfolio import panel
+    from wbg_portfolio.shared import control_panel as panel
     live = panel.settings
     monkeypatch.setattr(panel, "settings", lambda: {**live(), "asset.ask_high": live()["asset.floor"]})
 
@@ -177,7 +177,7 @@ def test_the_asset_second_look_is_asked_also_under_asset_ask_high_and_never_chan
         pg, corpus, fake_chat, fake_model, monkeypatch):
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: FIBRE
-    from wbg_portfolio import panel
+    from wbg_portfolio.shared import control_panel as panel
     live = panel.settings
     monkeypatch.setattr(panel, "settings", lambda: {**live(), "asset.ask_high": 0.8})   # only where none at the floor
     assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1

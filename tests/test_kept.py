@@ -8,9 +8,9 @@ import pytest
 
 import demo_seed
 from test_app import _q
-from wbg_portfolio import app
-from wbg_portfolio import db
-from wbg_portfolio import sampling
+from wbg_portfolio.reader import app
+from wbg_portfolio.shared import db
+from wbg_portfolio.evaluate import sample as sampling
 
 
 @pytest.fixture

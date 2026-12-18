@@ -10,10 +10,10 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
-from wbg_portfolio.paths import data_root  # noqa: E402
+from wbg_portfolio.shared.paths import data_root  # noqa: E402
 DATA = data_root()
 
-from wbg_portfolio import audit as A  # noqa: E402
+from wbg_portfolio.prepare import defects as A  # noqa: E402
 
 PROSE = A.PROSE_BLOCKS
 

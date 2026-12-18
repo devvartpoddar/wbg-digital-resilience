@@ -1,6 +1,6 @@
 """The commitment rule (src/wbg_portfolio/decide.py commitment_keys, commitment_rows): no model call, the
 kept sentence x measure pairs grouped by asset type, measure type or paragraph. Invented rows only."""
-from wbg_portfolio import decide
+from wbg_portfolio.decide import decide
 
 
 def finding(uid, instrument="investment", types=(), paragraph="D:p1", committed=True, project="P1", comp="1",
@@ -68,7 +68,7 @@ def test_a_sentence_with_no_instrument_answer_yet_keeps_its_commitment_when_the_
 
 
 def test_a_proposed_type_is_labelled_by_its_name(monkeypatch):
-    from wbg_portfolio import questions as Q
+    from wbg_portfolio.decide import questions as Q
     monkeypatch.setattr(Q, "asset_catalogue", lambda: ([], {}))
     monkeypatch.setattr(decide, "measure_sets", lambda: ["m"])
     monkeypatch.setattr(decide.labels, "type_resolution", lambda name: ({}, {}))

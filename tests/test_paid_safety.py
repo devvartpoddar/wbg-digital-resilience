@@ -6,11 +6,11 @@ import json
 
 import pytest
 
-from wbg_portfolio import api
-from wbg_portfolio import ask
-from wbg_portfolio import chat
-from wbg_portfolio import db
-from wbg_portfolio import questions as Q
+from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.decide import ask
+from wbg_portfolio.decide import chat
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import questions as Q
 
 from test_ask import GQ, items
 
@@ -198,8 +198,8 @@ def test_identical_states_in_one_call_are_asked_once_and_each_item_still_answere
 
 
 def test_a_refused_sentence_does_not_stop_the_funnel_and_is_left_unscored(pg, corpus, fake_model, monkeypatch):
-    from wbg_portfolio import funnel
-    from wbg_portfolio import panel
+    from wbg_portfolio.decide import funnel
+    from wbg_portfolio.shared import control_panel as panel
     live = panel.settings
     monkeypatch.setattr(panel, "settings", lambda: {**live(), "floor.ask": 0.5})
     inner = api.post

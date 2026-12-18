@@ -3,7 +3,8 @@ DROP TABLE ... CASCADE there took the measure_summary view away and the app's me
 import pytest
 
 import demo_seed
-from wbg_portfolio import db, load_pg
+from wbg_portfolio.shared import db
+from wbg_portfolio.publish import load_pg
 
 
 @pytest.fixture

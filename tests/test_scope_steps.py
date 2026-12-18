@@ -9,9 +9,9 @@ import shutil
 import numpy
 
 from test_pipeline_e2e import run, schema, wide  # noqa: F401  (fixtures)
-from wbg_portfolio import db
-from wbg_portfolio import embed
-from wbg_portfolio import search
+from wbg_portfolio.shared import db
+from wbg_portfolio.search import embed
+from wbg_portfolio.search import score as search
 
 OTHER = ("A new fibre backbone will be built.", "The road will be widened.", "Supply of fibre cable")
 

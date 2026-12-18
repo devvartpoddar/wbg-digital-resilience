@@ -8,7 +8,7 @@ import numpy
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "src"))
-from wbg_portfolio import posterior  # noqa: E402
+from wbg_portfolio.decide import posterior  # noqa: E402
 
 S = {"sharpness": 20.0, "centroid": True, "ridge": 1.0, "min_graded": 20, "min_each": 5,
      "near_copy": 1.01, "folds": 5}

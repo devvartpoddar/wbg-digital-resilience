@@ -6,15 +6,15 @@ import json
 import pytest
 
 from helpers import QUIET, first_pass
-from wbg_portfolio import chat
-from wbg_portfolio import checks
-from wbg_portfolio import db
-from wbg_portfolio import decide
-from wbg_portfolio import funnel
-from wbg_portfolio import load_pg
-from wbg_portfolio import panel
-from wbg_portfolio import questions as Q
-from wbg_portfolio import second
+from wbg_portfolio.decide import chat
+from wbg_portfolio.decide import checks
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.publish import load_pg
+from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide import second_look as second
 
 
 def look(pg, corpus, c, name, **kw):
@@ -163,7 +163,7 @@ def test_the_chat_asker_never_updates_or_deletes_an_answer_row(pg, fake_chat):
 
 
 def test_a_request_that_fails_is_counted_and_nothing_is_invented(pg, fake_chat, monkeypatch):
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
 
     def down(path, b, key, **kw):
         raise api.Transport("HTTP 503")
@@ -173,7 +173,7 @@ def test_a_request_that_fails_is_counted_and_nothing_is_invented(pg, fake_chat, 
 
 
 def test_the_spend_cap_stops_a_chat_step_before_it_asks(pg, fake_chat, monkeypatch):
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000001")
     with pytest.raises(api.CapReached):
         chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
@@ -465,7 +465,7 @@ def test_every_chat_request_carries_max_tokens(pg, fake_chat):
 
 
 def test_a_response_without_a_cost_is_priced_from_its_tokens_or_the_estimate(pg, fake_chat, monkeypatch):
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
     inner = api.post
     seen = {}
 

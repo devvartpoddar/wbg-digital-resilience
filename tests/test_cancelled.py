@@ -2,8 +2,8 @@
 the links' package_cancelled flag and the views' wbg.is_cancelled read the same list), and when two
 component names are one component (keys.same_component and wbg.same_component)."""
 import demo_seed
-from wbg_portfolio import db
-from wbg_portfolio import decide
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import decide
 
 
 def test_the_python_rule():
@@ -21,7 +21,7 @@ def test_the_views_read_the_same_list(pg):
 
 
 def test_the_views_name_rule_is_the_component_readers(pg):
-    from wbg_portfolio import keys
+    from wbg_portfolio.shared import join_keys as keys
     demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=6).build().finish_tables(), log=lambda *_: None)
     pg.commit()
     for a, b in (("projectmanagement", "projectmanagementandinstitutions"), ("roads", "roadsandbridges"),

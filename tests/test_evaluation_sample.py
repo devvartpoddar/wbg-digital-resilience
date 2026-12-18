@@ -8,9 +8,12 @@ from collections import Counter
 import numpy
 import pytest
 
-from wbg_portfolio import chat, decide, sampling, tuning
-from wbg_portfolio import graders as G
-from wbg_portfolio import questions as Q
+from wbg_portfolio.decide import chat
+from wbg_portfolio.decide import decide
+from wbg_portfolio.evaluate import sample as sampling
+from wbg_portfolio.evaluate import tune as tuning
+from wbg_portfolio.evaluate import graders as G
+from wbg_portfolio.decide import questions as Q
 
 
 # ------------------------------------------------------------------ a synthetic population
@@ -229,7 +232,9 @@ def _reply(prompt):
 
 
 def _publish(pg, data):
-    from wbg_portfolio import db, labels, load_pg
+    from wbg_portfolio.shared import db
+    from wbg_portfolio.shared import labels
+    from wbg_portfolio.publish import load_pg
     lab = labels.LABEL_DIRS[0]
     with open(os.path.join(lab, "assets_patterns.csv"), "w", encoding="utf-8") as fh:
         fh.write("asset_id,pattern_id,pattern,flags,active\nfiber,backbone_01,\\broads?\\b,IGNORECASE,true\n")
@@ -280,7 +285,7 @@ def _publish(pg, data):
 
 
 def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, capsys):
-    from wbg_portfolio import db
+    from wbg_portfolio.shared import db
     data = corpus
     uids = _publish(pg, data)
     assert sampling.draw(pg, data, 1, dry_run=True) == {}
@@ -369,7 +374,8 @@ def test_the_operating_points():
 
 
 def test_the_holdout_sheet_and_the_person_graded_sheets_keep_each_other(pg):
-    from wbg_portfolio import db, load_pg
+    from wbg_portfolio.shared import db
+    from wbg_portfolio.publish import load_pg
     row = lambda sheet, p: {"label_set": "cra", "question_sha256": "q", "sheet": sheet, "graded_units": 40,
                             "precision": p, "recall": 0.5, "evaluated_at": "2026-11-21T00:00:00Z", "scope": "measure"}
     with pg.transaction():
@@ -395,7 +401,7 @@ def test_a_pair_with_no_digital_truth_is_left_out_of_the_digital_figures():
 
 
 def test_a_unit_that_cannot_be_shown_is_left_out_before_the_draw_and_reported(pg, corpus, fake_chat):
-    from wbg_portfolio import db
+    from wbg_portfolio.shared import db
     uids = _publish(pg, corpus)
     pg.execute(f"INSERT INTO {db.SCHEMA}.measure_findings (label_set, label_id, unit_id, project_ids, score_first, "
                f"is_committed, is_digital) SELECT label_set, label_id, 'X:not-in-this-corpus', project_ids, "

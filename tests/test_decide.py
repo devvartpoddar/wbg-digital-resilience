@@ -1,12 +1,12 @@
 """The checks (src/wbg_portfolio/checks.py) and the one decision (src/wbg_portfolio/decide.py), end to
 end on the invented corpus: funnel, second looks, types, package assets and links, publish, views."""
-from wbg_portfolio import db
-from wbg_portfolio import checks
-from wbg_portfolio import decide
-from wbg_portfolio import funnel
-from wbg_portfolio import load_pg
-from wbg_portfolio import questions as Q
-from wbg_portfolio import second
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import checks
+from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.publish import load_pg
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide import second_look as second
 
 
 def run_all(pg, corpus, log=lambda *_: None):
@@ -70,7 +70,7 @@ def test_publish_writes_the_decision_tables_and_the_views_build(pg, corpus, fake
 def test_a_moved_threshold_is_a_publish_not_a_run(pg, corpus, fake_model, fake_chat, monkeypatch):
     c = run_all(pg, corpus)
     n = len(fake_model)
-    from wbg_portfolio import panel
+    from wbg_portfolio.shared import control_panel as panel
     live = panel.settings
     monkeypatch.setattr(panel, "settings", lambda: {**live(), "band.second_grade": 4})
     with load_pg.transaction(pg):

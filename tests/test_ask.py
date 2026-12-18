@@ -5,9 +5,9 @@ import json
 
 import pytest
 
-from wbg_portfolio import ask
-from wbg_portfolio import db
-from wbg_portfolio import questions as Q
+from wbg_portfolio.decide import ask
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import questions as Q
 
 LAB = {"id": "cra", "name": "Hazard assessment", "definition": "an assessment of hazards"}
 SCALE = ["Not {name}.", "{name} as background.", "{name} planned.", "{name} committed."]
@@ -96,7 +96,7 @@ def test_an_answer_in_the_old_file_store_is_read_once_and_copied(pg, fake_model,
 
 
 def test_a_refusal_stops_and_records_the_spend_so_far(pg, monkeypatch):
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
     n = [0]
 
     def post(path, b, key, **kw):
@@ -113,7 +113,7 @@ def test_a_refusal_stops_and_records_the_spend_so_far(pg, monkeypatch):
 
 
 def test_the_spend_cap_stops_before_a_step_that_would_pass_it(pg, fake_model, monkeypatch):
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000001")
     monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01")
     with pytest.raises(api.CapReached):
@@ -122,7 +122,7 @@ def test_the_spend_cap_stops_before_a_step_that_would_pass_it(pg, fake_model, mo
 
 
 def test_an_incomplete_answer_is_a_failure_and_is_not_stored(pg, monkeypatch):
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
     monkeypatch.setattr(api, "post", lambda *a, **k: {"model": "m", "answers": {}})
     got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
     assert got == {} and len(st["failures"]) == 1
@@ -137,7 +137,7 @@ def test_a_sentence_state_carries_section_component_and_optionally_the_paragraph
     assert s["sentence"].startswith("The project will finance a hazard assessment")
     assert s["section"] == "Project Components" and s["component"] == "1 Connectivity"
     assert "paragraph" not in s
-    from wbg_portfolio import panel
+    from wbg_portfolio.shared import control_panel as panel
     live = panel.settings
     monkeypatch.setattr(panel, "settings", lambda: {**live(), "ask.context": "paragraph"})
     c2 = Q.Corpus(corpus)

@@ -27,8 +27,8 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from wbg_portfolio import db  # noqa: E402
-from wbg_portfolio import load_pg  # noqa: E402
+from wbg_portfolio.shared import db  # noqa: E402
+from wbg_portfolio.publish import load_pg  # noqa: E402
 
 ANCHOR = datetime.date(2026, 11, 20)          # "today" of the invented data
 CLIMATE = "climate"
@@ -301,7 +301,7 @@ class Demo:
         share = [rng.random() + 0.3 for _ in names]
         pad = p["docs"]["pad"]
         p["components"] = []
-        from wbg_portfolio.keys import name_key
+        from wbg_portfolio.shared.join_keys import name_key
         for n, (name, w) in enumerate(zip(names, share), 1):
             cost = round(p["commitment"] * w / sum(share), 1)
             p["components"].append((str(n), name))
@@ -600,7 +600,7 @@ class Demo:
     def links(self, p, pkgs):
         """Strong links to the group a package was made from; asset links to others sharing its asset;
         each with its level, as decide.link_strength_rows gives it."""
-        from wbg_portfolio import decide
+        from wbg_portfolio.decide import decide
         rng, pid = self.rng, p["project_id"]
         mine = [a for a in self.group_rows if a["project"] == pid]
         seen = set()
@@ -646,7 +646,7 @@ class Demo:
                                          "sheet": "evaluation", "graded_units": rng.randint(60, 200),
                                          "precision": round(rng.uniform(0.72, 0.95), 2), "recall": round(rng.uniform(0.5, 0.85), 2),
                                          "evaluated_at": iso(ANCHOR) + "T00:00:00Z", "report_path": ""})
-        from wbg_portfolio import decide
+        from wbg_portfolio.decide import decide
         assets_of = defaultdict(list)
         for r in t["unit_assets"]:
             if r["asset_id"] and r["asset_level"] != "none":
@@ -661,8 +661,8 @@ class Demo:
 
 
 def columns():
-    from wbg_portfolio import clean_procurement as cp
-    from wbg_portfolio import projects
+    from wbg_portfolio.prepare import packages as cp
+    from wbg_portfolio.prepare import projects
     docs = ["doc_id", "project_ids", "doc_type", "doc_kind", "title", "disclosure_date", "lang", "fetched_at", "pdf_url",
             "pdf_bytes", "pdf_sha256", "owner_unit"]
     paras = ["paragraph_id", "doc_id", "project_ids", "ordinal", "section_path", "section_title", "block", "char_start",
@@ -701,7 +701,7 @@ def publish(conn, demo, log=print):
 def check(conn, log=print):
     """Every reader function against the demo schema: rows come back, in the columns promised."""
     import pandas as pd
-    from wbg_portfolio import app
+    from wbg_portfolio.reader import app
 
     def q(sql, params=None):
         cur = conn.execute(sql, params)

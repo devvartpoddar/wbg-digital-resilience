@@ -6,12 +6,12 @@ import json
 import pytest
 
 from helpers import QUIET, first_pass, looks
-from wbg_portfolio import api
-from wbg_portfolio import checks
-from wbg_portfolio import db
-from wbg_portfolio import decide
-from wbg_portfolio import panel
-from wbg_portfolio import questions as Q
+from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.decide import checks
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import decide
+from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.decide import questions as Q
 
 GAP = json.dumps({"types": [{"type_id": "audits", "type_name": "Gap audits", "definition": "Audits.", "examples": [1]}]})
 LOOPED = json.dumps({"types": [{"type_id": "drills", "type_name": "Recovery drills", "definition": "Exercises.",

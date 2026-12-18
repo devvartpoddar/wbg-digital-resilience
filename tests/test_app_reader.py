@@ -2,7 +2,7 @@
 query function returns invented rows."""
 import pandas as pd
 
-from wbg_portfolio import app
+from wbg_portfolio.reader import app
 
 
 def test_stage_names():

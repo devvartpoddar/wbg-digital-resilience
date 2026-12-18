@@ -16,7 +16,7 @@ Unchanged: graded (every measure's first pass), fit, in_context, digital, grade_
 asset_second, package_asset_second_*, and the states (a context state changes only for a paragraph
 longer than second.context_chars, now centred on the sentence: see tests/test_context_window.py).
 """
-from wbg_portfolio import questions as Q
+from wbg_portfolio.decide import questions as Q
 
 
 def questions_of(corpus):

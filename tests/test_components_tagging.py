@@ -6,8 +6,8 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from wbg_portfolio import clean as C        # noqa: E402
-from wbg_portfolio import components as K   # noqa: E402
+from wbg_portfolio.prepare import paragraphs as C        # noqa: E402
+from wbg_portfolio.prepare import components as K   # noqa: E402
 
 DOC = [  # (text, block, section_path) - invented
     ("Project Development Objective", "heading", "II.A"),
@@ -145,7 +145,7 @@ def test_mentions_read_whole_numbers_only(text, found):
 
 
 def test_a_bare_decimal_heading_opens_nothing_without_its_component():
-    from wbg_portfolio import components
+    from wbg_portfolio.prepare import components
     t = components.Tagger()
     assert t.see("1.2 Sectoral and Institutional Context", "heading", "I") == ("", "")
     t.see("Component 1: Connectivity", "heading", "II.B")
@@ -153,7 +153,7 @@ def test_a_bare_decimal_heading_opens_nothing_without_its_component():
 
 
 def test_read_headings_takes_a_bare_decimal_heading_only_under_its_component():
-    from wbg_portfolio import components
+    from wbg_portfolio.prepare import components
     text = "1.2 Sectoral Context\nComponent 1: Connectivity\n1.2 Last-mile access\n"
     rows, pos = [], 0
     for line in text.splitlines(keepends=True):
@@ -170,8 +170,8 @@ def test_a_table_without_numbers_takes_them_from_the_names():
     """A restructuring table that prints no numbers and lists component 2
     first is numbered by name from the headings, not by row order (invented
     names)."""
-    from wbg_portfolio import components as C
-    from wbg_portfolio.keys import name_key
+    from wbg_portfolio.prepare import components as C
+    from wbg_portfolio.shared.join_keys import name_key
 
     def row(source, number, name, printed=None, doc="D2"):
         r = {"doc_id": doc, "project_ids": "P1", "source": source, "level": "component",
@@ -281,7 +281,7 @@ def test_read_headings_finds_lettered_components_and_subcomponents():
 
 
 def test_roman_components_are_numbers_and_sort_by_value():
-    from wbg_portfolio.keys import number_key, uses_roman
+    from wbg_portfolio.shared.join_keys import number_key, uses_roman
     text = "Component I: Rules\nComponent II: Masts\nComponent III: Management\n"
     found = K.read_headings(_rows(text), text)
     assert [r["number"] for r in found] == ["I", "II", "III"]
@@ -342,7 +342,7 @@ def test_a_datasheet_table_with_lettered_components_is_read():
 
 
 def test_name_keys_and_names_drop_a_lettered_prefix():
-    from wbg_portfolio.keys import name_key
+    from wbg_portfolio.shared.join_keys import name_key
     assert name_key("Component A: Data Centre") == name_key("Data centre") == "datacentre"
     assert name_key("Subcomponent B.1 Data Centre") == "datacentre"
     assert K.clean_name("Component A: Data Centre") == "Data Centre"
@@ -350,7 +350,7 @@ def test_name_keys_and_names_drop_a_lettered_prefix():
 
 
 def test_a_plan_matches_a_lettered_component_by_name_or_letter():
-    from wbg_portfolio import clean_procurement as P
+    from wbg_portfolio.prepare import packages as P
     rows = [{"project_ids": "P1", "doc_id": "D1", "disclosure_date": "2020-01-01",
              "number": "A", "name": "Rules and Institutions for Rural Radio"},
             {"project_ids": "P1", "doc_id": "D1", "disclosure_date": "2020-01-01",
@@ -417,7 +417,7 @@ def test_a_lettered_document_still_tags_its_components_and_a_stray_letter_is_ign
 
 
 def _plan_components(*numbers):
-    from wbg_portfolio import clean_procurement as P
+    from wbg_portfolio.prepare import packages as P
     return P.Components([{"project_ids": "P1", "doc_id": "D1", "disclosure_date": "2020-01-01",
                           "number": n, "name": f"Invented component number {n} name"} for n in numbers])
 

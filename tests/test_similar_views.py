@@ -5,8 +5,8 @@ skipped."""
 import pytest
 
 import demo_seed
-from wbg_portfolio import db
-from wbg_portfolio import load_pg
+from wbg_portfolio.shared import db
+from wbg_portfolio.publish import load_pg
 
 STAND_IN = """
 CREATE FUNCTION {s}.cosdist(a float8[], b float8[]) RETURNS float8 LANGUAGE sql IMMUTABLE AS

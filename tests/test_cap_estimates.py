@@ -7,11 +7,11 @@ import time
 
 import pytest
 
-from wbg_portfolio import api
-from wbg_portfolio import ask
-from wbg_portfolio import chat
-from wbg_portfolio import db
-from wbg_portfolio import questions as Q
+from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.decide import ask
+from wbg_portfolio.decide import chat
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import questions as Q
 
 QUIET = dict(log=lambda *_: None)
 CQ = Q.chat_question("Is it?", "yesno")
@@ -106,8 +106,8 @@ def test_an_unexpected_error_stops_the_run_and_what_was_in_flight_reaches_the_le
 
 
 def test_a_package_description_embedding_is_in_the_ledger_and_under_the_cap(pg, corpus, monkeypatch):
-    from wbg_portfolio import checks
-    from wbg_portfolio import embed
+    from wbg_portfolio.decide import checks
+    from wbg_portfolio.search import embed
     packages = [dict(p, text="A description never embedded", sha="f" * 64) for p in checks.load_packages(corpus)[:1]]
     monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0")

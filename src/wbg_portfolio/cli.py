@@ -21,8 +21,8 @@ control panel; no option here moves a number.
 import argparse, csv, datetime, glob, hashlib, json, os, re, subprocess, sys
 from collections import Counter, defaultdict
 
-from wbg_portfolio.paths import REPO as ROOT, cohort_path, data_root, where
-from wbg_portfolio import common
+from wbg_portfolio.shared.paths import REPO as ROOT, cohort_path, data_root, where
+from wbg_portfolio.shared import files as common
 
 SRC = os.path.dirname(os.path.abspath(__file__))
 
@@ -51,7 +51,7 @@ class Selection:
 
 
 def cohort(path=None):
-    from wbg_portfolio.paths import cohort_path
+    from wbg_portfolio.shared.paths import cohort_path
     with open(path or cohort_path(), newline="", encoding="utf-8") as fh:
         return [r for r in csv.DictReader(fh) if r["included"].strip().lower() == "true"]
 
@@ -160,22 +160,22 @@ def select(project=None, country=None, region=None, fy=None, practice=None, unit
 # Each stage after fetching: the script, the code it depends on, and the files
 # it reads. It runs when any of those changed since it last ran.
 STAGES = [
-    ("projects", "projects.py", ["projects.py", "fetch.py"],
+    ("projects", "prepare/projects.py", ["prepare/projects.py", "fetch/documents.py"],
      [("projects_json", "*.json"), ("documents",), ("cohort",)],
      [("projects",)]),
-    ("clean", "clean.py",
-     ["clean.py", "pdf_layout.py", "text_rules.py", "components.py", "sentences.py",
-      "keys.py"],
+    ("clean", "prepare/paragraphs.py",
+     ["prepare/paragraphs.py", "prepare/pdf_layout.py", "prepare/text_rules.py", "prepare/components.py",
+      "prepare/sentences.py", "shared/join_keys.py"],
      [("documents",), ("pdf", "*.pdf")],
      [("appraisal", "paragraphs.csv"), ("appraisal", "sentences.csv"),
       ("appraisal", "document_parts.csv")]),
-    ("components", "components.py", ["components.py", "pdf_layout.py", "text_rules.py",
-                                     "keys.py"],
+    ("components", "prepare/components.py",
+     ["prepare/components.py", "prepare/pdf_layout.py", "prepare/text_rules.py", "shared/join_keys.py"],
      [("documents",), ("appraisal", "paragraphs.csv")],
      [("appraisal", "components.csv")]),
-    ("clean_procurement", "clean_procurement.py",
-     ["clean_procurement.py", "glue.py", "text_rules.py", "plan_table.py", "plan_pdf.py",
-      "links.py", "keys.py", "procurement_vocab.json"],
+    ("clean_procurement", "prepare/packages.py",
+     ["prepare/packages.py", "prepare/spacing.py", "prepare/text_rules.py", "fetch/plan_table.py",
+      "prepare/plan_pdf.py", "prepare/notice_links.py", "shared/join_keys.py", "fetch/procurement_vocab.json"],
      [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
       ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),
       ("appraisal", "paragraphs.csv"), ("plan_pdf", "*.pdf")],
@@ -230,9 +230,9 @@ def _python():
 
 
 def _stage_cmd(script):
-    """A stage's file run as a module of the package: clean.py is
-    python -m wbg_portfolio.clean."""
-    return [_python(), "-m", "wbg_portfolio." + script[:-len(".py")]]
+    """A stage's file run as a module of the package: prepare/paragraphs.py is
+    python -m wbg_portfolio.prepare.paragraphs."""
+    return [_python(), "-m", "wbg_portfolio." + script[:-len(".py")].replace("/", ".")]
 
 
 def _env(data):
@@ -274,9 +274,9 @@ def _fingerprint(data, code, inputs):
     for name in code:
         with open(os.path.join(SRC, name), "rb") as fh:
             h.update(name.encode() + fh.read())
-    if "plan_pdf.py" in code:
+    if "prepare/plan_pdf.py" in code:
         # The one setting that decides what this stage reads: switching it on reads the plans left out.
-        from wbg_portfolio import panel
+        from wbg_portfolio.shared import control_panel as panel
         h.update(f"plan_pdf.read_new={panel.flag('plan_pdf.read_new')}".encode())
     for spec in inputs:
         # ("cohort",) is the hand-kept cohort file, outside the data folder.
@@ -414,8 +414,8 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
     if fetch:
         # UTC, like every other timestamp the pipeline records.
         today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-        for kind, script in (("appraisal", "fetch.py"), ("procurement", "fetch_procurement.py"),
-                             ("projects", "fetch_projects.py")):
+        for kind, script in (("appraisal", "fetch/documents.py"), ("procurement", "fetch/procurement.py"),
+                             ("projects", "fetch/projects.py")):
             done = state.setdefault("fetched", {}).setdefault(kind, {})
             # Project records (status, closing date, commitment) change under a
             # restructuring or an extension: an open project's record is
@@ -486,7 +486,7 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
     # then ran, the plan PDFs are fetched now (the listings come from disk) and the stages that read
     # them run once more, instead of leaving them for a later --update that may never come.
     if new_procurement and "clean_procurement" in ran:
-        _run("fetch_procurement.py", "--plan-pdfs-only", "--projects", ",".join(new_procurement), data=data)
+        _run("fetch/procurement.py", "--plan-pdfs-only", "--projects", ",".join(new_procurement), data=data)
         stages()
     if not ran and not state.get("load_pending"):
         print("nothing to do: every stage is up to date", flush=True)
@@ -498,8 +498,8 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
     # on the next run even though every stage's files are up to date.
     state["load_pending"] = True
     _save_state(data, state)
-    _run("release.py", data=data)
-    _run("load_pg.py", data=data)
+    _run("publish/release.py", data=data)
+    _run("publish/load_pg.py", data=data)
     state.pop("load_pending", None)
     _save_state(data, state)
     return ran or ["load"]
@@ -507,7 +507,7 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
 
 # ------------------------------------------------------------------ reading
 
-from wbg_portfolio.common import read_csv as _read  # noqa: E402
+from wbg_portfolio.shared.files import read_csv as _read  # noqa: E402
 
 
 
@@ -651,7 +651,7 @@ def _latest_components(rows):
     pick = [r for r in tops if r["disclosure_date"] == latest]
     pref = [r for r in pick if r["source"] in ("datasheet", "restructuring")] or pick
     seen, out = set(), []
-    from wbg_portfolio.keys import number_key, uses_roman
+    from wbg_portfolio.shared.join_keys import number_key, uses_roman
     roman = uses_roman(r["number"] for r in pref)
     for r in sorted(pref, key=lambda r: number_key(r["number"], roman)):
         if r["number"] not in seen:
@@ -727,7 +727,7 @@ def stages_between(start=None, stop=None, only=None):
 
 def _refused_report():
     """At the end of a run: the items the provider refused and the run skipped, if any."""
-    from wbg_portfolio import ask
+    from wbg_portfolio.decide import ask
     ask.refused_report(lambda line: print("  " + line, flush=True))
 
 
@@ -747,10 +747,10 @@ def run(args, data):
 
 def _run_stages(args, data, opened):
     import time
-    from wbg_portfolio import api
-    from wbg_portfolio import db
-    from wbg_portfolio import labels as labels_mod
-    from wbg_portfolio import questions as Q
+    from wbg_portfolio.shared import openrouter as api
+    from wbg_portfolio.shared import db
+    from wbg_portfolio.shared import labels as labels_mod
+    from wbg_portfolio.decide import questions as Q
     t_all = time.time()
     stages = stages_between(args.from_stage, args.to_stage, args.only)
     if args.dry_run:
@@ -783,26 +783,26 @@ def _run_stages(args, data, opened):
                 elif stage == "prepare":
                     prepare(_sel(args), data=data, fetch=False)
                 elif stage == "embed":
-                    _run("embed.py", *dry, "--context", "none", data=data)
+                    _run("search/embed.py", *dry, "--context", "none", data=data)
                 else:
-                    _run("audit.py", data=data, tail=2)
+                    _run("prepare/defects.py", data=data, tail=2)
             except subprocess.CalledProcessError as exc:
                 # The step's own output, above, says why; this names the step.
                 print(f"run: {exc.cmd[2] if len(exc.cmd) > 2 else exc.cmd} stopped with status "
                       f"{exc.returncode}", flush=True)
                 ok = False
         elif stage == "search":
-            ok = not _parallel(args.jobs, [Q.ASSETS, *sets], lambda n: [["search.py", n, *dry]], data)
+            ok = not _parallel(args.jobs, [Q.ASSETS, *sets], lambda n: [["search/score.py", n, *dry]], data)
         else:
             if conn is None:
                 conn = db.connect()
                 opened.append(conn)
                 db.ensure(conn)
                 corpus = Q.Corpus(data)
-            from wbg_portfolio import checks
-            from wbg_portfolio import decide
-            from wbg_portfolio import funnel
-            from wbg_portfolio import second
+            from wbg_portfolio.decide import checks
+            from wbg_portfolio.decide import decide
+            from wbg_portfolio.decide import funnel
+            from wbg_portfolio.decide import second_look as second
             if stage in ("classify", "measure", "link"):
                 print(corpus.scope_note())
             if stage in ("classify", "measure", "link") and not checked:
@@ -881,7 +881,7 @@ def stage_times(data, started, timings, ended_early=False):
 
 
 def check(args, data):
-    from wbg_portfolio import db
+    from wbg_portfolio.shared import db
     conn = db.connect()
     try:
         return _check(args, data, conn)
@@ -890,9 +890,9 @@ def check(args, data):
 
 
 def _check(args, data, conn):
-    from wbg_portfolio import db
-    from wbg_portfolio import grading
-    from wbg_portfolio import questions as Q
+    from wbg_portfolio.shared import db
+    from wbg_portfolio.evaluate import grading
+    from wbg_portfolio.decide import questions as Q
     db.ensure(conn)
     if args.what == "import":
         return 0 if grading.import_legacy(conn, data) >= 0 else 1
@@ -906,13 +906,13 @@ def _check(args, data, conn):
     if args.what in ("grade", "tune") and len(set(args.graders)) != 3:
         raise SystemExit("check: --graders takes three different models")
     if args.what == "sample":
-        from wbg_portfolio import sampling
+        from wbg_portfolio.evaluate import sample as sampling
         sampling.draw(conn, data, args.seed, dry_run=args.dry_run)
         return 0
     if args.what == "grade":
         return grade(args, data, conn)
     if args.what == "tune":
-        from wbg_portfolio import tuning
+        from wbg_portfolio.evaluate import tune as tuning
         tuning.tune(conn, data, args.seed, graders=args.graders, settings=args.setting)
         return 0
     corpus = Q.Corpus(data)
@@ -925,9 +925,9 @@ def _check(args, data, conn):
 
 def grade(args, data, conn):
     """check grade: the graders' answers for a drawn sample (paid: --max-spend), or the person's file."""
-    from wbg_portfolio import api
-    from wbg_portfolio import db
-    from wbg_portfolio import graders
+    from wbg_portfolio.shared import openrouter as api
+    from wbg_portfolio.shared import db
+    from wbg_portfolio.evaluate import graders
     if args.export_for_person is not None:
         graders.export_for_person(data, args.seed, args.export_for_person)
         return 0
@@ -950,7 +950,7 @@ def grade(args, data, conn):
 
 
 def main(argv=None):
-    from wbg_portfolio.graders import GRADERS
+    from wbg_portfolio.evaluate.graders import GRADERS
     ap = argparse.ArgumentParser(prog="wbg_portfolio", description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", default=None, help="data folder (default: the main checkout's data/)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1039,8 +1039,8 @@ def main(argv=None):
         args.measures, args.update, args.refresh_projects = args.label_set, False, False
         return run(args, data)
     if args.cmd == "publish":
-        from wbg_portfolio import db
-        from wbg_portfolio import decide
+        from wbg_portfolio.shared import db
+        from wbg_portfolio.decide import decide
         with db.connect() as conn:
             db.ensure(conn)
             decide.publish(conn, data)
@@ -1048,23 +1048,23 @@ def main(argv=None):
     if args.cmd == "check":
         return check(args, data)
     if args.cmd == "try":
-        from wbg_portfolio import scratch
+        from wbg_portfolio.decide import scratch
         args.projects = sorted(_sel(args).ids) if _scope(args) else None
         return scratch.run(args, data)
     if args.cmd == "status":
-        from wbg_portfolio import release
-        from wbg_portfolio import status
+        from wbg_portfolio.publish import release
+        from wbg_portfolio.publish import brief as status
         print("\n".join(release.status(data)))
         print("\n".join(status.brief(data)))
         return 0
     if args.cmd == "release":
-        _run("release.py", data=data)
+        _run("publish/release.py", data=data)
         return 0
     if args.cmd == "audit":
-        _run("audit.py", data=data, tail=2)
+        _run("prepare/defects.py", data=data, tail=2)
         return 0
     if args.cmd == "sensitivity":
-        _run("sensitivity.py", "--docs", str(args.docs), data=data)
+        _run("prepare/sensitivity.py", "--docs", str(args.docs), data=data)
         return 0
     sel = _sel(args)
     if args.cmd == "list":

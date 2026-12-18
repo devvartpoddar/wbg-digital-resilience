@@ -2,7 +2,7 @@
 enough other projects print."""
 import random
 
-from wbg_portfolio import units as U
+from wbg_portfolio.search import units as U
 
 
 def plain(units, texts):

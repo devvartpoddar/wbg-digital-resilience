@@ -14,8 +14,8 @@ import numpy
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
-from wbg_portfolio import api  # noqa: E402
-from wbg_portfolio import embed as E  # noqa: E402
+from wbg_portfolio.shared import openrouter as api  # noqa: E402
+from wbg_portfolio.search import embed as E  # noqa: E402
 
 DIM = 8
 MODEL = "openai/text-embedding-3-large"
@@ -134,7 +134,7 @@ def run(tmp_path, stub, monkeypatch, *extra):
     data = os.path.join(str(tmp_path), "data")
     monkeypatch.setattr(E, "embed_texts", stub)
     monkeypatch.setattr(sys, "argv", [
-        "embed.py", "--data", data, "--dim", str(DIM),
+        "search/embed.py", "--data", data, "--dim", str(DIM),
         "--model", MODEL, "--unit", "paragraphs", *extra])
     return E.main()
 
@@ -592,7 +592,7 @@ def test_a_list_item_is_embedded_with_its_lead_in(tmp_path):
 def test_the_cap_stops_embedding_before_a_request_and_the_ledger_holds_what_was_paid(corpus, monkeypatch, _ledger):
     """Embedding is paid like any question: under --max-spend nothing is asked when the estimate
     would pass the cap, and what is asked is in the ledger as each request is paid."""
-    from wbg_portfolio import db
+    from wbg_portfolio.shared import db
     monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000000001")
     stub = Stub()

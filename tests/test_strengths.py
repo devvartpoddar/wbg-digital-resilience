@@ -5,12 +5,12 @@ checks.py, decide.py). The fake decision and chat models only."""
 import pytest
 
 from helpers import QUIET, count, first_pass, looks
-from wbg_portfolio import checks
-from wbg_portfolio import db
-from wbg_portfolio import decide
-from wbg_portfolio import funnel
-from wbg_portfolio import load_pg
-from wbg_portfolio import second
+from wbg_portfolio.decide import checks
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import decide
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.publish import load_pg
+from wbg_portfolio.decide import second_look as second
 
 NAMES = ["cra"]
 
@@ -18,7 +18,7 @@ NAMES = ["cra"]
 @pytest.fixture
 def asked_where_it_decides(monkeypatch):
     """The package asset second look asked only for first-pass P(yes) in [link.asset_band_low, link.asset_yes)."""
-    from wbg_portfolio import panel
+    from wbg_portfolio.shared import control_panel as panel
     live = panel.settings
     monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.asset_ask_low": live()["link.asset_band_low"],
                                                     "link.asset_ask_high": live()["link.asset_yes"]})
@@ -68,7 +68,7 @@ def test_a_package_asset_in_the_band_needs_the_chat_models_yes(pg, corpus, fake_
 
 def test_the_package_pair_above_the_yes_line_is_asked_and_moving_the_line_up_asks_nothing(
         pg, corpus, fake_chat, monkeypatch):
-    from wbg_portfolio import panel
+    from wbg_portfolio.shared import control_panel as panel
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.8)                            # above link.asset_yes (0.67)
     fake_chat.reply = lambda p: '{"answer": "no"}'
@@ -117,7 +117,7 @@ def test_the_strong_question_is_asked_of_every_package_with_or_without_an_asset(
 
 
 def test_a_package_is_asked_only_its_likeliest_measures_and_what_is_stored_stays(pg, corpus, fake_model, monkeypatch, fake_chat):
-    from wbg_portfolio import panel
+    from wbg_portfolio.shared import control_panel as panel
     c = ready(pg, corpus)
     live = panel.settings
     monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.package_measure_top": 0})
@@ -213,7 +213,7 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
 
 
 def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fake_chat):
-    from wbg_portfolio import sampling
+    from wbg_portfolio.evaluate import sample as sampling
     c = ready(pg, corpus)
     assert second.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # P1-1 towers only
     prompt = fake_chat.prompts()[-1]
@@ -253,7 +253,7 @@ def test_generic_and_component_rules():
     assert decide.component_relation("2", "2") == "same" and decide.component_relation("2", "") == "unknown"
     assert decide.component_relation("1", "2") == "different"
     # the forms the reviewer found unread, and roman numerals, read by the one function (keys.top_component)
-    from wbg_portfolio import keys
+    from wbg_portfolio.shared import join_keys as keys
     assert decide.top_component is keys.top_component
     for x, want in (("C1", "C"), ("A1", "A"), ("B2", "B"), ("(a)", "A"), ("Component (b)", "B"),
                     ("Component IIa", "2"), ("Part A", "A"), ("iii)", "3"), ("IV.2", "4"), ("ix", "9"),

@@ -3,7 +3,7 @@ import json
 import os
 import types
 
-from wbg_portfolio import fetch_procurement as fp
+from wbg_portfolio.fetch import procurement as fp
 
 
 def test_plan_pdfs_only_writes_no_table_and_marks_failures(tmp_path, monkeypatch):
@@ -33,7 +33,8 @@ def test_plan_pdfs_only_writes_no_table_and_marks_failures(tmp_path, monkeypatch
 
 
 def test_read_new_off_reads_no_pdf_and_keeps_the_cache(tmp_path, monkeypatch):
-    from wbg_portfolio import common, plan_pdf
+    from wbg_portfolio.shared import files as common
+    from wbg_portfolio.prepare import plan_pdf
     data = str(tmp_path)
     folder = plan_pdf.where(data, "plan_pdf")
     os.makedirs(folder)

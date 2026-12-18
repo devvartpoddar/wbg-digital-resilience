@@ -2,10 +2,10 @@
 invented corpus: every function runs against the views a publish builds."""
 import pandas as pd
 
-from wbg_portfolio import app
-from wbg_portfolio import db
-from wbg_portfolio import decide
-from wbg_portfolio import load_pg
+from wbg_portfolio.reader import app
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import decide
+from wbg_portfolio.publish import load_pg
 
 from test_decide import run_all
 

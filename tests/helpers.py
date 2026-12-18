@@ -1,7 +1,7 @@
 """Shared by the tests of the second looks, the link strengths and the commitments."""
-from wbg_portfolio import db
-from wbg_portfolio import funnel
-from wbg_portfolio import questions as Q
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.decide import questions as Q
 
 QUIET = dict(log=lambda *_: None)
 
@@ -31,7 +31,7 @@ def looks(pg, corpus, c, names):
     """The digital question, then each measure's two second looks: what the band rule needs before a
     first-pass score commits a sentence."""
     import conftest
-    from wbg_portfolio import second
+    from wbg_portfolio.decide import second_look as second
     model = conftest.LIVE["model"]       # the fibre sentence and the road read as the measure with the paragraph
     model.also_yes = tuple(model.also_yes) + ("fibre backbone", "road will be widened")
     second.digital(pg, corpus, c, list(names), api_key="k", **QUIET)

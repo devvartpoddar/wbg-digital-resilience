@@ -1,10 +1,10 @@
 """The scope of every paid question is the cohort file's included rows
 (questions.Corpus.in_scope, checks.load_packages)."""
-from wbg_portfolio import checks
-from wbg_portfolio import db
-from wbg_portfolio import funnel
-from wbg_portfolio import questions as Q
-from wbg_portfolio import second
+from wbg_portfolio.decide import checks
+from wbg_portfolio.shared import db
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide import second_look as second
 
 
 def cohort(path, **flags):
@@ -43,12 +43,12 @@ def test_a_document_shared_with_an_included_project_stays_in_scope(pg, corpus, f
 
 def test_an_unscoped_run_asks_every_included_sentence_and_publishes(pg, corpus, fake_model, fake_chat):
     from test_decide import run_all
-    from wbg_portfolio import decide
+    from wbg_portfolio.decide import decide
     c = run_all(pg, corpus)
     n = db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.scores WHERE label_set = 'cra' AND kind = 'measure'")[0]
     assert n >= 1
     assert c.scope_note().startswith("scope: 4 sentence(s) in scope") and "0 left out" in c.scope_note()
-    from wbg_portfolio import load_pg
+    from wbg_portfolio.publish import load_pg
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
     decide.publish(pg, corpus, corpus=c, log=lambda *_: None)

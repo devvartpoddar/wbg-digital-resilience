@@ -1,5 +1,5 @@
 """A translated document is not read when the English version of the same kind is on file (clean.translations)."""
-from wbg_portfolio import clean
+from wbg_portfolio.prepare import paragraphs as clean
 
 
 def doc(i, projects, kind, lang):

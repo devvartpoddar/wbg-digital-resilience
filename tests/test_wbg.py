@@ -161,18 +161,18 @@ def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
     wbg.prepare(sel, data=store)
     # The store already holds P000001's documents and packages: only the
     # project record is fetched again (once a day: status and closing dates move).
-    assert [s for s, _ in calls if s.startswith("fetch")] == ["fetch_projects.py"]
-    assert {s for s, _ in calls} >= {"clean.py", "components.py"}
+    assert [s for s, _ in calls if s.startswith("fetch")] == ["fetch/projects.py"]
+    assert {s for s, _ in calls} >= {"prepare/paragraphs.py", "prepare/components.py"}
     calls.clear()
     wbg.prepare(sel, data=store)
     assert calls == [], "nothing changed, nothing reruns"
     calls.clear()
     os.remove(wbg.where(store, "appraisal", "components.csv"))
     wbg.prepare(sel, data=store)
-    assert "components.py" in [s for s, _ in calls], "a missing output is rebuilt"
+    assert "prepare/components.py" in [s for s, _ in calls], "a missing output is rebuilt"
     calls.clear()
     wbg.prepare(wbg.select(project="P000002", path=cohort), data=store)
-    assert ("fetch_procurement.py", ("--projects", "P000002")) in calls
+    assert ("fetch/procurement.py", ("--projects", "P000002")) in calls
 
 
 @pytest.mark.parametrize("kw,ids", [
@@ -206,7 +206,7 @@ def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch,
 
     def fake_run(script, *a, data, tail=0):
         calls.append(script)
-        if script == "fetch_procurement.py":
+        if script == "fetch/procurement.py":
             path = os.path.join(data, "reports", "fetch_status", "procurement.json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as fh:
@@ -217,18 +217,18 @@ def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch,
     assert "P000002" in capsys.readouterr().out          # named as not fully fetched
     calls.clear()
     wbg.prepare(sel, data=store)
-    assert "fetch_procurement.py" not in calls, "not again the same day"
+    assert "fetch/procurement.py" not in calls, "not again the same day"
     assert "tried again tomorrow" in capsys.readouterr().out
     wbg.prepare(sel, data=store, update=True)
-    assert "fetch_procurement.py" in calls, "--update tries it now"
+    assert "fetch/procurement.py" in calls, "--update tries it now"
     # the next day
     state = wbg._load_state(store)
     state["failed"]["procurement"]["P000002"] = "2000-01-01"
     wbg._save_state(store, state)
     calls.clear()
     wbg.prepare(sel, data=store)
-    assert "fetch_procurement.py" in calls
-    assert "fetch.py" not in calls, "the appraisal fetch succeeded and is not repeated"
+    assert "fetch/procurement.py" in calls
+    assert "fetch/documents.py" not in calls, "the appraisal fetch succeeded and is not repeated"
 
 
 def test_run_walks_the_stages_in_order():

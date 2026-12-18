@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from wbg_portfolio import sampling
+from wbg_portfolio.evaluate import sample as sampling
 
 
 def findings(n=20000, seed=4):

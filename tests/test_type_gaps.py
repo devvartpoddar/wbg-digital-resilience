@@ -7,12 +7,12 @@ import os
 import pytest
 
 from helpers import QUIET, first_pass, looks
-from wbg_portfolio import api
-from wbg_portfolio import chat
-from wbg_portfolio import checks
-from wbg_portfolio import db
-from wbg_portfolio import panel
-from wbg_portfolio import questions as Q
+from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.decide import chat
+from wbg_portfolio.decide import checks
+from wbg_portfolio.shared import db
+from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.decide import questions as Q
 
 PROPOSAL = json.dumps({"types": [{"type_id": "backup", "type_name": "Off-site backup", "definition": "Copies kept elsewhere.",
                                   "examples": [1]}]})
@@ -89,8 +89,8 @@ def test_a_reply_that_cannot_be_read_proposes_nothing(pg, corpus, gaps, fake_mod
 
 
 def test_generate_is_asked_through_the_chat_asker_and_reads_an_answer_stored_before(pg, fake_chat):
-    from wbg_portfolio import ask
-    from wbg_portfolio import questions as Q
+    from wbg_portfolio.decide import ask
+    from wbg_portfolio.decide import questions as Q
     mdl = chat.model()
     state, q = {"prompt": "Propose types."}, {"type": "generate", "model": mdl}
     ask._store(pg, mdl, [(Q.sha(state), Q.sha(q), {"type": "generate", "text": "stored before"}, "m", 0.0, "c", None)],

@@ -41,7 +41,7 @@ def _test_panel():
     return path
 
 
-from wbg_portfolio import panel as _panel
+from wbg_portfolio.shared import control_panel as _panel
 _panel.PATH = _test_panel()
 
 
@@ -73,7 +73,7 @@ def write_csv(path, cols, rows):
 def pg(monkeypatch):
     """A connection with its own schema pair (t_<hex>, t_<hex>_store), dropped
     afterwards. Skips when no Postgres answers at $WBG_PG."""
-    from wbg_portfolio import db
+    from wbg_portfolio.shared import db
     try:
         conn = db.connect()
     except Exception as exc:                                    # noqa: BLE001
@@ -190,7 +190,7 @@ def corpus(tmp_path, monkeypatch):
                "clean_version", "signed_date", "no_objection_date", "total_amount", "currency", "category",
                "method", "method_name", "review_type", "supplier_name", "supplier_country", "supplier_amount",
                "region", "sector", "package_id", "package_link", "notice_ids"], [])
-    from wbg_portfolio import units
+    from wbg_portfolio.search import units
     us = [u for u in units.search_units(str(data)) if not u["left_out"] and not u["copy_of"]]
     index_cols = ["row"] + [c for c in units.UNIT_COLS
                             if c not in ("char_start", "char_end", "n_tokens", "left_out",
@@ -240,15 +240,15 @@ def corpus(tmp_path, monkeypatch):
     for f in ("flags.csv", "assets_scale.csv"):
         shutil.copy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                  "inputs", "taxonomy", f), str(lab / f))
-    from wbg_portfolio import labels
+    from wbg_portfolio.shared import labels
     monkeypatch.setattr(labels, "LABEL_DIRS", (str(lab),))
-    from wbg_portfolio import questions
+    from wbg_portfolio.decide import questions
     monkeypatch.setattr(questions, "ROOT", str(tmp_path))
     os.makedirs(tmp_path / "analysis" / "labels")
     os.replace(str(lab / "scale.csv"), str(tmp_path / "analysis" / "labels" / "scale.csv"))
     # scored search runs: cosine 0.9 for the sentences each label is about
-    from wbg_portfolio import embed
-    from wbg_portfolio import search
+    from wbg_portfolio.search import embed
+    from wbg_portfolio.search import score as search
     monkeypatch.setattr(embed, "DEFAULT_DIM", 4)
     for name, hits in (("cra", {0: 0.9}), ("assets", {0: 0.9, 1: 0.9})):
         queries = search.load_queries(name)
@@ -263,7 +263,7 @@ def corpus(tmp_path, monkeypatch):
         numpy.save(os.path.join(folder, "scores.npy"), scores)
         with open(os.path.join(folder, "manifest.json"), "w") as fh:
             json.dump({"index_sha256": search._sha_file(str(emb / "sentence_index.csv"))}, fh)
-    from wbg_portfolio import embed
+    from wbg_portfolio.search import embed
     root = embed.cache_root(str(data), embed.DEFAULT_MODEL, 4)
     vec = lambda i: numpy.eye(4, dtype="float32")[i].tobytes()
     for name, hits in (("cra", {"q1": 0}), ("assets", {"t1": 0, "f1": 1})):
@@ -279,7 +279,7 @@ def fake_model(monkeypatch):
     """A decision model that says yes (grade 3, or Yes) to any item whose text
     holds 'hazard assessment' or 'tower' for a towers question, 'fibre' for a
     fibre one; no otherwise. Records every request body."""
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
 
     class Calls(list):
         also_yes = ()           # texts a test wants the measure question to say yes to as well
@@ -357,7 +357,7 @@ class _Chat:
 def fake_chat(monkeypatch, fake_model):
     """The chat model (/v1/chat/completions) on top of the fake decision model:
     replies come from fake_chat.reply(prompt), a JSON object by default."""
-    from wbg_portfolio import api
+    from wbg_portfolio.shared import openrouter as api
     inner, chat = api.post, _Chat()
     LIVE["chat"] = chat
 

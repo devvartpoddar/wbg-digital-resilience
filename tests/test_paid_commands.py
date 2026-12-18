@@ -5,7 +5,7 @@ import argparse
 
 import pytest
 
-from wbg_portfolio import api
+from wbg_portfolio.shared import openrouter as api
 from wbg_portfolio import cli
 
 # how each paid command is started for the test (a dry run: nothing is asked either way)

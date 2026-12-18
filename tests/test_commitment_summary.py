@@ -3,7 +3,7 @@ dataset of tests/demo_seed.py, published with the real views)."""
 import pytest
 
 import demo_seed
-from wbg_portfolio import db
+from wbg_portfolio.shared import db
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def test_asset_from_is_the_best_place_any_sentence_found_its_asset(demo):
 
 def test_the_app_reads_its_commitment_figures_from_the_summary(demo):
     from test_app import _q
-    from wbg_portfolio import app
+    from wbg_portfolio.reader import app
     d = app.commitment_detail(_q(demo)).set_index("commitment_id")
     s = {r[0]: r[1:] for r in db.rows(demo, f"SELECT commitment_id, sentences, paragraphs, documents, linked_packages, "
                                             f"first_seen_date, next_date FROM {db.SCHEMA}.commitment_summary")}
@@ -41,7 +41,7 @@ def test_the_app_reads_its_commitment_figures_from_the_summary(demo):
 
 def test_commitment_counts_say_whether_paragraph_groups_are_included(demo):
     from test_app import _q
-    from wbg_portfolio import app
+    from wbg_portfolio.reader import app
     q = _q(demo)
     m = app.measures(q)
     assert (m["commitments"] == m["keyed_commitments"] + m["paragraph_groups"]).all()
@@ -56,7 +56,7 @@ def test_commitment_counts_say_whether_paragraph_groups_are_included(demo):
 
 def test_a_measure_page_says_when_its_precision_is_the_overall_figure(demo):
     from test_app import _q
-    from wbg_portfolio import app
+    from wbg_portfolio.reader import app
     s = db.SCHEMA
     demo.execute(f"INSERT INTO {s}.measure_quality (label_set, question_sha256, sheet, graded_units, precision, "
                  f"scope, evaluated_at) SELECT label_set, 'q', 'holdout', 12, 0.81, 'overall', '2030-01-01' "

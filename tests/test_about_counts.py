@@ -4,7 +4,8 @@ import pytest
 
 import demo_seed
 from test_app import _q
-from wbg_portfolio import app, db
+from wbg_portfolio.reader import app
+from wbg_portfolio.shared import db
 
 
 @pytest.fixture

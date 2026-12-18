@@ -8,12 +8,12 @@ import uuid
 import numpy
 import pytest
 
-from wbg_portfolio import api
+from wbg_portfolio.shared import openrouter as api
 from wbg_portfolio import cli
-from wbg_portfolio import db
-from wbg_portfolio import load_pg
-from wbg_portfolio import panel
-from wbg_portfolio import search
+from wbg_portfolio.shared import db
+from wbg_portfolio.publish import load_pg
+from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.search import score as search
 
 TABLES = ("commitment_package_links", "commitments", "commitment_members")
 VIEWS = ("not_digital_findings", "commitment_package_links_in_context", "commitment_summary", "commitment_units")

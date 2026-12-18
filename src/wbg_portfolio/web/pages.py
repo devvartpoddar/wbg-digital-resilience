@@ -31,7 +31,7 @@ from shiny import reactive, render, req
 from shiny import ui as cui
 from shiny.express import input, session, ui
 
-from wbg_portfolio import app as W
+from wbg_portfolio.reader import app as W
 from wbg_portfolio.web import about, look
 
 TITLE = "WBG Portfolio Review"      # the host's apps/catalog.json carries the same words

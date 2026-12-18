@@ -2,8 +2,8 @@
 (questions.window, Corpus.paragraph_window); the graders' marked paragraph uses the same window."""
 import pytest
 
-from wbg_portfolio import questions as Q
-from wbg_portfolio import sampling
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.evaluate import sample as sampling
 
 
 @pytest.mark.parametrize("length,start,end,chars", [

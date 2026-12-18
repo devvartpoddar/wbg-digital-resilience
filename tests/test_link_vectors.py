@@ -13,8 +13,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "src"))
-from wbg_portfolio import checks  # noqa: E402
-from wbg_portfolio import embed  # noqa: E402
+from wbg_portfolio.decide import checks  # noqa: E402
+from wbg_portfolio.search import embed  # noqa: E402
 
 PACKAGES = [{"package_id": "P1:ab-g-1", "text": "supply of radios",
              "sha": "a" * 64},

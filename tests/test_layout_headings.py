@@ -10,8 +10,8 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from wbg_portfolio import pdf_layout as PL  # noqa: E402
-from wbg_portfolio import components as K  # noqa: E402
+from wbg_portfolio.prepare import pdf_layout as PL  # noqa: E402
+from wbg_portfolio.prepare import components as K  # noqa: E402
 
 
 def _ln(text, bold=False, x0=36.0, x1=300.0):

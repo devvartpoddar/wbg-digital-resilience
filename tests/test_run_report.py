@@ -5,7 +5,7 @@ left under its own name (`asset_second`, `second:cra:chat`, `policy`) is dropped
 the table and the run's cost is understated. Found on the wbg_v2 full run of
 2026-11-20: US$5.998 of spend printed as US$1.70.
 """
-from wbg_portfolio.run_report import fold_spend
+from wbg_portfolio.publish.run_note import fold_spend
 
 # the step names the wbg_v2 full run wrote to wbg_store.spend
 LEDGER = [
