@@ -1,8 +1,9 @@
 """The paragraph a context question sends is centred on the sentence and always holds it
-(questions.window, Corpus.paragraph_window); the graders' marked paragraph uses the same window."""
+(corpus.window, Corpus.paragraph_window); the graders' marked paragraph uses the same window."""
 import pytest
 
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus, window
 from wbg_portfolio.evaluate import sample
 
 
@@ -14,7 +15,7 @@ from wbg_portfolio.evaluate import sample
     (5000, 1000, 3500, 1800),        # a sentence longer than the window
 ])
 def test_the_window_holds_the_sentence_and_is_centred(length, start, end, chars):
-    lo, hi = Q.window(length, start, end, chars)
+    lo, hi = window(length, start, end, chars)
     assert lo <= start and end <= hi <= length
     assert hi - lo == max(min(chars, length), end - start)
     if chars <= length and end - start < chars and chars // 2 < start < length - chars // 2:
@@ -22,7 +23,7 @@ def test_the_window_holds_the_sentence_and_is_centred(length, start, end, chars)
 
 
 def test_the_context_field_of_a_long_paragraph_holds_its_last_sentence(corpus, monkeypatch):
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     u = next(r["unit_id"] for r in c.index if c.texts[r["unit_id"]].endswith("The road will be widened."))
     text = c.paragraph_text(c.row(u)["paragraph_id"])
     monkeypatch.setattr(Q.control_panel, "require", lambda key: 20 if key == "second.context_chars" else None)

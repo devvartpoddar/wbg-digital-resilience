@@ -10,7 +10,9 @@ views read (docs/method/decisions.md, docs/method/postgres.md).
   replace_quality       the quality rows an evaluation writes, replaced whole"""
 import contextlib, os, pickle, tempfile, time
 
-from wbg_portfolio.decide import asset_map, commitments, kept, links, questions as Q, scores, types
+from wbg_portfolio.decide import asset_map, commitments, kept, links, scores, types
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.publish import postgres, schema as S, views
 from wbg_portfolio.shared import control_panel, db, labels
 from wbg_portfolio.shared.files import file_sha256
@@ -334,7 +336,7 @@ def publish(conn, data, *, corpus=None, log=print, with_views=True):
     """Rewrite every decision table from the scores as the panel reads them
     now, then the views. Returns {table: rows}."""
     t0 = time.time()
-    corpus = corpus or Q.Corpus(data)
+    corpus = corpus or Corpus(data)
     names = scores.measure_sets()
     amap = asset_map.asset_map(conn, corpus)
     second = asset_map.asset_second_looks(conn)

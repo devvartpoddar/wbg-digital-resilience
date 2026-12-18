@@ -11,6 +11,7 @@ from wbg_portfolio.decide import ask
 from wbg_portfolio.decide import chat
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 
 from test_ask import GQ, items
 
@@ -211,7 +212,7 @@ def test_a_refused_sentence_does_not_stop_the_funnel_and_is_left_unscored(pg, co
     monkeypatch.setattr(openrouter, "post", post)
     out = funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None)
     assert out is not None
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     scored = {r[0] for r in db.rows(pg, f"SELECT item_id FROM {db.SCHEMA}.scores WHERE label_set = 'cra'")}
     road = next(r["unit_id"] for r in c.index if "road" in c.texts[r["unit_id"]])
     assert road not in scored and len(scored) == len(c.index) - 1

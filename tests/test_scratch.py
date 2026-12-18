@@ -7,7 +7,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
-from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.decide import scratch
 from wbg_portfolio.search import score
 
@@ -36,7 +36,7 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     monkeypatch.setattr(embed, "embed_texts", lambda texts, **kw: (
         [numpy.eye(4, dtype="float32")[3] for _ in texts], {"model": embed.DEFAULT_MODEL, "tokens": 0, "cost": 0.0, "rate_limit": {}}))
     assert score.search(slug, corpus, api_key="k", log=log) is not None
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     out = funnel.run(pg, corpus, slug, corpus=c, api_key="k", log=log)
     assert out is not None
     rows = db.rows(pg, f"SELECT kind, item_id, score, route FROM {db.SCHEMA}.scores WHERE label_set = %s", (slug,))

@@ -19,6 +19,7 @@ from wbg_portfolio.publish import corpus_tables
 from wbg_portfolio.publish import postgres
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.decide import second_look
 
 
@@ -188,7 +189,7 @@ def test_the_spend_cap_stops_a_chat_step_before_it_asks(pg, fake_chat, monkeypat
 # ------------------------------------------------------------ the context state
 
 def test_the_context_state_adds_the_paragraph_and_the_plain_state_is_unchanged(corpus, monkeypatch):
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     u = c.index[0]["unit_id"]
     plain = c.state(u)
     assert "context" not in plain and "paragraph" not in plain

@@ -4,7 +4,8 @@ every rule reads them.
 A score is the model's answer to one question about one item (src/wbg_portfolio/decide/funnel.py and the
 steps after it write them). A rule reads only the rows asked with the question as it is written now,
 through the label's probability layer when one is fitted and on (docs/method/decisions.md)."""
-from wbg_portfolio.decide import ask, fits, funnel, questions as Q
+from wbg_portfolio.decide import ask, fits, funnel
+from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared import db, labels
 
 

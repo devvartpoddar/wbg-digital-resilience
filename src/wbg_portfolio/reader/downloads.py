@@ -7,10 +7,7 @@ from wbg_portfolio.reader import lists
 
 
 _PACKAGE_ONLY = ("status", "strength", "package_id")    # no meaning for a commitment or a sentence
-
-
 SEPARATOR = "; "          # between the values of a column that holds several (ids, names)
-
 
 # The three statements that go with every output (docs/methodology.md).
 STATEMENTS = (
@@ -58,8 +55,6 @@ _COMMITMENT_DOWNLOAD = [
     ("next_package_date", "next_package_date", "The soonest date to act on among linked packages still to come."),
     ("best_link_level", "best_link_level", "The best level among its links: strong (a package names the measure), type_and_component, type, component (the same asset and component), asset (the same asset only). Only strong says the package is about the measure."),
 ]
-
-
 _SENTENCE_DOWNLOAD = [
     ("commitment_id", "commitment_id", "The commitment the sentence belongs to."),
     ("project_id", "project_id", "The World Bank project's id."),
@@ -90,8 +85,6 @@ _SENTENCE_DOWNLOAD = [
     ("second_grade", "second_grade", "The chat model's grade 0 to 3; empty unless asked."),
     ("probability", "posterior_probability", "The probability every decision reads."),
 ]
-
-
 _PACKAGE_DOWNLOAD = [
     ("package_id", "package_id", "The package's id."),
     ("package_number", "package_number", "The borrower's reference number for the package."),
@@ -131,8 +124,6 @@ _PACKAGE_DOWNLOAD = [
     ("commitments", "commitment_labels", "The commitments it serves (joined with ';')."),
     ("commitments_served", "n_commitments", "How many commitments it serves."),
 ]
-
-
 _PROJECT_FACTS = [
     ("project_id", "The World Bank project's id."),
     ("project_name", "The project's name."),
@@ -141,8 +132,6 @@ _PROJECT_FACTS = [
     ("region", "The project's World Bank region."),
     ("approval_fiscal_year", "World Bank fiscal year of Board approval."),
 ]
-
-
 _PROJECT_COLUMNS = _PROJECT_FACTS + [
     ("status", "The project's status in the projects interface."),
     ("closing_date", "The project's closing date."),
@@ -159,11 +148,7 @@ _PROJECT_COLUMNS = _PROJECT_FACTS + [
     ("packages_linked", "Distinct procurement packages linked to those commitments."),
     ("next_package_date", "The soonest date to act on among those packages still to come."),
 ]
-
-
 DOWNLOAD_LEVELS = ("project_flags", "project", "commitment", "sentence", "package")
-
-
 _DOWNLOAD_SPEC = {"commitment": _COMMITMENT_DOWNLOAD, "sentence": _SENTENCE_DOWNLOAD,
                   "package": _PACKAGE_DOWNLOAD}
 

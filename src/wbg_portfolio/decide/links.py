@@ -11,7 +11,9 @@ from collections import defaultdict
 
 import numpy
 
-from wbg_portfolio.decide import ask, asset_map, kept, questions as Q, scores
+from wbg_portfolio.decide import ask, asset_map, kept, scores
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import included_projects
 from wbg_portfolio.search import embed, score as search
 from wbg_portfolio.shared import control_panel, join_keys, labels, openrouter
 from wbg_portfolio.shared.paths import where
@@ -76,16 +78,12 @@ def package_measure_scores(conn):
 
 # The levels of a link, most to least telling (docs/method/links.md says what each can be trusted to mean).
 LINK_LEVELS = ("strong", "type_and_component", "type", "component", "asset")
-
-
 # A package whose description is about running the project rather than a digital thing (published as a
 # flag, never a cut). Whole words only, and no bare "communication": "Unified Communication Tools" is not
 # generic.
 GENERIC = re.compile(r"\b(?:project management|project implementation unit|PIU|PMU|audit(?:s|ing|or|ors)?|"
                      r"vehicles?|(?:office )?furniture|workshops?|per diem|accounting|accountants?|"
                      r"salar(?:y|ies))\b", re.I)
-
-
 # A description that names a digital thing, or an audit of security or of data, is never generic, whatever
 # else it names ("Project Management Information System", "Accounting software ERP", "Training workshops
 # for SCADA operators", "Supply of vehicles for monitoring network"). The acronyms are whole words in
@@ -183,7 +181,7 @@ def load_packages(data, projects=None):
     path = where(data, "procurement", "packages.csv")
     if not os.path.exists(path):
         return []
-    out, included = [], Q.included_projects()
+    out, included = [], included_projects()
     with open(path, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             if r["project_id"] not in included or projects and r["project_id"] not in projects or (r.get("is_placeholder") or "").lower() == "true":

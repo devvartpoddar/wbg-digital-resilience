@@ -20,11 +20,7 @@ from wbg_portfolio.shared import db
 # status"). Package links are found for only part of the commitments
 # (docs/method/links.md), so "No package linked" is common and not a finding.
 DROPPED = "Package dropped"
-
-
 STAGES = ("Completed", "Under way", "Coming up", DROPPED, "No package linked")
-
-
 STAGE_OF_STATUS = {
     "Contract completed": "Completed",
     "Under implementation": "Under way", "Contract signed": "Under way",
@@ -32,24 +28,14 @@ STAGE_OF_STATUS = {
     "Not in latest plan": DROPPED, "Cancelled": DROPPED,
     "No package found": "No package linked",
 }
-
-
 # Which stage a commitment or sentence is shown under when its packages are at several: the first here.
 STAGE_URGENCY = ("Coming up", "Under way", "Completed", DROPPED, "No package linked")
-
-
 # How a package was matched to a commitment, in the words the app shows (link_strength).
 LINK_WORDS = {"strong": "Package names the measure", "asset": "Package for the same asset"}
-
-
 # The cohort's sets in the words the app shows (cohorts() adds them as `label`).
 COHORT_NAMES = {"digital": "Digital-led projects", "digital_contributor": "Digital contributor projects",
                 "sectoral": "Sectoral projects"}
-
-
 NO_ASSET = "(no asset)"
-
-
 NO_TYPE = "(no type)"
 
 
@@ -68,8 +54,6 @@ def numbers(df):
 # sector list whatever the set ("sector:energy", "sector:health", ...; projects.sector, read by name
 # like family, so a store published before the column existed still loads: it has no sector lists).
 _COHORT = re.compile(r"(\w+)\.cohort_set = %\(cohort\)s(?:::text)?")
-
-
 _COHORT_SQL = (r"(\1.cohort_set = %(cohort)s::text OR \1.project_id IN ("
                r"SELECT cp.project_id FROM wbg.projects cp, "
                r"unnest(string_to_array(to_jsonb(cp)->>'sector', '|')) AS cs "
@@ -276,8 +260,6 @@ def packages(q, project_id):
 
 COMMITMENT_FILTERS = ("project", "country", "region", "measure", "type", "asset", "asset_type",
                       "instrument", "key", "commitment_id")
-
-
 PACKAGE_FILTERS = ("project", "country", "region", "measure", "asset", "status", "strength",
                    "package_id", "type", "asset_type", "instrument")
 
@@ -415,7 +397,6 @@ x AS (
   LEFT JOIN wbg.asset_subtypes st2 ON st2.asset_id = r2.asset_id AND st2.subtype_id = r2.subtype_id
   LEFT JOIN prc ON prc.commitment_id = cm.commitment_id
   LEFT JOIN comp ON comp.project_id = cm.project_id AND comp.component_number = fnd.component_number)"""
-
 
 COMMITMENT_WHERE = """
   (%(country)s::text[] IS NULL OR x.country_name = ANY (%(country)s::text[])

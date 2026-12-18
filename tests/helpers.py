@@ -1,14 +1,14 @@
 """Shared by the tests of the second looks, the link strengths and the commitments."""
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import funnel
-from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 
 QUIET = dict(log=lambda *_: None)
 
 
 def first_pass(pg, corpus, score=0.95, units=(0,), name="cra"):
     """`name` scored by the funnel, then the first-pass score of the chosen units set by hand."""
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     funnel.run(pg, corpus, name, corpus=c, api_key="k", **QUIET)
     template = db.rows(pg, f"SELECT item_id FROM {db.SCHEMA}.scores WHERE kind = 'measure' AND label_set = %s",
                        (name,))[0][0]

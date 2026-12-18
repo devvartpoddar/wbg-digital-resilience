@@ -17,6 +17,7 @@ asset_second, package_asset_second_*, and the states (a context state changes on
 longer than second.context_chars, now centred on the sentence: see tests/test_context_window.py).
 """
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 
 
 def questions_of(corpus):
@@ -45,8 +46,8 @@ def questions_of(corpus):
                                                "definition": "drills for an emergency"}),
         "grader_package_measure": Q.grader_package_measure_question(lab),
     }
-    u = Q.Corpus(corpus).index[0]["unit_id"]
-    c = Q.Corpus(corpus)
+    u = Corpus(corpus).index[0]["unit_id"]
+    c = Corpus(corpus)
     out["state"], out["context_state"], out["chat_state"] = c.state(u), c.context_state(u), c.chat_state(u)
     out["package_state"] = Q.package_state({"text": "Supply of towers", "component": "Connectivity"})
     return out

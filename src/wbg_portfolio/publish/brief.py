@@ -8,6 +8,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import included_projects
 from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import data_root, main_checkout, where
 from wbg_portfolio.shared.selection import select
@@ -35,7 +36,7 @@ def brief(data=None):
         sets = [n for n in labels.label_sets() if n != Q.ASSETS]
         off = [n for n in labels.label_sets(include_inactive=True) if n not in sets and n != Q.ASSETS]
         try:
-            lines.append(f"cohort:   {len(Q.included_projects()):,} included project(s) (inputs/config/cohort.csv), "
+            lines.append(f"cohort:   {len(included_projects()):,} included project(s) (inputs/config/cohort.csv), "
                          f"the scope of fetching and of every paid question")
         except OSError:
             lines.append("cohort:   file not found")

@@ -1,9 +1,9 @@
 """The scope of every paid question is the cohort file's included rows
-(questions.Corpus.in_scope, links.load_packages)."""
+(corpus.Corpus.in_scope, links.load_packages)."""
 from wbg_portfolio.decide import links
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import funnel
-from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.decide import second_look
 
 
@@ -17,7 +17,7 @@ def cohort(path, **flags):
 
 def test_an_excluded_project_is_never_asked_and_gets_no_scores_or_packages(pg, corpus, fake_model, cohort_file):
     cohort(cohort_file, P1=False)
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     lines = []
     assert not any(c.in_scope(r["unit_id"], None) for r in c.index)
     assert "0 sentence(s) in scope" in c.scope_note() and "left out" in c.scope_note()
@@ -31,7 +31,7 @@ def test_an_excluded_project_is_never_asked_and_gets_no_scores_or_packages(pg, c
 
 def test_a_document_shared_with_an_included_project_stays_in_scope(pg, corpus, fake_model, cohort_file):
     cohort(cohort_file, P1=False, P2=True)
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     for r in c.index:
         r["project_ids"] = "P1|P2"
     assert all(c.in_scope(r["unit_id"], None) for r in c.index)

@@ -1,7 +1,8 @@
 """What makes a sentence kept: the measure's band rule (a first-pass score, then two second looks
 in the band) and the digital question (docs/method/decisions.md, docs/method/measures.md). Nothing here
 asks a model; a moved threshold is a publish."""
-from wbg_portfolio.decide import questions as Q, scores
+from wbg_portfolio.decide import scores
+from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared import control_panel
 
 

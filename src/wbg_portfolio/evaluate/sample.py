@@ -37,7 +37,7 @@ from wbg_portfolio.decide import links
 from wbg_portfolio.decide import scores
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import labels
-from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import included_projects, window
 from wbg_portfolio.evaluate.draws import uniform
 from wbg_portfolio.shared.paths import where
 
@@ -578,7 +578,7 @@ def package_measure_units(conn, mf, packages, seed):
 def load_packages(data):
     """{package_id: the plan row's fields the graders read} of the non-placeholder packages
     of included projects with a description."""
-    included = Q.included_projects()
+    included = included_projects()
     out = {}
     for r in files.read_csv(where(data, "procurement", "packages.csv")):
         text = " ".join((r.get("description_clean") or r.get("description") or "").split())
@@ -606,7 +606,7 @@ def mark(paragraph, sentence):
             p, s = p2, s2
     if i < 0:
         return p[:PARAGRAPH_CHARS] + "\n>>> " + s + " <<<"
-    lo, hi = Q.window(len(p), i, i + len(s), PARAGRAPH_CHARS)
+    lo, hi = window(len(p), i, i + len(s), PARAGRAPH_CHARS)
     return p[lo:i] + ">>> " + s + " <<<" + p[i + len(s):hi]
 
 
@@ -632,8 +632,8 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
         raise SystemExit(f"check sample: {out_dir} is drawn and may be graded; use another --seed")
     # The corpus first: building it is the largest moment of memory, and it settles before the
     # populations are read. The measure population is read as columns (Population), not a dict a pair.
-    from wbg_portfolio.decide import questions
-    corpus = corpus or questions.Corpus(data)
+    from wbg_portfolio.decide.corpus import Corpus
+    corpus = corpus or Corpus(data)
     log("check sample: corpus read")
     pop, kept = measure_population(conn)
     log(f"check sample: {len(pop):,} sentence x measure pair(s) read, {len(kept):,} kept")

@@ -8,6 +8,7 @@ import pytest
 from wbg_portfolio.decide import ask
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 
 LAB = {"id": "cra", "name": "Hazard assessment", "definition": "an assessment of hazards"}
 SCALE = ["Not {name}.", "{name} as background.", "{name} planned.", "{name} committed."]
@@ -131,7 +132,7 @@ def test_an_incomplete_answer_is_a_failure_and_is_not_stored(pg, monkeypatch):
 
 def test_a_sentence_state_carries_section_component_and_optionally_the_paragraph(corpus,
                                                                                    monkeypatch):
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     uid = c.index[0]["unit_id"]
     s = c.state(uid)
     assert s["sentence"].startswith("The project will finance a hazard assessment")
@@ -140,6 +141,6 @@ def test_a_sentence_state_carries_section_component_and_optionally_the_paragraph
     from wbg_portfolio.shared import control_panel
     live = control_panel.settings
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "ask.context": "paragraph"})
-    c2 = Q.Corpus(corpus)
+    c2 = Corpus(corpus)
     assert "Floods are frequent." in c2.state(uid)["paragraph"]
     assert c.vector(uid).shape == (4,) and c.projects(uid) == ["P1"]

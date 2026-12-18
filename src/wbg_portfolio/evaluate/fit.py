@@ -8,15 +8,15 @@ precision and recall reported; the fits use them raised to
 posterior.fit_weight_power (0 = unweighted)."""
 import math, os, time
 
-from wbg_portfolio.decide import asset_map, fits, kept, posterior, questions as Q, scores, skip
+from wbg_portfolio.decide import asset_map, fits, kept, posterior, scores, skip
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.evaluate import draws
 from wbg_portfolio.shared import control_panel, db, labels
 from wbg_portfolio.shared.paths import where
 
 
 FIT_KINDS = ("type",)            # yes, unsure or no; every other kind is graded 0-3
-
-
 FLOOR_OF = {"measure": None, "asset": "asset.floor", "type": "floor.types", "package_asset": "link.asset_yes"}
 
 
@@ -252,7 +252,7 @@ def grid_lines(train, s, log):
 def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
     """Every kind against every stored grade; fits written; measure_quality
     and data/reports/evaluate.md written. Returns the report path."""
-    corpus = corpus or Q.Corpus(data)
+    corpus = corpus or Corpus(data)
     names = names or [n for n in labels.label_sets() if n != Q.ASSETS]
     lines = ["# Evaluation: every decision against the grades", "",
              "Yes = graded 2 or more (the type question, a fit question: yes). Weighted figures use each row's design weight "

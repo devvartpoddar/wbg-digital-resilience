@@ -21,6 +21,7 @@ from wbg_portfolio.decide import links
 from wbg_portfolio.decide import types
 from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 
 
 # ------------------------------------------------------------------ the stages
@@ -169,7 +170,7 @@ class Run:
         if self.conn is None:
             self.conn = db.connect()
             db.ensure(self.conn)
-            self.corpus = Q.Corpus(self.data)
+            self.corpus = Corpus(self.data)
         if asks:
             print(self.corpus.scope_note())
             if not self.store_checked:

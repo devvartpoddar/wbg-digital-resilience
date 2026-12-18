@@ -28,6 +28,7 @@ from wbg_portfolio.shared import openrouter
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.shared.paths import where
 
 EXPAND_PROMPT = """You are helping an analyst search World Bank project appraisal documents for one type of commitment.
@@ -201,7 +202,7 @@ def _run(args, data, conn):
     fl = float(control_panel.require("floor.default"))
     if score.search(slug, data, api_key=key, dry_run=args.dry_run, log=print) is None and not args.dry_run:
         return 1
-    corpus = Q.Corpus(data)
+    corpus = Corpus(data)
     projects = sorted(args.projects) if args.projects else None
     out = funnel.run(conn, data, slug, corpus=corpus, api_key=key, dry_run=args.dry_run,
                      workers=args.workers, log=print, projects=projects)

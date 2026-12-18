@@ -10,31 +10,20 @@ being drawn."""
 import hashlib, json, math, os
 from collections import defaultdict
 
-from wbg_portfolio.decide import asset_map, kept, links, questions as Q, scores, types
+from wbg_portfolio.decide import asset_map, kept, links, scores, types
+from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared import control_panel, labels
 from wbg_portfolio.shared.paths import where
 
 
 NEAR = 0.2                       # "near" a floor: within this of it
-
-
 ELUSION_BAND = 0.10              # "near" a gate: within this much below it
-
-
 TRAIN = {"measure": {"train:near": 30, "train:far": 10}, "asset": {"train:near": 15, "train:far": 5},
          "asset_paragraph": 60, "random": 50, "package_assets": 15}
-
-
 EVAL = {"committed_total": 900, "not_committed": 30, "asset": {"eval:asset_yes": 20, "eval:asset_no": 5},
         "asset_paragraph": 40, "random": 50, "package_assets": 15}
-
-
 ELUSION = {"near": 25, "far": 25}
-
-
 GRADES = ["0", "1", "2", "3", "unsure"]
-
-
 YES_NO = ["yes", "no", "unsure"]
 
 

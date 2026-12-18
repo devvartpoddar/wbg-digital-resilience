@@ -16,6 +16,7 @@ from wbg_portfolio.evaluate import sample
 from wbg_portfolio.evaluate import tune
 from wbg_portfolio.evaluate import graders as G
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 
 
 # ------------------------------------------------------------------ a synthetic population
@@ -241,7 +242,7 @@ def _publish(pg, data):
     lab = labels.LABEL_DIRS[0]
     with open(os.path.join(lab, "assets_patterns.csv"), "w", encoding="utf-8") as fh:
         fh.write("asset_id,pattern_id,pattern,flags,active\nfiber,backbone_01,\\broads?\\b,IGNORECASE,true\n")
-    c = Q.Corpus(data, vectors=False)
+    c = Corpus(data, vectors=False)
     uids = [r["unit_id"] for r in c.index]
     given = [(0.97, 0.9, 3, 0.9), (0.7, 0.8, 3, 0.8), (0.4, None, None, None), (0.1, None, None, None)]
     mf = []
@@ -339,7 +340,7 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     report = tune.tune(pg, data, 1, log=lambda *_: None, settings=["band.context=0.65"])
     text = open(report, encoding="utf-8").read() + open(os.path.join(os.path.dirname(report), "holdout_s1.json")).read()
     for uid in uids:
-        assert Q.Corpus(data, vectors=False).texts[uid].split("\n")[-1] not in text
+        assert Corpus(data, vectors=False).texts[uid].split("\n")[-1] not in text
     assert "Supply of towers" not in text and "Consulting on roads" not in text
     q = db.rows(pg, f"SELECT label_set, sheet, scope FROM {db.SCHEMA}.measure_quality")
     if any(r["set"] == "holdout" for r in rows["measure"]):

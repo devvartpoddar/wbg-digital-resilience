@@ -27,8 +27,6 @@ CORPUS = [("projects", "projects/projects.csv"), ("documents", "raw/documents.cs
 ROLLUP_COLS = ["label_set", "run", "label_id", "paragraph_id", "doc_id", "project_ids",
                "component_number", "component_key", "best_score", "best_percentile",
                "best_unit_id", "best_query_id", "units_hit"]
-
-
 SEARCH_UNIT_COLS = ["unit_id", "kind", "paragraph_id", "doc_id", "project_ids", "block",
                     "section_path", "component_number", "subcomponent_number", "component_key",
                     "char_start", "char_end", "n_tokens", "text_sha256", "lead_in",

@@ -26,6 +26,7 @@ from wbg_portfolio.decide import fits
 from wbg_portfolio.shared import labels
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.search import score
 
 SCORE_COLS = ["kind", "label_set", "label_id", "item_id", "state_sha", "question_sha", "score",
@@ -116,7 +117,7 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
         log=print, projects=None):
     """The set through the funnel; writes its scores. Returns a summary dict
     ({label_id: {asked, yes}}, calls, cost) or None when a request failed."""
-    corpus = corpus or Q.Corpus(data)
+    corpus = corpus or Corpus(data)
     kind = kind_of(name)
     s = settings(name)
     qs, _ = Q.graded_questions(name)

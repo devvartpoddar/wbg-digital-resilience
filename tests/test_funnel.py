@@ -6,6 +6,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 
 
 def scores(pg, name):
@@ -24,7 +25,7 @@ def rounds(monkeypatch):
 def test_a_measure_goes_through_the_gate_and_its_rounds_and_writes_scores(pg, corpus, fake_model, rounds):
     out = funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None)
     got = scores(pg, "cra")
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     u0 = c.index[0]["unit_id"]
     assert float(got[u0][2]) > 0.85 and got[u0][3] == "both" and got[u0][4] == 0    # pattern and cosine
     assert len(got) == len(c.index)                                           # a round read the rest
@@ -35,7 +36,7 @@ def test_a_measure_goes_through_the_gate_and_its_rounds_and_writes_scores(pg, co
 def test_the_asset_map_is_the_same_funnel_label_by_label(pg, corpus, fake_model):
     funnel.run(pg, corpus, "assets", api_key="k", log=lambda *_: None)
     got = db.rows(pg, f"SELECT label_id, item_id, score, route FROM {db.SCHEMA}.scores WHERE kind = 'asset'")
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     by = {(l, u): (s, r) for l, u, s, r in got}
     assert float(by[("towers", c.index[0]["unit_id"])][0]) > 0.85
     assert by[("towers", c.index[0]["unit_id"])][1] == "embedding"
@@ -70,7 +71,7 @@ def test_a_changed_gate_runs_again_but_rounds_wait_for_something_new(pg, corpus,
 
 def test_a_sentence_once_answered_stays_scored_whatever_the_gate(pg, corpus, fake_model, monkeypatch):
     from wbg_portfolio.decide import ask
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     qs, _ = Q.graded_questions("cra")
     u3 = c.index[3]["unit_id"]
     ask.ask(pg, Q.MODEL, [(u3, c.state(u3), qs)], stage="t", api_key="k", log=lambda *_: None)

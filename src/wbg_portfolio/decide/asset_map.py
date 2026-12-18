@@ -2,7 +2,8 @@
 look and the types (docs/method/asset-map.md). Nothing here asks a model."""
 from collections import defaultdict
 
-from wbg_portfolio.decide import questions as Q, scores
+from wbg_portfolio.decide import scores
+from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared import control_panel, labels
 
 

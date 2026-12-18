@@ -9,6 +9,7 @@ from wbg_portfolio.evaluate import draws
 from wbg_portfolio.evaluate import fit
 from wbg_portfolio.evaluate import person_grades
 from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from test_decide import run_all
 
 
@@ -115,7 +116,7 @@ def test_evaluate_reports_and_writes_fits_from_training_grades_only(pg, corpus, 
 
 def test_legacy_file_grades_are_imported_once(pg, corpus, tmp_path):
     import os
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     u0 = c.index[0]["unit_id"]
     lab = os.path.join(corpus, "labels")
     os.makedirs(lab)

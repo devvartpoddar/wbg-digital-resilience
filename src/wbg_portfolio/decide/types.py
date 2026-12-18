@@ -8,7 +8,8 @@
 import csv, json, os, random, re
 from collections import defaultdict
 
-from wbg_portfolio.decide import ask, kept, questions as Q, scores
+from wbg_portfolio.decide import ask, kept, scores
+from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared import control_panel, labels, openrouter
 from wbg_portfolio.shared.paths import where
 
@@ -44,8 +45,6 @@ def type_winners(probs):
 
 
 MAX_UNITS = 400
-
-
 PROPOSE_PROMPT = """You are helping an analyst sort sentences from World Bank project appraisal documents.
 Every sentence below was judged to commit the project to the measure "{name}", defined as: {definition}
 
@@ -60,8 +59,6 @@ Answer with JSON only, no prose: {{"types": [{{"type_id": "...", "type_name": ".
 Sentences:
 {units}
 """
-
-
 GAP_PROMPT = """You are helping an analyst sort sentences from World Bank project appraisal documents.
 Every sentence below was judged to commit the project to the measure "{name}", defined as: {definition}
 The measure's existing types are:
@@ -224,12 +221,9 @@ def types(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_run=False,
            f"; {len(oth)} OTH type(s) kept from earlier"))
     return len(rows)
 
-
 # ---------------------------------------------------------------- the type loop
 
 OTH_COLS = ["measure_id", "label_id", "type_id", "type_name", "definition", "active", "source"]
-
-
 LOOP = "loop"           # the source of an OTH type the type loop proposed (a gap proposal's is "gap")
 
 

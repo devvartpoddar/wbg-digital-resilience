@@ -3,7 +3,8 @@ with no model call, and how firm each is (docs/method/decisions.md)."""
 import hashlib, re
 from collections import defaultdict
 
-from wbg_portfolio.decide import links, questions as Q, scores
+from wbg_portfolio.decide import links, scores
+from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared import labels
 
 
@@ -22,8 +23,6 @@ ACTIVITY = re.compile(
     r"|\bsupported by the (?:project|component)|\bunder (?:this |the )?(?:sub-?)?component\b"
     r"|\bthe (?:project|component|program(?:me)?) (?:will )?(?:finances?|supports?)\b"
     r"|^\(?[a-z0-9ivx]{1,4}[).]\s", re.I)
-
-
 OUTCOME = re.compile(
     r"\bwill (?:also |further |thus |therefore |thereby |in turn |greatly )?"
     r"(?:enable|allow|help|contribut|improv|enhanc|increas|reduc|mitigat|facilitat|"

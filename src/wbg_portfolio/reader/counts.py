@@ -47,8 +47,6 @@ def sentences_by(df, sentences, col):
 
 
 UNITS = ("commitments", "projects")
-
-
 # Columns that say something about a project, not about one commitment: a
 # share of projects grouped by one of these is taken of the projects with
 # the same value.

@@ -7,12 +7,12 @@ from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import corpus_tables
 from wbg_portfolio.publish import postgres
-from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.decide import second_look
 
 
 def run_all(pg, corpus, log=lambda *_: None):
-    c = Q.Corpus(corpus)
+    c = Corpus(corpus)
     funnel.run(pg, corpus, "assets", corpus=c, api_key="k", log=log)
     funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=log)
     second_look.digital(pg, corpus, c, ["cra"], api_key="k", log=log)

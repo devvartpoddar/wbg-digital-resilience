@@ -83,7 +83,7 @@ def _check(args, data, conn):
     from wbg_portfolio.evaluate import draws
     from wbg_portfolio.evaluate import fit
     from wbg_portfolio.evaluate import person_grades
-    from wbg_portfolio.decide import questions as Q
+    from wbg_portfolio.decide.corpus import Corpus
     db.ensure(conn)
     if args.what == "import":
         return 0 if person_grades.import_legacy(conn, data) >= 0 else 1
@@ -106,7 +106,7 @@ def _check(args, data, conn):
         from wbg_portfolio.evaluate import tune
         tune.tune(conn, data, args.seed, graders=args.graders, settings=args.setting)
         return 0
-    corpus = Q.Corpus(data)
+    corpus = Corpus(data)
     if args.what == "draw":
         draws.draw(conn, data, corpus, args.seed, design=args.design, dry_run=args.dry_run)
     else:
