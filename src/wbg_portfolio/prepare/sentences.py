@@ -17,7 +17,7 @@ ABBREV = {
     "govt", "intl", "natl", "ref", "resp", "viz", "ca",
 }
 # A stretch with fewer words than this does not stand alone as a sentence.
-# src/wbg_portfolio/sensitivity.py varies it, and the abbreviation list.
+# src/wbg_portfolio/prepare/sensitivity.py varies it, and the abbreviation list.
 MIN_WORDS = 3
 BOUNDARY = re.compile(r"[.!?][\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9])")
 # A list marker, in every form the documents print: '(a)', '(iv)', '(1)', and without the

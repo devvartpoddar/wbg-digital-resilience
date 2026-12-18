@@ -9,9 +9,9 @@ Writes data/reports/audit.txt, data/reports/audit_procurement.txt
 Each check reports a count, a share of its scope and a few examples.
 tests/test_corpus_quality.py and tests/test_clean_procurement.py gate the rates.
 
-  PYTHONPATH=src python3 -m wbg_portfolio.audit                    # both audits
-  PYTHONPATH=src python3 -m wbg_portfolio.audit --appraisal --examples 8 --block narrative
-  PYTHONPATH=src python3 -m wbg_portfolio.audit --procurement
+  PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects                    # both audits
+  PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects --appraisal --examples 8 --block narrative
+  PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects --procurement
 """
 import argparse, csv, os, re, sys, unicodedata
 from collections import Counter, defaultdict
@@ -160,7 +160,7 @@ def _spacing(row):
 @check("word glued to the next inside the description", "procurement", PROCUREMENT_TABLES,
        severity="soft")
 def _glued_inside(row):
-    """A case boundary inside a token (DataCenter, forZanzibar) that glue.repair
+    """A case boundary inside a token (DataCenter, forZanzibar) that spacing.repair
     declined to split. A floor, not a count: 'studyfor' has no case boundary."""
     return [m.group(0) for m in re.finditer(r"\b\w*[a-z][A-Z]\w*\b", _desc(row))
             if spacing._best_cut(m.group(0), _vocab(row), NAMES) is not None][:3]
@@ -168,7 +168,7 @@ def _glued_inside(row):
 
 @check("word broken by a space inside the description", "procurement", PROCUREMENT_TABLES)
 def _broken_word(row):
-    """'S upply': fragments that are one corpus word, which glue.repair's last
+    """'S upply': fragments that are one corpus word, which spacing.repair's last
     two steps (rejoin, then unfuse) would still change."""
     d, v = _desc(row), _vocab(row)
     joined, n = spacing.rejoin(d, v)
@@ -492,21 +492,21 @@ def main(argv=None):
     if both or args.appraisal:
         out = appraisal(args.data, args.examples or 4, args.block)
         if out is None and not both:
-            raise SystemExit("audit: run src/wbg_portfolio/clean.py first")
+            raise SystemExit("audit: run src/wbg_portfolio/prepare/paragraphs.py first")
         if out is not None:
             write_report(out, args.out or where(args.data, "reports", "audit.txt"))
             ran += 1
     if both or args.procurement:
         out = procurement(args.data, args.examples or 5)
         if out is None and not both:
-            raise SystemExit("audit: run src/wbg_portfolio/clean_procurement.py first")
+            raise SystemExit("audit: run src/wbg_portfolio/prepare/packages.py first")
         if out is not None:
             write_report(out, args.out or where(args.data, "reports", "audit_procurement.txt"),
                          head=40)
             ran += 1
     if not ran:
-        raise SystemExit("audit: nothing to audit; run src/wbg_portfolio/clean.py or "
-                         "src/wbg_portfolio/clean_procurement.py first")
+        raise SystemExit("audit: nothing to audit; run src/wbg_portfolio/prepare/paragraphs.py or "
+                         "src/wbg_portfolio/prepare/packages.py first")
     return 0
 
 

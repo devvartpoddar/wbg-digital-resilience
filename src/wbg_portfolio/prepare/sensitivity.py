@@ -6,7 +6,7 @@
 Reads  data/raw/documents.csv, data/raw/pdf/*.pdf, data/appraisal/{paragraphs.csv,text/}
 Writes data/reports/sensitivity.md (nothing the pipeline writes is changed)
 
-  PYTHONPATH=src python -m wbg_portfolio.sensitivity [--docs 20] [--skip-paragraphs]
+  PYTHONPATH=src python -m wbg_portfolio.prepare.sensitivity [--docs 20] [--skip-paragraphs]
 """
 import argparse, hashlib, os, sys
 from collections import Counter, defaultdict

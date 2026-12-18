@@ -1,6 +1,6 @@
 """Text rules shared by the PDF reader and the cleaning stages: character folds, line
 fingerprints, heading, annex and numbered-paragraph shapes, and the tabular test.
-Their constants are part of the PDF reader's version (clean.parser_version).
+Their constants are part of the PDF reader's version (paragraphs.parser_version).
 """
 import re
 import unicodedata

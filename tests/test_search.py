@@ -1,4 +1,4 @@
-"""Searching sentences for a label set (src/wbg_portfolio/search.py), on invented vectors."""
+"""Searching sentences for a label set (src/wbg_portfolio/search/score.py), on invented vectors."""
 import csv
 import json
 import os

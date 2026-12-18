@@ -1,4 +1,4 @@
-"""The funnel (src/wbg_portfolio/funnel.py): gate, patterns, stored answers and feedback
+"""The funnel (src/wbg_portfolio/decide/funnel.py): gate, patterns, stored answers and feedback
 rounds, the same for the asset map and a measure; scores written once."""
 import pytest
 

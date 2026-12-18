@@ -52,7 +52,7 @@ PDF_TAIL = 2048
 
 
 def get(url, *, timeout=60, tries=6):
-    """GET through api.request, following redirects here so an http://
+    """GET through openrouter.request, following redirects here so an http://
     Location is upgraded to https: the proxy refuses plain http and answers
     with a 403 page that would be stored as the document."""
     for _ in range(MAX_REDIRECTS):
@@ -101,7 +101,7 @@ def list_docs(project_id, doc_type):
 def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
     """(bytes, fetched_at) of the PDF behind a document, cached on disk;
     fetched_at is the time of this download, blank for a cached file.
-    (None, "") when it cannot be had: clean.py reads the PDF only."""
+    (None, "") when it cannot be had: prepare/paragraphs.py reads the PDF only."""
     dest = os.path.join(pdf_dir, f"{doc['doc_id']}.pdf")
     if os.path.exists(dest):
         counts["pdf_cached"] += 1

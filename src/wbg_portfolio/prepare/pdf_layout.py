@@ -100,7 +100,7 @@ TEMPLATE_CODE = re.compile(r"\s*\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b|\s*\b[A-Z]{
 # How far below the last body line the next one may sit and still continue its paragraph, in
 # multiples of the document's median line pitch: at the normal pitch (LINE_GAP), or further
 # for a paragraph set with looser spacing that had not finished its sentence (LOOSE_GAP).
-# src/wbg_portfolio/sensitivity.py varies them to measure how much the paragraph boundaries depend on
+# src/wbg_portfolio/prepare/sensitivity.py varies them to measure how much the paragraph boundaries depend on
 # them.
 LINE_GAP = 1.45
 LOOSE_GAP = 3

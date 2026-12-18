@@ -8,7 +8,7 @@ Writes data/appraisal/components.csv (one row per component or sub-component, pe
        document and source: datasheet, restructuring or heading),
        data/reports/components.txt
 
-Sources are not reconciled here. Tagger and mentions() are applied by clean.py:
+Sources are not reconciled here. Tagger and mentions() are applied by prepare/paragraphs.py:
 the component a paragraph sits under, and the component numbers it names.
 """
 import argparse, csv, hashlib, json, os, re, sys
@@ -190,7 +190,7 @@ class Tagger:
 
     def __init__(self, close_at_section=True, letters=None):
         # close_at_section=False keeps a component open until the next component heading;
-        # src/wbg_portfolio/sensitivity.py compares the two.
+        # src/wbg_portfolio/prepare/sensitivity.py compares the two.
         # letters: the component letters this document may use (document_letters of its units);
         # None applies no document test (a Tagger fed unit by unit, in a test).
         self.close_at_section = close_at_section
@@ -266,7 +266,7 @@ class Tagger:
 
 # ------------------------------------------------------------- extraction
 
-# name_key (keys.name_key) is what the same component shares across documents and with
+# name_key (join_keys.name_key) is what the same component shares across documents and with
 # procurement: a paragraph and a package under one component meet on it even when a
 # restructuring renumbered it.
 COMP_COLS = ["project_ids", "doc_id", "doc_kind", "disclosure_date", "source", "level",
@@ -666,7 +666,7 @@ def number_by_name(rows):
 
 def _documents(data, docs, paras):
     """For each document and each operation it covers (a combined document is split at its data
-    sheets, keys.project_parts): (doc id, document row, its paragraph rows, its cleaned text,
+    sheets, join_keys.project_parts): (doc id, document row, its paragraph rows, its cleaned text,
     the parts, the row base, the operation's project ids, the pages holding a component table,
     the cache key of that read, the PDF's path)."""
     for did in sorted(docs):
@@ -720,7 +720,7 @@ def main():
         cache = {}
 
     # The component tables to read from the PDFs, each in a child process with a time limit
-    # (common.limited); the cache is written as each is read, so a stop keeps them. A read that
+    # (files.limited); the cache is written as each is read, so a stop keeps them. A read that
     # fails or runs out of time is reported, finds nothing this run and is tried again next run.
     todo = {}
     for did, *_, pages, key, pdf_path in _documents(args.data, docs, paras):

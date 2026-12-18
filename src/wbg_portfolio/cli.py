@@ -5,17 +5,17 @@
         fetch > prepare > embed > search > classify > measure > link > publish (> audit)
     ./wbg_portfolio add <set>...        a measure from its files to Postgres (run --from search --to measure)
     ./wbg_portfolio publish             every decision read again from the scores, then the views
-    ./wbg_portfolio check draw|fill|evaluate|spotcheck|import   the grading cycle (src/wbg_portfolio/grading.py)
+    ./wbg_portfolio check draw|fill|evaluate|spotcheck|import   the grading cycle (src/wbg_portfolio/evaluate/grading.py)
     ./wbg_portfolio check sample|grade|tune --seed n             the evaluation sample: draw it, have three models
         grade it (--max-spend), tune on one part and report on the other (docs/method/evaluation.md)
     ./wbg_portfolio list|prepare|summary [filters]              the cohort, the corpus, where each project stands
-    ./wbg_portfolio try <slug> --expand "..." | --definition ... --phrase ...   a scratch measure in minutes (src/wbg_portfolio/scratch.py)
+    ./wbg_portfolio try <slug> --expand "..." | --definition ... --phrase ...   a scratch measure in minutes (src/wbg_portfolio/decide/scratch.py)
     ./wbg_portfolio status | release | audit | sensitivity
 
 Projects are selected from inputs/config/cohort.csv (included rows), kept by
 people and only read here. The corpus stages (fetch, prepare) skip what is up
 to date by fingerprint (data/reports/stages.json); the model stages ask only
-what the answer store lacks (src/wbg_portfolio/ask.py). Every threshold is a line of the
+what the answer store lacks (src/wbg_portfolio/decide/ask.py). Every threshold is a line of the
 control panel; no option here moves a number.
 """
 import argparse, csv, datetime, glob, hashlib, json, os, re, subprocess, sys
@@ -103,7 +103,7 @@ def select(project=None, country=None, region=None, fy=None, practice=None, unit
 
     Region, country and year are the cohort's, or the projects interface's
     where the cohort records none. Practice and unit come from the projects
-    table (src/wbg_portfolio/projects.py), so they need a prepared store. A project with no
+    table (src/wbg_portfolio/prepare/projects.py), so they need a prepared store. A project with no
     value for a filter is not matched by it."""
     rows = [dict(r) for r in cohort(path)]
     info = _projects(data)
@@ -247,7 +247,7 @@ def _env(data):
 def _run(script, *args, data, tail=0):
     """Run one stage. tail=N shows only the last N lines of its output (the
     audits print their whole report; it is in data/reports/ anyway). Returns 0, or
-    common.PARTIAL when the stage finished but left items out; any other failure
+    files.PARTIAL when the stage finished but left items out; any other failure
     raises CalledProcessError."""
     env = _env(data)
     cmd = [*_stage_cmd(script), *args]
@@ -866,7 +866,7 @@ def _run_stages(args, data, opened):
 
 def stage_times(data, started, timings, ended_early=False):
     """Append this run's wall clock per stage to data/reports/run_stages.jsonl,
-    one line per run, so a run note (src/wbg_portfolio/run_report.py) can report it without
+    one line per run, so a run note (src/wbg_portfolio/publish/run_note.py) can report it without
     reading a screen that has scrolled away. A run that stopped on a failed
     stage records what ran before it, so the file always says what happened."""
     path = where(data, "reports", "run_stages.jsonl")
@@ -985,7 +985,7 @@ def main(argv=None):
     p.add_argument("--fresh-store", action="store_true", help="the answer store is meant to be empty (a new store)")
     _filters(p)
     sub.add_parser("publish", help="every decision read again from the scores, then the views")
-    p = sub.add_parser("try", help="a scratch measure against the corpus in minutes (src/wbg_portfolio/scratch.py)")
+    p = sub.add_parser("try", help="a scratch measure against the corpus in minutes (src/wbg_portfolio/decide/scratch.py)")
     p.add_argument("slug", nargs="?", help="a short name: e_waste")
     p.add_argument("--expand", metavar="ASK", help="one cheap generative call writes the definition, phrases and patterns from this ask")
     p.add_argument("--name")
@@ -1001,7 +1001,7 @@ def main(argv=None):
     for k in ("project", "country", "region", "fy", "practice", "unit"):
         p.add_argument(f"--{k}", action="append")
     p.add_argument("--set", action="append", dest="cohort_set")
-    p = sub.add_parser("check", help="the grading cycle (src/wbg_portfolio/grading.py)")
+    p = sub.add_parser("check", help="the grading cycle (src/wbg_portfolio/evaluate/grading.py)")
     p.add_argument("what", choices=("draw", "fill", "evaluate", "spotcheck", "import", "sample", "grade", "tune"))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--design", choices=("train", "eval", "elusion"), default="train")

@@ -1,6 +1,6 @@
 # The pages of WBG Portfolio Review: what World Bank appraisal documents commit to
 # for the digital assets a project finances. Every query and every number computed
-# beyond the views is in wbg_portfolio.app; this file only lays them out. Read only:
+# beyond the views is in wbg_portfolio.reader.app; this file only lays them out. Read only:
 # no write, no model call. The
 # measures come in families (climate resilience; cloud, datacenters and
 # data; a measure may belong to more than one): the app opens on a page that
@@ -66,7 +66,7 @@ UNITS = {"commitments": "Count: commitments", "projects": "Count: projects"}
 # A commitment is made for investment (a digital asset the project finances) or for policy.
 INSTRUMENTS = {"": "All commitments", "investment": "Investment only", "policy": "Policy only"}
 NO_FAMILY = "(no family)"
-# The reader's two strengths of a package link, in its own words (wbg_portfolio.app, packages_detail).
+# The reader's two strengths of a package link, in its own words (wbg_portfolio.reader.app, packages_detail).
 LINK_TIPS = {"strong": "The package, asked on its own, is about this measure.",
              "asset": "The package and a sentence of the commitment concern the same digital asset. "
                       "It does not say the package delivers the commitment."}

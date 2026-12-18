@@ -246,7 +246,7 @@ def packages(q, project_id):
 # ---------------------------------------------------------------- the redesigned dashboard
 #
 # One row per commitment (the commitment rule's grouping of a project's kept sentences for a
-# measure: src/wbg_portfolio/decide.py commitment_rows), per sentence of a commitment, per linked
+# measure: src/wbg_portfolio/decide/decide.py commitment_rows), per sentence of a commitment, per linked
 # package; the download frames and their notes. Each function is one
 # query (package() and download_notes() read a few small parts). Filters are keyword
 # arguments, each a value or a list of values; a name the function does not know raises

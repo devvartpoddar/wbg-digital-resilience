@@ -6,12 +6,12 @@ components, packages, notices, awards), the derived search_units,
 paragraph_projects and search_paragraphs, the sentence vectors and the
 release row are loaded here, each replaced whole inside one transaction and
 skipped when its source checksum is unchanged. Columns are renamed and typed
-from src/wbg_portfolio/schema.py, which also holds the tables' comments. The
-decision tables are written by src/wbg_portfolio/decide.py; this module creates them empty
+from src/wbg_portfolio/publish/schema.py, which also holds the tables' comments. The
+decision tables are written by src/wbg_portfolio/decide/decide.py; this module creates them empty
 when missing so every view builds, and runs sql/views/*.sql in order, each
 file fatal when it fails.
 
-  PYTHONPATH=src python3 -m wbg_portfolio.load_pg [--force]
+  PYTHONPATH=src python3 -m wbg_portfolio.publish.load_pg [--force]
 """
 import argparse
 import contextlib
@@ -41,7 +41,7 @@ CORPUS = [("projects", "projects/projects.csv"), ("documents", "raw/documents.cs
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ISO_STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$")
 
-# The decision tables (src/wbg_portfolio/decide.py), by their CSV column names.
+# The decision tables (src/wbg_portfolio/decide/decide.py), by their CSV column names.
 FINDING_COLS = ["label_set", "label_id", "unit_id", "kind", "paragraph_id", "doc_id", "project_ids",
                 "component_number", "subcomponent_number", "component_key", "copies", "route", "round",
                 "score", "patterns", "firmness", "asset_unit", "asset_p_unit", "assets_yes", "asset_link",

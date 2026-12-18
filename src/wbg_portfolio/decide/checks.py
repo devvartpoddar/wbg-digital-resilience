@@ -10,7 +10,7 @@ scores (docs/method/decisions.md):
                    the measure apply to the package alone (the strong link)
 
 Sentence-level questions send the same state as the measures did
-(questions.Corpus.state). Nothing here decides; src/wbg_portfolio/decide.py reads the thresholds.
+(questions.Corpus.state). Nothing here decides; src/wbg_portfolio/decide/decide.py reads the thresholds.
 """
 import csv
 import hashlib
@@ -137,7 +137,7 @@ def generate(conn, prompt, api_key, dry_run, stage="types:generate", label_set="
     through the chat asker like every chat question: the chat model (second.model), the same answer
     store (keyed on the prompt and the model), the spend cap and ledger, an empty reply asked again. Its
     own request size (chat.GENERATE_REQUEST), so a long proposal is never cut. Returns the text; None on
-    a dry run with nothing stored; api.Transport when the request failed or was refused."""
+    a dry run with nothing stored; openrouter.Transport when the request failed or was refused."""
     from wbg_portfolio.decide import chat
     mdl = chat.model()
     state, q = {"prompt": prompt}, {"type": "generate", "model": mdl}

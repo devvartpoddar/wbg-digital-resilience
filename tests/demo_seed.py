@@ -10,7 +10,7 @@ the flags are the real label files, so the dashboard shows the real names and de
 
 The tables the pipeline publishes are written directly with the pipeline's own loader
 (load_pg.load_rows) and the real views are then built over them (load_pg.finish), so the
-reader (src/wbg_portfolio/app.py) and the views are exactly the real ones. The schema is
+reader (src/wbg_portfolio/reader/app.py) and the views are exactly the real ones. The schema is
 dropped and rebuilt on every run (never `wbg`); its store schema (<schema>_store) is created
 empty and never dropped. No model is called and nothing leaves the database.
 

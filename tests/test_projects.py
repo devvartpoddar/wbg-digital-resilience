@@ -1,4 +1,4 @@
-"""The projects table (src/wbg_portfolio/projects.py). Invented records shaped like the
+"""The projects table (src/wbg_portfolio/prepare/projects.py). Invented records shaped like the
 projects interface's."""
 import os
 import sys

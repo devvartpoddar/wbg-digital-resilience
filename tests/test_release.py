@@ -1,4 +1,4 @@
-"""Data releases (src/wbg_portfolio/release.py) on an invented store."""
+"""Data releases (src/wbg_portfolio/publish/release.py) on an invented store."""
 import csv
 import os
 import sys

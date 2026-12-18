@@ -1,6 +1,6 @@
 # 5h. The evaluation sample: draw, grade by three models, tune and report
 
-Part of the method (`docs/methodology.md` is the index). Code: `src/wbg_portfolio/sampling.py` (draw), `src/wbg_portfolio/graders.py` (grade), `src/wbg_portfolio/tuning.py` (tune and report); wording in `questions.grader_*`.
+Part of the method (`docs/methodology.md` is the index). Code: `src/wbg_portfolio/evaluate/sample.py` (draw), `src/wbg_portfolio/evaluate/graders.py` (grade), `src/wbg_portfolio/evaluate/tune.py` (tune and report); wording in `questions.grader_*`.
 
 ## Why and what
 
@@ -18,7 +18,7 @@ Three commands, beside the pipeline's own grading cycle (`check draw|fill|evalua
 ./wbg_portfolio check tune   --seed 1 [--setting band.context=0.65 --setting band.second_grade=1]
 ```
 
-Beside the live data: `WBG_SCHEMA=wbg_v2 WBG_STORE=wbg_store WBG_DATA=<the data folder of that run> ./wbg_portfolio check ...`. A tune or grade beside a copy needs the sample folder inside that copy: `cp -a data/samples/s<seed> data-v2/samples/` first, because the samples are read only from `WBG_DATA/samples/s<seed>/` (`sampling.folder`), with no fallback to `data/`. The draw reads the published tables of `WBG_SCHEMA`, the stored scores and the data folder's corpus (for the text); grading stores its answers in `WBG_STORE`; the tune step writes `data/reports/evaluation_s<seed>.md`, `data/reports/holdout_s<seed>.json` and the holdout rows of `<schema>.measure_quality`.
+Beside the live data: `WBG_SCHEMA=wbg_v2 WBG_STORE=wbg_store WBG_DATA=<the data folder of that run> ./wbg_portfolio check ...`. A tune or grade beside a copy needs the sample folder inside that copy: `cp -a data/samples/s<seed> data-v2/samples/` first, because the samples are read only from `WBG_DATA/samples/s<seed>/` (`sample.folder`), with no fallback to `data/`. The draw reads the published tables of `WBG_SCHEMA`, the stored scores and the data folder's corpus (for the text); grading stores its answers in `WBG_STORE`; the tune step writes `data/reports/evaluation_s<seed>.md`, `data/reports/holdout_s<seed>.json` and the holdout rows of `<schema>.measure_quality`.
 
 ## Poisson sampling with unequal chances
 
@@ -26,7 +26,7 @@ Each unit of a population (a sentence x measure pair, a package x measure pair, 
 
 A second, independent hash puts each drawn unit in the tuning or the holdout set, so the split does not depend on the chance of being drawn.
 
-**The regions and their targets** (`sampling.TARGETS`, expected items). A unit's chance is its region's target over the region's size, at most 1. Regions are fixed bins of the stored scores, not today's thresholds:
+**The regions and their targets** (`sample.TARGETS`, expected items). A unit's chance is its region's target over the region's size, at most 1. Regions are fixed bins of the stored scores, not today's thresholds:
 
 | Kind | Regions (target) |
 |---|---|

@@ -1,7 +1,7 @@
 """The skip rule (docs/method/decisions.md): a label's gate is the highest
 cosine that leaves at most skip.max_loss of the graded yes below it (a yes a
-word pattern matches is always asked). Fitted by src/wbg_portfolio/grading.py from
-skip.min_positives graded yes or more, stored through src/wbg_portfolio/fits.py; until
+word pattern matches is always asked). Fitted by src/wbg_portfolio/evaluate/grading.py from
+skip.min_positives graded yes or more, stored through src/wbg_portfolio/decide/fits.py; until
 then the panel's starting gate applies.
 """
 import math

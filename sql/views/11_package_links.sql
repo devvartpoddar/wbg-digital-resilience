@@ -1,5 +1,5 @@
 -- The semantic layer between the appraisal document and the procurement
--- plan (src/wbg_portfolio/checks.py, decide.py): which asset a package buys, and which
+-- plan (src/wbg_portfolio/decide/checks.py, decide/decide.py): which asset a package buys, and which
 -- commitments it is linked to (by the measure, or by a shared asset). Nothing is cut in the tables; the
 -- views carry the probabilities so a question chooses its threshold.
 DROP VIEW IF EXISTS wbg.package_assets_in_context;

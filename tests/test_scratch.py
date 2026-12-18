@@ -1,4 +1,4 @@
-"""A scratch measure (src/wbg_portfolio/scratch.py): files under data/scratch/, never
+"""A scratch measure (src/wbg_portfolio/decide/scratch.py): files under data/scratch/, never
 listed as a set, run through the measures' funnel as kind scratch, and read by nothing the
 commitments read."""
 import json

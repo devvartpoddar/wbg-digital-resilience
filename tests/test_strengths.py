@@ -1,6 +1,6 @@
 """Package assets with a second look, the strong package-measure question, the
-asset-level links and the table they publish (src/wbg_portfolio/second.py,
-checks.py, decide.py). The fake decision and chat models only."""
+asset-level links and the table they publish (src/wbg_portfolio/decide/second_look.py,
+decide/checks.py, decide/decide.py). The fake decision and chat models only."""
 
 import pytest
 
@@ -252,7 +252,7 @@ def test_generic_and_component_rules():
     assert decide.top_component("C.1 Platforms") == "C" and decide.top_component("") == ""
     assert decide.component_relation("2", "2") == "same" and decide.component_relation("2", "") == "unknown"
     assert decide.component_relation("1", "2") == "different"
-    # the forms the reviewer found unread, and roman numerals, read by the one function (keys.top_component)
+    # the forms the reviewer found unread, and roman numerals, read by the one function (join_keys.top_component)
     from wbg_portfolio.shared import join_keys
     assert decide.top_component is join_keys.top_component
     for x, want in (("C1", "C"), ("A1", "A"), ("B2", "B"), ("(a)", "A"), ("Component (b)", "B"),

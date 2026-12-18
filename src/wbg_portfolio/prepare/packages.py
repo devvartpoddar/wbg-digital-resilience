@@ -2,7 +2,7 @@
 """Clean the procurement tables: packages from the plans, notices and awards.
 
 Reads  data/procurement/{packages_raw,notices_raw,awards_raw}.csv,
-       data/appraisal/components.csv, data/appraisal/text/ (vocabulary for src/wbg_portfolio/glue.py)
+       data/appraisal/components.csv, data/appraisal/text/ (vocabulary for src/wbg_portfolio/prepare/spacing.py)
 Writes data/procurement/{packages,notices,awards,superseded_packages}.csv,
        data/reports/clean_procurement.txt
 
@@ -615,7 +615,7 @@ SUPERSEDED_COLS = ["package_id", "project_id", "plan_version", "borrower_ref",
 def read_csv(path):
     if not os.path.exists(path):
         raise SystemExit(f"clean_procurement: {path} is missing - run "
-                         f"src/wbg_portfolio/fetch_procurement.py first")
+                         f"src/wbg_portfolio/fetch/procurement.py first")
     return files.read_csv(path)
 
 

@@ -1,4 +1,4 @@
-"""The checks (src/wbg_portfolio/checks.py) and the one decision (src/wbg_portfolio/decide.py), end to
+"""The checks (src/wbg_portfolio/decide/checks.py) and the one decision (src/wbg_portfolio/decide/decide.py), end to
 end on the invented corpus: funnel, second looks, types, package assets and links, publish, views."""
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import checks

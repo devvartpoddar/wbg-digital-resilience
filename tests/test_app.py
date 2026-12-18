@@ -1,4 +1,4 @@
-"""What the Shiny app reads (src/wbg_portfolio/app.py), end to end on the
+"""What the Shiny app reads (src/wbg_portfolio/reader/app.py), end to end on the
 invented corpus: every function runs against the views a publish builds."""
 import pandas as pd
 

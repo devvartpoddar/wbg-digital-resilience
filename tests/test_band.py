@@ -1,5 +1,5 @@
 """The chat model's asker, the context state, the band rule, the digital and
-policy questions (src/wbg_portfolio/chat.py, second.py, decide.py), end to end on
+policy questions (src/wbg_portfolio/decide/chat.py, decide/second_look.py, decide/decide.py), end to end on
 the invented corpus with the fake decision and chat models. No model is called."""
 import json
 

@@ -1,7 +1,7 @@
 """Every decision, read once from the scores and the control panel, into the
 tables the dashboards' views read (docs/method/decisions.md).
 
-A score is the model's answer (src/wbg_portfolio/funnel.py, src/wbg_portfolio/checks.py); a decision is
+A score is the model's answer (src/wbg_portfolio/decide/funnel.py, src/wbg_portfolio/decide/checks.py); a decision is
 that score, through the label's probability layer when one is fitted and on,
 against the measure's band rule (a first-pass score, then two second looks in
 the band) or the other labels' floors. Nothing here asks the model; a moved
@@ -505,7 +505,7 @@ def is_cancelled(status):
     return (status or "").strip() in CANCELLED
 
 
-# The one reading of a component number (src/wbg_portfolio/keys.py), shared with the component reader.
+# The one reading of a component number (src/wbg_portfolio/shared/join_keys.py), shared with the component reader.
 top_component, component_relation = join_keys.top_component, join_keys.component_relation
 
 

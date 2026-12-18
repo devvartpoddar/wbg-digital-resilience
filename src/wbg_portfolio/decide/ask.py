@@ -13,7 +13,7 @@ Postgres, so nothing already paid for is asked again.
 Each answer is committed as it is stored, so nothing paid for is lost to a crash. Items with the same state and
 question are asked once. A response with an incomplete answer keeps its complete ones (the cost is recorded once);
 a request the provider refuses is split into single items, and an item refused alone is recorded in
-<store>.refused and skipped (api.Refused: a bad key, no credit or a run with no answer at all still stop it).
+<store>.refused and skipped (openrouter.Refused: a bad key, no credit or a run with no answer at all still stop it).
 
 Batches: items sharing a question set go together, up to ask.batch_items a
 request and ask.batch_max_chars characters, ordered by the hash of their
@@ -121,12 +121,12 @@ def _store(conn, model, rows, states, qs):
 def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, workers, log, tail=lambda: "",
                  lock=None):
     """The part every asker shares: check the cap against stats["estimate_usd"], run one(*job) for
-    each job on a pool, count the requests that failed (api.Transport) in stats["failures"], stop
-    at the cap, log a steady "n of total" line (common.Progress), and keep the ledger row (api.Spend)
+    each job on a pool, count the requests that failed (openrouter.Transport) in stats["failures"], stop
+    at the cap, log a steady "n of total" line (files.Progress), and keep the ledger row (openrouter.Spend)
     up to date as each request is paid. Sets stats calls, cost_usd and seconds. one(*job) returns
     what the request cost; `lock` is the lock one() holds while it writes to conn.
 
-    A refusal (api.Refused) stops the run when it is about the whole request (a bad key, no credit, or
+    A refusal (openrouter.Refused) stops the run when it is about the whole request (a bad key, no credit, or
     a refusal that does not say which item it is about). A refusal about one item (exc.items) is
     recorded in stats["refused"] and skipped, but only when the run has had at least one answer from
     the model, which shows the key and the model work; with none (three such refusals so far, or the
@@ -276,7 +276,7 @@ def complete(answer, question):
 
 def split(response, b):
     """({batch qid: answer} for the complete answers, [batch qid] for the others) from one response;
-    api.Transport when the response is not an object at all."""
+    openrouter.Transport when the response is not an object at all."""
     if not isinstance(response, dict):
         raise openrouter.Transport(f"response is not an object: {str(response)[:200]}")
     answers = response.get("answers") or {}

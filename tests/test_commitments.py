@@ -1,4 +1,4 @@
-"""The commitment rule (src/wbg_portfolio/decide.py commitment_keys, commitment_rows): no model call, the
+"""The commitment rule (src/wbg_portfolio/decide/decide.py commitment_keys, commitment_rows): no model call, the
 kept sentence x measure pairs grouped by asset type, measure type or paragraph. Invented rows only."""
 from wbg_portfolio.decide import decide
 

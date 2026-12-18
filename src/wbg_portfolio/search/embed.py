@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Embed every search unit (src/wbg_portfolio/units.py) once and cache the vectors.
+"""Embed every search unit (src/wbg_portfolio/search/units.py) once and cache the vectors.
 
 Reads  data/appraisal/{sentences,paragraphs,components}.csv and text/
 Writes data/embeddings/cache/{model}.{dim}/{aa}/{sha256}.f32 (one vector per text),
@@ -10,7 +10,7 @@ Writes data/embeddings/cache/{model}.{dim}/{aa}/{sha256}.f32 (one vector per tex
 The cache is keyed on the SHA-256 of the exact text embedded, so a re-run costs
 nothing and an interrupted one resumes.
 
-  PYTHONPATH=src python3 -m wbg_portfolio.embed [--dry-run] [--limit 5] [--unit paragraphs]
+  PYTHONPATH=src python3 -m wbg_portfolio.search.embed [--dry-run] [--limit 5] [--unit paragraphs]
 """
 import argparse, csv, hashlib, json, os, socket, sys, time
 
@@ -227,7 +227,7 @@ def resolve(data_dir, rows, id_field="paragraph_id", context="none", paras=None)
             raise SystemExit(
                 f"embed: {row[id_field]} does not match its recorded hash.\n"
                 f"  paragraphs.csv and data/appraisal/text/ have diverged - re-run "
-                f"src/wbg_portfolio/clean.py before embedding.")
+                f"src/wbg_portfolio/prepare/paragraphs.py before embedding.")
         if not body.strip():
             empty.append(row[id_field])
             continue
@@ -304,7 +304,7 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
 def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
                   workers=EMBED_WORKERS, spend=None):
     """Embed and cache every text in todo, several requests in flight at
-    once; each request's cost goes into `spend` (an api.Spend) as it is paid.
+    once; each request's cost goes into `spend` (an openrouter.Spend) as it is paid.
     Returns (stats, failures)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     stats = {"requests": 0, "tokens": 0, "stored": 0, "retried_singly": 0}
@@ -416,7 +416,7 @@ def main():
     else:
         with open(where(args.data, "appraisal", "paragraphs.csv"), newline="",
                   encoding="utf-8") as fh:
-            # Only what clean.py marks for the model: body prose and footnotes, not front
+            # Only what prepare/paragraphs.py marks for the model: body prose and footnotes, not front
             # matter, tables or headings.
             rows = [r for r in csv.DictReader(fh) if r.get("for_model", "true") == "true"]
         id_field = "paragraph_id"

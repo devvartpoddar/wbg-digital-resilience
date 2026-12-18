@@ -1,4 +1,4 @@
-"""The package texts' vectors in the link stage (src/wbg_portfolio/checks.py).
+"""The package texts' vectors in the link stage (src/wbg_portfolio/decide/checks.py).
 
 A text with no cached vector is embedded on a real run (a key must be to hand, or the
 package would be scored against nothing); on a dry run it is reported and left as a zero

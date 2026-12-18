@@ -1,4 +1,4 @@
-"""The probability layer (src/wbg_portfolio/posterior.py): the model's score combined with
+"""The probability layer (src/wbg_portfolio/decide/posterior.py): the model's score combined with
 how similar a sentence is to the sentences a person graded for the label.
 Invented vectors and grades; no document text."""
 import os

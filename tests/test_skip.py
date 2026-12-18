@@ -1,4 +1,4 @@
-"""The skip rule (src/wbg_portfolio/skip.py): the highest gate that loses at most 1 per
+"""The skip rule (src/wbg_portfolio/decide/skip.py): the highest gate that loses at most 1 per
 cent of the graded yes. Invented numbers."""
 import os
 import sys

@@ -45,7 +45,7 @@ def test_no_description_speaks_of_a_before_and_after():
 
 
 def test_a_setting_the_code_needs_is_read_loudly_with_no_hidden_default():
-    """panel.require everywhere; panel.get only for an optional override (feedback's asset_feedback.<k>).
+    """control_panel.require everywhere; control_panel.get only for an optional override (feedback's asset_feedback.<k>).
     The posterior layer's own reads are left as they are: the layer is off and untouched."""
     left = {"posterior.py", "fits.py", "grading.py"}
     for path in sources():
@@ -55,4 +55,4 @@ def test_a_setting_the_code_needs_is_read_loudly_with_no_hidden_default():
                 text = fh.read()
             assert not re.search(r"panel\.get\([^)]*,", text), name           # no default given
             if name != "feedback.py":
-                assert "panel.get(" not in text or name == "control_panel.py", name
+                assert "control_panel.get(" not in text or name == "control_panel.py", name

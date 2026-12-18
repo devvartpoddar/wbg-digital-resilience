@@ -1,6 +1,6 @@
 # The About page of WBG Portfolio Review: definitions, scope, the pipeline as one
 # figure with the count each step passes on, the models and the limitations.
-# page(n) takes wbg_portfolio.app.about()'s counts and returns the HTML; a
+# page(n) takes wbg_portfolio.reader.app.about()'s counts and returns the HTML; a
 # count that is missing is left off the figure. Nothing here queries anything.
 from __future__ import annotations
 

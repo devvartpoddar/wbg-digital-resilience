@@ -1,4 +1,4 @@
-"""Linking notices and awards to plan packages (src/wbg_portfolio/links.py). Invented
+"""Linking notices and awards to plan packages (src/wbg_portfolio/prepare/notice_links.py). Invented
 references and descriptions throughout."""
 import os
 import sys

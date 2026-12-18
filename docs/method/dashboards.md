@@ -4,14 +4,14 @@ Part of the method (`docs/methodology.md` is the index). Measured results and tr
 
 ## 5f. What the app reads (`sql/views/13_*` to `19_*`)
 
-The Shiny app (WBG Portfolio Review, `apps.amduat.dev/wbg`; `src/wbg_portfolio/web/`) reads views, not tables, through `src/wbg_portfolio/app.py`, and those views are the interface: a column is renamed or removed only with the app changed in step. Every view carries a comment. The views are rebuilt inside the publish's transaction (section 4). Four are materialised, built once per publish and indexed, because as plain views Postgres misjudged their joins: `commitment_units`, `unit_wording_overlap`, `commitment_summary` and `commitment_package_status`. A status that turns on today's date is therefore as of the last publish.
+The Shiny app (WBG Portfolio Review, `apps.amduat.dev/wbg`; `src/wbg_portfolio/web/`) reads views, not tables, through `src/wbg_portfolio/reader/app.py`, and those views are the interface: a column is renamed or removed only with the app changed in step. Every view carries a comment. The views are rebuilt inside the publish's transaction (section 4). Four are materialised, built once per publish and indexed, because as plain views Postgres misjudged their joins: `commitment_units`, `unit_wording_overlap`, `commitment_summary` and `commitment_package_status`. A status that turns on today's date is therefore as of the last publish.
 
 **A commitment** is made by the commitment rule at publish (section 5g, "Commitments"; tables `commitments` and `commitment_members`): one project, one measure, one instrument and one key, `commitment_key` `asset_type` (an investment sentence's asset and its type: `asset_id`, `subtype_id`), `type` (a policy sentence, or an investment one with no asset, by measure type: `type_id`) or `paragraph` (the sentences with nothing else to group them by, a bucket shown as such). Its sentences are kept sentences (`is_committed`: the band rule and digital; section 5g) in an Investment Project Financing operation (`project_info.is_ipf`; `dashboard.ipf_only`); that one filter is applied in `commitment_units`, so the dashboards' commitments (`commitment_summary`) can be fewer than the table's. A sentence with two assets or two types belongs to two commitments, so a sentence count summed across commitments counts it more than once. `commitment_id` is the MD5 of project, measure, instrument and key, the same on every publish. A paragraph in two projects gives its sentences to both. The readings are one row of `wbg.dashboard_settings`, filled from the control panel at publish.
 
 | View or function | One row per | Reads |
 |---|---|---|
 | `dashboard_settings` | the readings (one row) | control panel |
-| `iso_country_code()`, `https()`, `due_date()`, `is_upcoming()`, `is_cancelled()`, `same_component()` | helpers: ISO 3166 alpha-2 (NULL for a regional code, `ZR` read as `CD`); a link made https; the date a package falls due; whether a status is still to come; whether it means cancelled; whether two component names are the same component (`keys.same_component`) | |
+| `iso_country_code()`, `https()`, `due_date()`, `is_upcoming()`, `is_cancelled()`, `same_component()` | helpers: ISO 3166 alpha-2 (NULL for a regional code, `ZR` read as `CD`); a link made https; the date a package falls due; whether a status is still to come; whether it means cancelled; whether two component names are the same component (`join_keys.same_component`) | |
 | `project_info`, `project_header`, `project_documents` | project: a name never blank, map-ready country code, `is_regional`; place, status, dates, documents read; each document with its kind, title and PDF link | projects, documents |
 | `project_components` | component of the project's latest document that lists any; the cost is that document's, else the most recent one stating it for the same component; `cost_covers` = all funding sources | components |
 | `project_assets` | project and asset: sentences naming it, sentences taking it from their paragraph, paragraphs, best probability | unit_assets |
@@ -47,7 +47,7 @@ The Shiny app (WBG Portfolio Review, `apps.amduat.dev/wbg`; `src/wbg_portfolio/w
 
 ## The app
 
-`src/wbg_portfolio/app.py` holds every query the app runs and what it computes beyond the views; the app (`src/wbg_portfolio/web/pages.py`) only lays them out. It is read only: no write, no model call, no embedding. It reads one frame of commitments (`app.commitments`, a few thousand rows) and filters it in memory, so every chart, board and drill on a page counts the same rows. Every read of the published store is the same until the next publish (`app.publish_stamp`), so the app keeps each until then: the commitments and projects of each cohort, the linked packages of each family and instrument (`app.packages_detail`, narrowed to a cohort, a stage or a project in memory), and every commitment's sentences (`app.sentences` with no ids), from which a drill takes its own and a project page each commitment's strongest. A switch counts every chart in commitments or in projects (`app.tally`), and the projects a share is taken of come from `app.projects`.
+`src/wbg_portfolio/reader/app.py` holds every query the app runs and what it computes beyond the views; the app (`src/wbg_portfolio/web/pages.py`) only lays them out. It is read only: no write, no model call, no embedding. It reads one frame of commitments (`app.commitments`, a few thousand rows) and filters it in memory, so every chart, board and drill on a page counts the same rows. Every read of the published store is the same until the next publish (`app.publish_stamp`), so the app keeps each until then: the commitments and projects of each cohort, the linked packages of each family and instrument (`app.packages_detail`, narrowed to a cohort, a stage or a project in memory), and every commitment's sentences (`app.sentences` with no ids), from which a drill takes its own and a project page each commitment's strongest. A switch counts every chart in commitments or in projects (`app.tally`), and the projects a share is taken of come from `app.projects`.
 
 | View | What it answers |
 |---|---|
@@ -62,7 +62,7 @@ Every bar, cell, country and card opens what is behind it in a side panel: the p
 
 `not_digital_findings` holds the sentences that pass the measure rule but that the digital question says are not about a digital technology: they stay in `measure_findings` (`passes_measure_rule` true, `is_digital` false, so `is_committed` false), count nowhere on the dashboards, and are there for a person to look at what the rule leaves out. `commitment_package_links_in_context` carries the link levels (section 5e), in order of level. The redesigned dashboard reads commitments through the functions below ("The reader for the redesigned dashboard"). The activities (a chat model grouping sentences into activities) were removed on 2026-11-21: the owner rejected model-written activities, and the commitment rule replaces them.
 
-**Computed in `app.py`, not in the views:**
+**Computed in `reader/app.py`, not in the views:**
 
 - **Stage** (`app.STAGES`, `app.stage`): a commitment's `status` grouped into Completed (Contract completed), Under way (Under implementation, Contract signed), Coming up (Overdue, Planned, Tendered), Package dropped (Not in latest plan, Cancelled: the package, not the commitment) and No package linked. A commitment with several packages takes the first status in `wbg.package_status_order`. Package links are found for only part of the commitments (the share is in `links.md`; same-asset links raised it), so No package linked is common and says nothing about the project.
 - **Place**: the country, or the region for a regional project.
@@ -76,7 +76,7 @@ Countries are mapped from `country_code` (ISO 3166 alpha-2); a regional project 
 
 ## The reader for the redesigned dashboard
 
-`app.py` also holds the functions the redesigned pages read, each one query over the published tables and views (the existing functions and their columns are unchanged). Filters are keyword arguments, a value or a list; a misspelt one raises `TypeError`. Frames carry plain text in place of lists: several ids or names are joined with `"; "`. Only the operations the dashboards count are read (`dashboard.ipf_only`).
+`reader/app.py` also holds the functions the redesigned pages read, each one query over the published tables and views (the existing functions and their columns are unchanged). Filters are keyword arguments, a value or a list; a misspelt one raises `TypeError`. Frames carry plain text in place of lists: several ids or names are joined with `"; "`. Only the operations the dashboards count are read (`dashboard.ipf_only`).
 
 | Function | Returns |
 |---|---|

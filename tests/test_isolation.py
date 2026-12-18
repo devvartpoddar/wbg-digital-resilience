@@ -1,5 +1,5 @@
 """$WBG_STORE: a run can write its scores into one schema and read its stored
-answers from another (src/wbg_portfolio/db.py)."""
+answers from another (src/wbg_portfolio/shared/db.py)."""
 import os
 import subprocess
 import sys

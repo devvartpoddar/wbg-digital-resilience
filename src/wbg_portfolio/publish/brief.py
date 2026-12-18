@@ -75,7 +75,7 @@ def brief(data=None):
         rows = _n(conn, f"SELECT string_agg(label_set, ', ' ORDER BY written_at DESC) FROM {S}.scratch_sets")
         if rows and rows[0]:
             lines.append(f"scratch:  {rows[0]} (./wbg_portfolio try --list)")
-    try:                                              # api.key() finds the key in the main checkout
+    try:                                              # openrouter.key() finds the key in the main checkout
         from wbg_portfolio.shared import openrouter
         key = "present" if openrouter.key() else (
             f"not found: set ${openrouter.KEY_VAR} or {os.path.join(main_checkout(), openrouter.KEY_FILE)}")

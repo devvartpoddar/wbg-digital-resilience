@@ -1,4 +1,4 @@
-"""Grading (src/wbg_portfolio/grading.py): self-contained tasks, a strict fill reader,
+"""Grading (src/wbg_portfolio/evaluate/grading.py): self-contained tasks, a strict fill reader,
 grades keyed on text and label, the evaluation that fits and reports."""
 import json
 

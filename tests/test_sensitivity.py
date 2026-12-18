@@ -1,4 +1,4 @@
-"""The sensitivity report's fast checks (src/wbg_portfolio/sensitivity.py) on an invented store."""
+"""The sensitivity report's fast checks (src/wbg_portfolio/prepare/sensitivity.py) on an invented store."""
 import csv
 import os
 import sys

@@ -44,22 +44,22 @@ These lines lag the box. What is published, what was spent and what waits is in 
 
 ## Where each part is described
 
-The method is split by stage so a change reads only its part. **When you change code, update the file that covers it**, and this table if a file's scope moves. A section number used elsewhere ("section 5c") is the heading inside the file named here.
+The method is split by stage so a change reads only its part. **When you change code, update the file that covers it**, and this table if a file's scope moves. A section number used elsewhere ("section 5c") is the heading inside the file named here. `CODEMAP.md` is the same map from the code's side: each folder, its job, its files and its document.
 
 | Section | File | Covers (code) |
 |---|---|---|
-| 0 | `docs/method/running.md` | `./wbg_portfolio run`, its stages, what each costs, the clean run, adding a measure, a scratch measure (`./wbg_portfolio try`), the status brief, what the app sees (`cli.py`, `scratch.py`, `status.py`) |
-| 1 | `docs/method/fetch.md` | what is pulled, the projects table (`fetch.py`, `fetch_projects.py`, `projects.py`) |
-| 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components (`pdf_layout.py`, `text_rules.py`, `clean.py`, `sentences.py`, `components.py`, `keys.py`) |
-| 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links (`fetch_procurement.py`, `clean_procurement.py`, `plan_table.py`, `glue.py`, `links.py`, `procurement_vocab.json`) |
-| 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views (`db.py`, `load_pg.py`, `schema.py`, `sql/views/`) |
-| 5, 5a | `docs/method/search.md` | search units, embedding, label sets, scoring (`units.py`, `embed.py`, `search.py`, `labels.py`) |
+| 0 | `docs/method/running.md` | `./wbg_portfolio run`, its stages, what each costs, the clean run, adding a measure, a scratch measure (`./wbg_portfolio try`), the status brief, what the app sees (`cli.py`, `decide/scratch.py`, `publish/brief.py`) |
+| 1 | `docs/method/fetch.md` | what is pulled, the projects table (`fetch/documents.py`, `fetch/projects.py`, `prepare/projects.py`) |
+| 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components (`prepare/pdf_layout.py`, `prepare/text_rules.py`, `prepare/paragraphs.py`, `prepare/sentences.py`, `prepare/components.py`, `shared/join_keys.py`) |
+| 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links (`fetch/procurement.py`, `prepare/packages.py`, `fetch/plan_table.py`, `prepare/spacing.py`, `prepare/notice_links.py`, `procurement_vocab.json`) |
+| 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views (`shared/db.py`, `publish/load_pg.py`, `publish/schema.py`, `sql/views/`) |
+| 5, 5a | `docs/method/search.md` | search units, embedding, label sets, scoring (`search/units.py`, `search/embed.py`, `search/score.py`, `shared/labels.py`) |
 | 5b | `docs/method/asset-map.md` | the asset map and how a sentence gets its asset |
-| 5c, 5d | `docs/method/measures.md` | a measure through the funnel, the band rule's second look, types (`second.py`, `checks.py`) |
+| 5c, 5d | `docs/method/measures.md` | a measure through the funnel, the band rule's second look, types (`decide/second_look.py`, `decide/checks.py`) |
 | 5e | `docs/method/links.md` | packages to assets, their types and to measures; the links a commitment has and their levels |
-| 5f | `docs/method/dashboards.md` | the views the app reads, package status, the app's pages and what they compute, where the app runs (`sql/views/13-19`, `app.py`, `web/pages.py`, `web/about.py`, `web/look.py`) |
-| 5g | `docs/method/decisions.md` | one decision system: the asker, the funnel, the floors, the commitment rule, the probability layer, the skip rule, grading and evaluation, the control panel (`api.py`, `ask.py`, `questions.py`, `funnel.py`, `decide.py`, `grading.py`, `posterior.py`, `skip.py`, `fits.py`, `panel.py`) |
-| 5h | `docs/method/evaluation.md` | the evaluation sample: a Poisson draw from what is published, three grader models, thresholds tuned on one part and reported on the other (`sampling.py`, `graders.py`, `tuning.py`) |
-| 6 | `docs/method/storage.md` | `data/` layout, joins, the cohort (`paths.py`, `cohort_build.py`) |
+| 5f | `docs/method/dashboards.md` | the views the app reads, package status, the app's pages and what they compute, where the app runs (`sql/views/13-19`, `reader/app.py`, `web/pages.py`, `web/about.py`, `web/look.py`) |
+| 5g | `docs/method/decisions.md` | one decision system: the asker, the funnel, the floors, the commitment rule, the probability layer, the skip rule, grading and evaluation, the control panel (`shared/openrouter.py`, `decide/ask.py`, `decide/questions.py`, `decide/funnel.py`, `decide/decide.py`, `evaluate/grading.py`, `decide/posterior.py`, `decide/skip.py`, `decide/fits.py`, `shared/control_panel.py`) |
+| 5h | `docs/method/evaluation.md` | the evaluation sample: a Poisson draw from what is published, three grader models, thresholds tuned on one part and reported on the other (`evaluate/sample.py`, `evaluate/graders.py`, `evaluate/tune.py`) |
+| 6 | `docs/method/storage.md` | `data/` layout, joins, the cohort (`shared/paths.py`, `fetch/cohort_list.py`) |
 | 7 | `docs/method/limits.md` | known limits |
 | - | `docs/method/history.md` | dated results and trials the method was tuned on; read only when a choice needs its evidence |

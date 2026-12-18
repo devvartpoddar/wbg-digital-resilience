@@ -1,10 +1,10 @@
 """OpenRouter, the key, and the spend ledger: the one place that holds a
 credential, retries a request and counts money.
 
-  api.key()                     the key from $WBG_OPENROUTER_KEY or .secrets/ (mode 0600)
-  api.request(method, url, ..)  one HTTP request with retry on transient status codes
-  api.post(path, body, key)     one OpenRouter call, parsed JSON
-  api.Spend(conn, stage, set)   records calls and cost in the store, enforces --max-spend
+  openrouter.key()                     the key from $WBG_OPENROUTER_KEY or .secrets/ (mode 0600)
+  openrouter.request(method, url, ..)  one HTTP request with retry on transient status codes
+  openrouter.post(path, body, key)     one OpenRouter call, parsed JSON
+  openrouter.Spend(conn, stage, set)   records calls and cost in the store, enforces --max-spend
 """
 import os
 import random

@@ -1,6 +1,6 @@
 """One rule in Python and in the views: which plan statuses mean a package was cancelled (decide.CANCELLED:
 the links' package_cancelled flag and the views' wbg.is_cancelled read the same list), and when two
-component names are one component (keys.same_component and wbg.same_component)."""
+component names are one component (join_keys.same_component and wbg.same_component)."""
 import demo_seed
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import decide

@@ -3,7 +3,7 @@ annex paragraphs given to the model, each such footnote whole, and each table ro
 that reads as prose (with its caption and column names).
 
 Each unit has its paragraph, document, projects, block, section, component
-(component_key from keys.name_key), offsets, n_tokens, text_sha256 and, for a list
+(component_key from join_keys.name_key), offsets, n_tokens, text_sha256 and, for a list
 item, the offsets of its lead-in. left_out says why a unit is not searched
 (reference, fragment, indicator); copy_of names an earlier unit with the same
 embedded text; template_projects and template_share measure how far its words are

@@ -1,4 +1,4 @@
-"""The second look at the assets and their types (src/wbg_portfolio/second.py):
+"""The second look at the assets and their types (src/wbg_portfolio/decide/second_look.py):
 asset_second for a committed, digital sentence the first pass gave no asset,
 asset_subtype for every asset that counts. No model is called: the fake decision and chat models."""
 import json

@@ -1,7 +1,7 @@
 """What the Postgres copy looks like to a person or an app reading it.
 
 The CSV tables are the source and keep their column names; the loader
-(src/wbg_portfolio/load_pg.py) renames and types columns on the way in, from this one
+(src/wbg_portfolio/publish/load_pg.py) renames and types columns on the way in, from this one
 specification, and writes a comment on every table and column. The
 rules:
 
@@ -14,7 +14,7 @@ rules:
     (declared NOT VALID: an orphan row is reported by the audits, not fatal);
   - COMMENT ON every table and every column a reader could misread;
   - everything a dashboard reads lives in one schema, wbg; the record
-    (answers, grades, fits, spend) lives in wbg_store (src/wbg_portfolio/db.py) and is
+    (answers, grades, fits, spend) lives in wbg_store (src/wbg_portfolio/shared/db.py) and is
     never dropped. loads, data_release and paragraph_projects are
     bookkeeping.
 
@@ -274,7 +274,7 @@ TABLES = {
             "borrower_reference": "The reference the borrower gave the package, as printed.",
             "borrower_reference_normalised": "Upper-cased with every run of separators made one hyphen: the key notices and awards link on.",
             "description": "As printed in the plan.",
-            "description_clean": "With other cells, markers and repaired words taken care of (src/wbg_portfolio/clean_procurement.py).",
+            "description_clean": "With other cells, markers and repaired words taken care of (src/wbg_portfolio/prepare/packages.py).",
             "description_match_key": "Lower-cased with spaces removed, for matching only.",
             "description_sha256": "SHA-256 of the cleaned description; a label is keyed on it.",
             "description_language": "en, fr, es or pt, by marker words.",
@@ -283,7 +283,7 @@ TABLES = {
             "component_name": "That component's name.",
             "component_matched_by": "name_match (the plan's component cell matched a name), number_only (only a number was printed), plan_pdf (the text reading found none; the plan PDF's own Component column gave it), or blank.",
             "component_document_id": "The document whose component list gave the number.",
-            "word_repair_count": "Words re-joined by the word repair (src/wbg_portfolio/glue.py).",
+            "word_repair_count": "Words re-joined by the word repair (src/wbg_portfolio/prepare/spacing.py).",
             "is_rebid": "The description said rebid, re-tender or relance.",
             "is_placeholder": "The description is too generic to match anything (TBD, a bare category, a reference only).",
             "clean_version": "Version of the procurement cleaner that produced the row.",
@@ -524,7 +524,7 @@ TABLES = {
         comment="Which digital asset a procurement package is for: one row per package and "
                 "asset asked (its best few by cosine over the asset taxonomy's phrases), with the "
                 "decision model's score (how far the package is for the asset, P(grades 2, 3)) and "
-                "its posterior (src/wbg_portfolio/checks.py). A package has the asset (has_asset) "
+                "its posterior (src/wbg_portfolio/decide/checks.py). A package has the asset (has_asset) "
                 "when posterior_probability reaches the control panel's link.asset_yes, or from "
                 "link.asset_band_low when the chat model's second look says yes; a package may have "
                 "several. subtype_id is the type of an asset it has, by the chat model.",
@@ -587,13 +587,13 @@ TABLES = {
             "sentence_component": "The sentence's top-level component, normalised (2.1 and Component 2 read as 2).",
             "package_component": "The package's top-level component in its plan, normalised the same way.",
             "package_cancelled": "True when the package's plan status is Canceled or Terminated (the one rule, decide.CANCELLED, that package_status also reads).",
-            "package_generic": "True when the package description is about running the project (project management, audit, vehicles, office furniture, workshops, per diem, accounting, salaries; src/wbg_portfolio/decide.py GENERIC). A flag to filter on, never a cut.",
+            "package_generic": "True when the package description is about running the project (project management, audit, vehicles, office furniture, workshops, per diem, accounting, salaries; src/wbg_portfolio/decide/decide.py GENERIC). A flag to filter on, never a cut.",
         }),
     "commitments": dict(
         key=("commitment_id",),
         foreign=[("project_id", "projects", "project_id")],
         comment="The commitments: the kept sentences of a project and measure grouped by what they commit to, "
-                "with no model call (src/wbg_portfolio/decide.py commitment_rows). An investment sentence "
+                "with no model call (src/wbg_portfolio/decide/decide.py commitment_rows). An investment sentence "
                 "belongs to one commitment per asset type it has (asset_id and subtype_id; a sentence with "
                 "two assets is in two); with no asset, to one per measure type; a policy sentence to one per "
                 "measure type. What is left (no asset and no type, only an unspecified asset type, a policy "

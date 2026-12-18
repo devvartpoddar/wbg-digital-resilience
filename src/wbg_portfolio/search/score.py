@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Score every search unit against every query of a label set, then filter.
 
-A label set (src/wbg_portfolio/labels.py) is <set>.csv (one row per label) and an optional
+A label set (src/wbg_portfolio/shared/labels.py) is <set>.csv (one row per label) and an optional
 <set>_queries.csv (search phrases); each label is searched with its definition and
 each phrase. search() writes data/search/<set>-<version>/ (queries.csv, scores.npy
 of every unit x query cosine, manifest.json), versioned on the query texts, model,
@@ -10,7 +10,7 @@ min_percentile within a query, top, labels, projects, kinds); paragraph_rollup()
 gives one row per label and paragraph. Which filter works is decided against
 examples a person checked.
 
-  PYTHONPATH=src python -m wbg_portfolio.search assets
+  PYTHONPATH=src python -m wbg_portfolio.search.score assets
 """
 import argparse, csv, hashlib, json, os, sys, time
 from collections import defaultdict
@@ -24,7 +24,7 @@ from wbg_portfolio.search import embed  # noqa: E402
 from wbg_portfolio.shared import labels  # noqa: E402
 
 # Label sets live in inputs/taxonomy/ (the pipeline's) and analysis/labels/ (analysis sets);
-# `taxonomy=None` finds the set in either (src/wbg_portfolio/labels.py).
+# `taxonomy=None` finds the set in either (src/wbg_portfolio/shared/labels.py).
 TAXONOMY = None
 QUERY_COLS = ["query_id", "label_id", "kind", "text", "text_sha256"]
 # 'copies': the units printing the same text in other documents (an additional financing
@@ -201,7 +201,7 @@ def run_folder(name, data, model=embed.DEFAULT_MODEL, dim=None,
     queries = load_queries(name, taxonomy)
     npy, idx = _paths(data)
     if not (os.path.exists(npy) and os.path.exists(idx)):
-        raise SystemExit("search: no sentence embeddings yet - run src/wbg_portfolio/embed.py first")
+        raise SystemExit("search: no sentence embeddings yet - run src/wbg_portfolio/search/embed.py first")
     return where(data, "search", f"{name}-{run_version(queries, model, dim, idx)}"), queries
 
 

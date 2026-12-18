@@ -1,4 +1,4 @@
-"""Join keys shared by more than one stage, kept out of text_rules.py so that changing
+"""Join keys shared by more than one stage, kept out of prepare/text_rules.py so that changing
 one does not change the PDF reader's version.
 """
 import re

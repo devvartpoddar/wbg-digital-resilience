@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the projects table: one row per cohort project.
 
-Reads  data/raw/projects/{project_id}.json (src/wbg_portfolio/fetch_projects.py),
+Reads  data/raw/projects/{project_id}.json (src/wbg_portfolio/fetch/projects.py),
        data/raw/documents.csv (owner_unit), inputs/config/cohort.csv
 Writes data/projects/projects.csv, data/reports/projects.txt
 

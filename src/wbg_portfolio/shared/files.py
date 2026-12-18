@@ -92,7 +92,7 @@ SKIPPED = []          # (what, item, why) of every item a Progress in this proce
 
 def exit_status(code=0):
     """A stage script's exit status: `code` when it is not 0, else PARTIAL when an item was
-    skipped in this process, else 0. `sys.exit(common.exit_status(main()))`."""
+    skipped in this process, else 0. `sys.exit(files.exit_status(main()))`."""
     return code or (PARTIAL if SKIPPED else 0)
 
 

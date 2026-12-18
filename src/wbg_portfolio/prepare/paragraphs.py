@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn appraisal PDFs into clean, addressable paragraphs and sentences.
 
-Reads  data/raw/pdf/{doc_id}.pdf (read by src/wbg_portfolio/pdf_layout.py), data/raw/documents.csv
+Reads  data/raw/pdf/{doc_id}.pdf (read by src/wbg_portfolio/prepare/pdf_layout.py), data/raw/documents.csv
 Writes data/raw/pdf_text/{doc_id}.txt (as read), data/appraisal/text/{doc_id}.txt (cleaned),
        data/appraisal/cache/{doc_id}.layout.json, data/appraisal/{paragraphs,sentences,
        rejected,document_parts}.csv, data/reports/clean.txt
@@ -21,7 +21,7 @@ from wbg_portfolio.prepare.pdf_layout import SECTION_TITLE_MAX_CHARS  # noqa: E4
 from wbg_portfolio.prepare.text_rules import TOKEN, ROMAN, annex_match  # noqa: E402
 from wbg_portfolio.shared.join_keys import project_parts, project_at  # noqa: E402
 
-# Which project each stretch of a document belongs to (keys.project_parts): one part holding
+# Which project each stretch of a document belongs to (join_keys.project_parts): one part holding
 # the interface's listing, or a combined document split at its data sheets.
 DOC_PART_COLS = ["doc_id", "part", "char_start", "char_end", "project_ids", "assigned_by",
                  "listed_project_ids"]
@@ -46,7 +46,7 @@ SENTENCE_BLOCKS = {"narrative", "annex"}
 MODEL_BLOCKS = {"narrative", "annex", "footnote"}
 # A footnote holding a link and fewer words than this is a bibliography entry.
 CITATION_MAX_WORDS = 15
-# The PDF reader's own version: bump it when pdf_layout.py or text_rules.py change how a PDF
+# The PDF reader's own version: bump it when prepare/pdf_layout.py or prepare/text_rules.py change how a PDF
 # is read in a way their constants do not show.
 PARSER = "pdf-layout-3"
 
@@ -107,7 +107,7 @@ def heuristics(*modules):
 
 def parser_version():
     """The PDF reader's identity: PARSER, a checksum of the constants of
-    pdf_layout.py and text_rules.py, and the pdfplumber and pdfminer versions.
+    prepare/pdf_layout.py and prepare/text_rules.py, and the pdfplumber and pdfminer versions.
     It keys the layout cache and is recorded on every row, so a changed
     heuristic or library re-reads every PDF once, and an edit elsewhere does not."""
     import pdfminer
@@ -121,7 +121,7 @@ def parser_version():
 
 
 def _layout_job(path):
-    """Read one PDF by layout (run in a child process, common.limited)."""
+    """Read one PDF by layout (run in a child process, files.limited)."""
     import pdfplumber
     from wbg_portfolio.prepare import pdf_layout
     raw = []
@@ -134,7 +134,7 @@ def layout_cached(data, docs, workers):
     """{doc_id: (text, spans, stats, error, raw)} for every document with a PDF;
     raw is the PDF's text as read, before cleaning.
 
-    Each PDF is read in a child process with a time limit (common.limited, common.pdf_seconds),
+    Each PDF is read in a child process with a time limit (files.limited, files.pdf_seconds),
     up to `workers` at once, and its read is cached as soon as it finishes, so a stop keeps
     every PDF already read. A PDF that cannot be read or is not read in time is reported with
     its error and tried again on the next run; a steady "n of total" line is logged."""
@@ -219,7 +219,7 @@ def main():
 
     docs_path = where(args.data, "documents")
     if not os.path.exists(docs_path):
-        raise SystemExit(f"clean: {docs_path} is missing; run src/wbg_portfolio/fetch.py first")
+        raise SystemExit(f"clean: {docs_path} is missing; run src/wbg_portfolio/fetch/documents.py first")
     docs = read_csv(docs_path)
     twins = translations(docs)
 
@@ -258,7 +258,7 @@ def main():
         staged.append((os.path.join(clean_dir, f"{did}.txt"), clean))
 
         # Which project each stretch of the document belongs to: a combined appraisal
-        # document is split at its data sheets (keys.py).
+        # document is split at its data sheets (shared/join_keys.py).
         parts = project_parts(clean, doc["project_ids"], doc.get("doc_kind"))
         for k, (start, end, owners, how) in enumerate(parts, 1):
             doc_parts.append({"doc_id": did, "part": k, "char_start": start,

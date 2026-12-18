@@ -7,14 +7,14 @@ the gate (docs/method/decisions.md).
    gate (the fitted skip gate, else the panel's starting gate; 0 asks all),
    plus every sentence the store already holds an answer for under the
    current question (nothing paid for is dropped).
-2. The ask (src/wbg_portfolio/ask.py).
-3. Rounds (Rocchio relevance feedback, src/wbg_portfolio/feedback.py): the sentences that
+2. The ask (src/wbg_portfolio/decide/ask.py).
+3. Rounds (Rocchio relevance feedback, src/wbg_portfolio/decide/feedback.py): the sentences that
    count at the ask floor against those asked that do not; the next batch of
    unasked sentences nearest that query; until a round yields too few or the
    rounds run out.
 4. Every answer becomes one row of <schema>.scores: kind, label set, label,
-   unit, the score (src/wbg_portfolio/questions.py score) and the route it was asked by.
-   src/wbg_portfolio/decide.py reads the band rule onto it.
+   unit, the score (src/wbg_portfolio/decide/questions.py score) and the route it was asked by.
+   src/wbg_portfolio/decide/decide.py reads the band rule onto it.
 """
 
 import numpy

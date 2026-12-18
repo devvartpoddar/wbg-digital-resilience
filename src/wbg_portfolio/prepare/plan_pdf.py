@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Read the tables of a procurement plan PDF: reference, component and estimated amount.
 
-The text rendition the Bank publishes (plan_table.py, fetch_procurement.py) loses the
+The text rendition the Bank publishes (fetch/plan_table.py, fetch/procurement.py) loses the
 table's column structure; the PDF keeps it. pdfplumber's table extraction reads the plan's
 own Component and Estimated Amount columns on most plans. This module only reads; what to do
 with the cells (fill what the text reading left blank, never overwrite) is
-clean_procurement.merge_plan_pdf. No model is called.
+packages.merge_plan_pdf. No model is called.
 
 A table's header row is found by the text of its cells (variants in procurement_vocab.json,
 "plan_pdf_headers"), whitespace and case ignored: the PDF breaks a heading mid-word at the
@@ -50,7 +50,7 @@ def collapse(text):
 
 def ref_key(text):
     """The comparison key of a borrower reference: upper case, letters and digits only. The
-    plan reader's normaliser (clean_procurement.norm_ref) differs from it only in where a
+    plan reader's normaliser (packages.norm_ref) differs from it only in where a
     hyphen falls, which a clipped PDF cell moves."""
     return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
 
@@ -180,9 +180,9 @@ def read_all(data, log=files.say, only=None, read_new=True):
     cache file holds them and is rewritten as each plan is read, so a run that stops part way
     through (reading a few hundred plans takes about an hour) keeps every plan already read
     and the next run reads only the rest. Each plan is read in a child process with a time
-    limit (common.limited, common.pdf_seconds); one that cannot be read or is not read in time
+    limit (files.limited, files.pdf_seconds); one that cannot be read or is not read in time
     is logged and left out, and tried again on the next run. A steady "n of total" line is
-    logged as plans are read (common.Progress)."""
+    logged as plans are read (files.Progress)."""
     cache = {}
     path = _cache_path(data)
     if os.path.exists(path):

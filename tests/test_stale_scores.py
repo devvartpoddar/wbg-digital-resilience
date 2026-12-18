@@ -1,5 +1,5 @@
 """A score stored under an earlier wording of its question is never read as an answer to the current
-one (src/wbg_portfolio/decide.py, scores): it is left out, counted and logged, and read as not asked yet.
+one (src/wbg_portfolio/decide/decide.py, scores): it is left out, counted and logged, and read as not asked yet.
 The fake models only."""
 import pytest
 

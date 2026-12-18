@@ -26,7 +26,7 @@ Replies (reply["form"]): grade (0 to reply["max"]), yesno (yes or no), choice
 reply["max"], none allowed, read without regard to case, a repeated id read once; an id not among the
 options is unreadable), fields (named answers, each a grade, one of a list or any of a list: the evaluation's
 graders, whose question is a template with a system line, questions.grader_question). temperature 0; the spend ledger and --max-spend
-work as in src/wbg_portfolio/ask.py. Tests replace api.post (tests/conftest.py fake_chat).
+work as in src/wbg_portfolio/decide/ask.py. Tests replace openrouter.post (tests/conftest.py fake_chat).
 
 Reasoning is off (second.reasoning false: the request body carries "reasoning": {"enabled": false}).
 Measured 2026-11-20 on the production wording: with reasoning on and second.max_tokens 300 the model
@@ -70,7 +70,7 @@ def max_tokens(q, request=None):
 
 def reasoning(q, request=None):
     """Whether the chat model may reason before it answers this question: second.reasoning (read
-    through panel.require); `request` overrides it."""
+    through control_panel.require); `request` overrides it."""
     if request:
         return bool(request["reasoning"])
     return control_panel.flag("second.reasoning")

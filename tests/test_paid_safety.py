@@ -1,5 +1,5 @@
 """A paid answer is never lost, never paid for twice and never blocks a run
-(src/wbg_portfolio/ask.py, chat.py, api.py): each answer is committed as it arrives, a batch with a bad
+(src/wbg_portfolio/decide/ask.py, decide/chat.py, shared/openrouter.py): each answer is committed as it arrives, a batch with a bad
 answer keeps its good ones, a refused item is skipped, an empty reply is retried, repeated states are
 asked once."""
 import json

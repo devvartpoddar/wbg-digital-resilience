@@ -1,4 +1,4 @@
-"""Search units (src/wbg_portfolio/units.py) on an invented store."""
+"""Search units (src/wbg_portfolio/search/units.py) on an invented store."""
 import csv
 import os
 import sys

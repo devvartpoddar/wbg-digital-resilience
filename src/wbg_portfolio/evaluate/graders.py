@@ -5,7 +5,7 @@
   truth(kind, by_grader)                          -> the truth rules, computed, never stored
   export_for_person(data, seed, n) / read_person(conn, data, seed, path, graders)
 
-Each item is asked through the chat asker (src/wbg_portfolio/chat.py), so every answer is stored once in
+Each item is asked through the chat asker (src/wbg_portfolio/decide/chat.py), so every answer is stored once in
 <store>.answers under the grader, the item's state and the question, the ledger records what it cost, a
 stop and a restart never pay twice, an unreadable reply is tried again the house way (second.max_attempts)
 and never counted as a grade. The questions are the trial ruler's (questions.grader_*): a measure item is

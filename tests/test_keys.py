@@ -1,4 +1,4 @@
-"""Join keys shared by several stages (src/wbg_portfolio/keys.py). Invented text and ids."""
+"""Join keys shared by several stages (src/wbg_portfolio/shared/join_keys.py). Invented text and ids."""
 import os
 import sys
 

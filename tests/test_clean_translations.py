@@ -1,4 +1,4 @@
-"""A translated document is not read when the English version of the same kind is on file (clean.translations)."""
+"""A translated document is not read when the English version of the same kind is on file (paragraphs.translations)."""
 from wbg_portfolio.prepare import paragraphs
 
 

@@ -60,7 +60,7 @@ def test_step4_splits_lot_phase_and_rebid_into_columns():
 
 def test_step4_keeps_the_digits_it_has_to():
     """Digits are kept: in this corpus 'Lot 2' distinguishes a package, where in
-    an appraisal paragraph a digit is usually a footnote marker. clean.py strips
+    an appraisal paragraph a digit is usually a footnote marker. prepare/paragraphs.py strips
     them; this must not."""
     marks = P.split_markers("Supply of 3 Desktop Computers")
     assert marks["description"] == "Supply of 3 Desktop Computers"
@@ -336,7 +336,7 @@ def test_audit_check_is_within_its_gate(name):
     if not AP.VOCAB:
         AP.load_vocab(DATA)
     spec = [c for c in AP.CHECKS["procurement"] if c[0] == name]
-    assert spec, f"{name} is not a procurement check in audit.py"
+    assert spec, f"{name} is not a procurement check in prepare/defects.py"
     _n, wanted, _sev, fn = spec[0]
     hits = total = 0
     for t in wanted:

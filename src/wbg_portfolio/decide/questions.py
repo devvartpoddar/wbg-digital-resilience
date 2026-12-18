@@ -138,7 +138,7 @@ CHAT_FORMS = ("grade", "yesno", "choice", "labels", "fields")
 
 
 def chat_question(instructions, form, options=None, maximum=None):
-    """A chat question: what to judge, and how to reply (src/wbg_portfolio/chat.py asks it and
+    """A chat question: what to judge, and how to reply (src/wbg_portfolio/decide/chat.py asks it and
     reads the reply)."""
     if form not in CHAT_FORMS:
         raise ValueError(f"chat: unknown reply form {form!r}")
@@ -463,7 +463,7 @@ def window(length, start, end, chars):
     sentence at [start, end): `chars` characters centred on the sentence, moved inward at either end
     of the text, and never cutting the sentence (a sentence longer than `chars` is shown whole). The one
     window of the pipeline's context questions (Corpus.paragraph_window) and the graders' paragraph
-    (sampling.mark)."""
+    (sample.mark)."""
     lo = max(0, min(start - (chars - (end - start)) // 2, length - chars))
     lo = min(lo, start)
     hi = min(length, max(lo + chars, end))

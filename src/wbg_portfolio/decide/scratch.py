@@ -9,7 +9,7 @@ few cents, without touching the label files or the dashboards' tables.
   ./wbg_portfolio try --list                                              # what has been tried
 
 The files go to data/scratch/<slug>*.csv (the shape of analysis/labels/, outside
-git). The search and the funnel are the measures' own (search.py, funnel.py),
+git). The search and the funnel are the measures' own (search/score.py, decide/funnel.py),
 so the sentences are embedded once, gated, pattern-matched, asked with the
 graded question and scored; every answer is stored and reused. The scores land
 in wbg.scores with kind "scratch", which the publish never reads: the

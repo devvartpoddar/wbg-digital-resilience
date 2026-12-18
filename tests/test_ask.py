@@ -1,4 +1,4 @@
-"""One asker for every question (src/wbg_portfolio/ask.py): what is stored is read back,
+"""One asker for every question (src/wbg_portfolio/decide/ask.py): what is stored is read back,
 what is not is asked in batches and stored under the exact text and
 question sent."""
 import json

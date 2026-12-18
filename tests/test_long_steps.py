@@ -1,5 +1,5 @@
-"""What a long step needs to run unattended (common.Progress, common.limited,
-common.write_atomic), the stages that use them, and the spend guard a restarted run relies on.
+"""What a long step needs to run unattended (files.Progress, files.limited,
+files.write_atomic), the stages that use them, and the spend guard a restarted run relies on.
 Everything is invented; no model is called."""
 import json
 import os

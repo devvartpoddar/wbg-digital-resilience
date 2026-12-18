@@ -9,7 +9,7 @@ Writes data/raw/projects/{project_id}.json   the record, the fields in FIELDS
 Only the fields in FIELDS are requested. The interface also publishes the
 team's names and e-mail addresses; they are not requested and never stored.
 A record that changes between runs keeps its old copy beside the new one
-(fetch_procurement.store_keeping_old). src/wbg_portfolio/projects.py builds the table.
+(procurement.store_keeping_old). src/wbg_portfolio/prepare/projects.py builds the table.
 """
 import argparse, json, os, sys, time
 import urllib.parse
@@ -86,7 +86,7 @@ def fetch(project_ids, data, delay=0.3):
             failed.append((pid, str(exc)))
             continue
         # An empty record is stored too: "the interface has no such project" is an answer,
-        # and projects.py reports it.
+        # and prepare/projects.py reports it.
         blob = (json.dumps(rec, sort_keys=True, indent=1, ensure_ascii=False) + "\n").encode()
         store_keeping_old(where(data, "projects_json", f"{pid}.json"), blob)
         (found if set(rec) - {"id"} else missing).append(pid)

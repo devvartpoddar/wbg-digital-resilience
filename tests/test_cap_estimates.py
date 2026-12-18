@@ -1,4 +1,4 @@
-"""The spend cap (src/wbg_portfolio/api.py, ask.py, chat.py): a chat step is estimated from the ledger's
+"""The spend cap (src/wbg_portfolio/shared/openrouter.py, decide/ask.py, decide/chat.py): a chat step is estimated from the ledger's
 measured cost per request where there is one, else from the upper bound, and the log says which; the
 cost of requests in flight when the cap is reached still reaches the ledger; a package description's
 embedding is in the ledger and under the cap. The fake models only."""

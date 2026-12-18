@@ -43,7 +43,7 @@ def test_load_set_keeps_inactive_labels_and_names_the_folder(tmp_path):
 
 def test_the_repository_sets_are_the_assets_and_the_analysis_measures():
     # assets_subtypes.csv and flags.csv sit in inputs/taxonomy/ as definitions
-    # only; labels.py does not yet know to leave them out of the sets.
+    # only; shared/labels.py does not yet know to leave them out of the sets.
     sets = [n for n in labels.label_sets() if n not in ("assets_subtypes", "flags")]
     assert sets[0] == "assets"
     assert labels.folder("assets").endswith(os.path.join("inputs", "taxonomy"))

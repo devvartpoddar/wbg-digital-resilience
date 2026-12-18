@@ -16,7 +16,7 @@ def test_where_names_every_home():
 def test_the_fetch_report_reads_only_columns_the_fetch_writes():
     """The text-rendition fetch was dropped while its report still read
     `has_markers`, and the box run stopped on it. Every r['...'] the report
-    reads must be a column fetch.py writes."""
+    reads must be a column fetch/documents.py writes."""
     import re
     from wbg_portfolio.fetch import documents
     src = open(os.path.join(ROOT, "src", "wbg_portfolio", "fetch", "documents.py"), encoding="utf-8").read()

@@ -1,4 +1,4 @@
-"""Corpus-level quality gates: src/wbg_portfolio/audit.py's defect rates asserted (skipped when
+"""Corpus-level quality gates: src/wbg_portfolio/prepare/defects.py's defect rates asserted (skipped when
 data/ is absent), and the audit's checks on invented text. Gates sit a little above
 the measured rates; read the audit's examples before relaxing one.
 """
@@ -41,7 +41,7 @@ MIN_CLEAN_PROSE_PCT = 99.8                           # 99.9%
 def _load():
     path = os.path.join(DATA, "appraisal", "paragraphs.csv")
     if not os.path.exists(path):
-        pytest.skip("no corpus on disk; run src/wbg_portfolio/fetch.py and src/wbg_portfolio/clean.py first")
+        pytest.skip("no corpus on disk; run src/wbg_portfolio/fetch/documents.py and src/wbg_portfolio/prepare/paragraphs.py first")
     with open(path, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     if not rows:
@@ -104,7 +104,7 @@ def test_most_prose_is_defect_free(scanned):
 
 
 def test_every_check_has_a_threshold():
-    """A check added to audit.py without a threshold here would report but never
+    """A check added to prepare/defects.py without a threshold here would report but never
     fail, which is the failure mode this file exists to prevent."""
     missing = sorted({name for name, *_ in A.CHECKS["appraisal"]} - set(MAX_RATE))
     assert not missing, f"checks with no threshold in MAX_RATE: {missing}"
@@ -146,7 +146,7 @@ def test_every_block_value_is_known(scanned):
 
 # ---------------------------------------------------------------- embeddings
 #
-# These skip until src/wbg_portfolio/embed.py has run. Once it has, they are what stops the
+# These skip until src/wbg_portfolio/search/embed.py has run. Once it has, they are what stops the
 # matrix and the index drifting apart. emb_index.csv is the ONLY record of
 # which row holds which paragraph: if the two disagree, every downstream
 # lookup returns a real vector for the wrong text, which looks like nothing
@@ -161,7 +161,7 @@ def _embeddings():
     idx = os.path.join(DATA, "embeddings", "emb_index.csv")
     npy = os.path.join(DATA, "embeddings", "paragraph_emb.npy")
     if not (os.path.exists(idx) and os.path.exists(npy)):
-        pytest.skip("no embeddings on disk; run src/wbg_portfolio/embed.py first")
+        pytest.skip("no embeddings on disk; run src/wbg_portfolio/search/embed.py first")
     numpy = pytest.importorskip("numpy")
     with open(idx, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
@@ -196,7 +196,7 @@ def test_no_paragraph_is_indexed_twice():
 
 def test_no_row_is_a_zero_vector():
     """A zeroed row would sit in the matrix looking like a vector and quietly
-    corrupt every similarity computed against it. src/wbg_portfolio/embed.py omits a failed
+    corrupt every similarity computed against it. src/wbg_portfolio/search/embed.py omits a failed
     paragraph rather than filling it; this asserts that it did."""
     index, arr, numpy = _embeddings()
     if arr.shape[0] == 0:
@@ -249,6 +249,6 @@ def test_the_appraisal_audit_writes_its_report(tmp_path, capsys):
     assert A.main(["--appraisal", "--data", str(tmp_path)]) == 0
     report = (tmp_path / "reports" / "audit.txt").read_text(encoding="utf-8")
     assert "page number left inline" in report and "D1:p1" in report
-    with pytest.raises(SystemExit, match="clean_procurement"):
+    with pytest.raises(SystemExit, match="prepare/packages"):
         A.main(["--procurement", "--data", str(tmp_path)])
     assert A.main(["--data", str(tmp_path)]) == 0           # both: the absent one is skipped

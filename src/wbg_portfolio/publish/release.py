@@ -21,8 +21,8 @@ Reads  data/ (the outputs below), inputs/, data/reports/stages.json
 Writes data/releases/<id>/manifest.json,
        data/releases/index.csv            one row per release, oldest first
 
-  PYTHONPATH=src python3 -m wbg_portfolio.release            cut a release if the data changed; print it
-  PYTHONPATH=src python3 -m wbg_portfolio.release --status   the current release, the code it was made
+  PYTHONPATH=src python3 -m wbg_portfolio.publish.release            cut a release if the data changed; print it
+  PYTHONPATH=src python3 -m wbg_portfolio.publish.release --status   the current release, the code it was made
                                     with, and whether that code is current
 """
 import argparse, csv, glob, hashlib, json, os, re, subprocess, sys, time

@@ -2,7 +2,7 @@
 
 One pattern: the judge decides; anything in the uncertain band gets the same
 second look; both must agree. Nothing here decides: each step asks and writes
-scores, and src/wbg_portfolio/decide.py reads them.
+scores, and src/wbg_portfolio/decide/decide.py reads them.
 
   measure_second  every sentence x measure whose first-pass posterior is in
             band.ask_low or more and whose digital score (P(2)+P(3)) is digital.ask_low or more
@@ -25,13 +25,13 @@ scores, and src/wbg_portfolio/decide.py reads them.
 
 What is asked and what decides are separate, the same way for each look: the
 `*ask_low`/`*ask_high` settings say which pairs are asked (wide), and
-decide.py applies band.low/band.context/band.second_grade, link.asset_band_low/link.asset_yes and
+decide/decide.py applies band.low/band.context/band.second_grade, link.asset_band_low/link.asset_yes and
 asset.floor to the stored scores at publish. A look stored where it decides
 nothing is published for reading only.
 
 The three second looks (measure_second, asset_second, package_asset_second) read
 alike: the same call shape, the same log tail, a missing look is waiting and never
-a yes (asset_second has no score to band: it asks the sentences whose best first-pass asset is under asset.ask_high). Question wording is all in questions.py; rows and writes are checks._row and
+a yes (asset_second has no score to band: it asks the sentences whose best first-pass asset is under asset.ask_high). Question wording is all in decide/questions.py; rows and writes are checks._row and
 checks.write_scoped; asking is chat.asked and checks._ask.
 
 Every step honours projects (only those projects' sentences are asked, and

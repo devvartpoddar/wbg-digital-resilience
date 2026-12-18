@@ -19,7 +19,7 @@ folder.
 The note carries numbers only. "Decisions needed" is left for whoever read the
 output, because a script cannot know what is surprising.
 
-  PYTHONPATH=src python3 -m wbg_portfolio.run_report --topic "Cleaning run"
+  PYTHONPATH=src python3 -m wbg_portfolio.publish.run_note --topic "Cleaning run"
 """
 import argparse, json, os, re, subprocess, sys
 from datetime import date

@@ -332,7 +332,7 @@ def test_the_parser_version_follows_the_reading_constants(monkeypatch):
     assert paragraphs.parser_version() != v
 
 
-# ------------------------------------------------- text rules (src/wbg_portfolio/text_rules.py)
+# ------------------------------------------------- text rules (src/wbg_portfolio/prepare/text_rules.py)
 
 def test_unicode_hyphens_fold_to_ascii():
     """U+2010 looks like a hyphen but tokenises as something else."""

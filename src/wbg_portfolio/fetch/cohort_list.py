@@ -2,7 +2,7 @@
 """List the operations a cohort could hold, from the projects interface, by
 approval fiscal year and lending instrument, for a person to choose from.
 
-  PYTHONPATH=src python3 -m wbg_portfolio.cohort_build --from-fy 2020 [--to-fy 2026] [--instrument all] [--count]
+  PYTHONPATH=src python3 -m wbg_portfolio.fetch.cohort_list --from-fy 2020 [--to-fy 2026] [--instrument all] [--count]
 
 Writes data/reports/cohort_candidates_fy<from>-<to>.csv in cohort.csv's columns
 plus project_name, lending_instrument, status and commitment_usd_millions; it
