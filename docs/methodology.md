@@ -48,7 +48,7 @@ The method is split by stage so a change reads only its part. **When you change 
 
 | Section | File | Covers (code) |
 |---|---|---|
-| 0 | `docs/method/running.md` | `./wbg_portfolio run`, its stages, what each costs, the clean run, adding a measure, a scratch measure (`./wbg_portfolio try`), the status brief, what the app sees (`cli.py`, `decide/scratch.py`, `publish/brief.py`) |
+| 0 | `docs/method/running.md` | `./wbg_portfolio run`, its stages, what each costs, the clean run, adding a measure, a scratch measure (`./wbg_portfolio try`), the status brief, what the app sees (`pipeline.py`, `cli.py`, `prepare/state.py`, `shared/selection.py`, `decide/scratch.py`, `publish/brief.py`) |
 | 1 | `docs/method/fetch.md` | what is pulled, the projects table (`fetch/documents.py`, `fetch/projects.py`, `prepare/projects.py`) |
 | 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components (`prepare/pdf_layout.py`, `prepare/text_rules.py`, `prepare/paragraphs.py`, `prepare/sentences.py`, `prepare/components.py`, `shared/join_keys.py`) |
 | 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links (`fetch/procurement.py`, `prepare/packages.py`, `fetch/plan_table.py`, `prepare/spacing.py`, `prepare/notice_links.py`, `procurement_vocab.json`) |

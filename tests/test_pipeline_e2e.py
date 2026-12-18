@@ -9,7 +9,8 @@ import numpy
 import pytest
 
 from wbg_portfolio.shared import openrouter
-from wbg_portfolio import cli
+from wbg_portfolio import cli, pipeline
+from wbg_portfolio.shared import selection
 from wbg_portfolio.shared import db
 from wbg_portfolio.publish import load_pg
 from wbg_portfolio.shared import control_panel
@@ -160,7 +161,7 @@ def test_a_run_for_one_project_asks_for_that_project_only_and_honours_the_cap(sc
                                                                          monkeypatch, capsys):
     corpus = wide
     monkeypatch.setenv("WBG_PUBLISH_SCOPED", "1")
-    monkeypatch.setattr(cli, "_sel", lambda args: cli.Selection([{"project_id": "P1"}], "test"))
+    monkeypatch.setattr(cli, "_sel", lambda args: selection.Selection([{"project_id": "P1"}], "test"))
     with load_pg.transaction(schema):
         load_pg.load(schema, corpus, log=lambda *_: None)
     assert run(corpus, "--from", "classify", "--to", "publish", "--project", "P1", "--max-spend", "1") == 0
@@ -320,7 +321,7 @@ def killable(wide, fake_model, fake_chat, monkeypatch):
         if a and isinstance(a[0], str) and a[0].startswith("#### "):
             k.stage = a[0][5:]
         builtins.print(*a, **kw)
-    monkeypatch.setattr(cli, "print", say, raising=False)
+    monkeypatch.setattr(pipeline, "print", say, raising=False)
     return wide, k
 
 

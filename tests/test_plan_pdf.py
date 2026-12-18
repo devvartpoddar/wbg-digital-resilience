@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from wbg_portfolio.prepare import packages as P  # noqa: E402
-from wbg_portfolio import cli  # noqa: E402
+from wbg_portfolio.prepare import state  # noqa: E402
 from wbg_portfolio.fetch import procurement as FP  # noqa: E402
 from wbg_portfolio.shared import control_panel  # noqa: E402
 from wbg_portfolio.prepare import plan_pdf  # noqa: E402
@@ -225,7 +225,7 @@ def test_the_panel_line_is_written():
 
 
 def test_the_stage_reruns_when_a_pdf_arrives_and_its_outputs_include_the_cache():
-    stage = next(s for s in cli.STAGES if s[0] == "clean_procurement")
+    stage = next(s for s in state.STAGES if s[0] == "clean_procurement")
     assert ("plan_pdf", "*.pdf") in stage[3] and "prepare/plan_pdf.py" in stage[2]
     assert ("procurement", "plan_pdf_rows.csv") in stage[4]
     assert LAYOUT["plan_pdf"] == "raw/plan_pdf"

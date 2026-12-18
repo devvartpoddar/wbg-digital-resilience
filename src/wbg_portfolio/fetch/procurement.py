@@ -34,7 +34,7 @@ AWARDS = "https://search.worldbank.org/api/contractdata"
 PLAN_DOCTY = "Procurement Plan"
 PAGE = 500          # records per page from the notices and awards interfaces
 PLAN_PAGE = 200     # documents per page from the documents interface
-# When a fetch that failed is tried again (cli.prepare: a project not fully fetched is fetched again on
+# When a fetch that failed is tried again (pipeline.bring_up_to_date: a project not fully fetched is fetched again on
 # the next day's run, or at once with --update), as a skipped item's line says it.
 FETCH_RETRY = "the project is fetched again on the next day's run, or now with --update"
 
@@ -940,7 +940,7 @@ def _join_sector(v):
 
 def plan_pdfs_only(projects, args, log):
     """Download the plan PDFs the cleaned packages draw on, and nothing else. The run's second
-    pass (cli.prepare) uses it: the renditions were parsed and the tables written minutes before,
+    pass (pipeline.bring_up_to_date) uses it: the renditions were parsed and the tables written minutes before,
     and doing both again for the whole cohort holds several gigabytes for no change. A project
     whose PDF could not be downloaded is moved to the failed list of the fetch status, so it is
     fetched again on the schedule of every failed fetch."""

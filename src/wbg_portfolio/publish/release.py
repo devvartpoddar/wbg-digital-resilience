@@ -205,8 +205,8 @@ def status(data):
         lines.append(f"data:     the store differs from every release ({m['release_id']} "
                      f"would be new): run ./wbg_portfolio release")
     try:
-        from wbg_portfolio import cli as wbg
-        stale = wbg.stale_stages(data)
+        from wbg_portfolio.prepare import state
+        stale = state.stale_stages(data)
     except Exception as exc:                          # noqa: BLE001
         stale = [f"(could not check: {exc})"]
     lines.append("stages:   " + ("all up to date with this code" if not stale else

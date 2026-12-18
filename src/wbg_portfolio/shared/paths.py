@@ -116,7 +116,7 @@ def where(data, name, *parts):
 
 def write_fetch_status(data, kind, ok, failed):
     """Record which projects a fetch fully read (ok) and which it did not, in
-    reports/fetch_status/<kind>.json. src/wbg_portfolio/cli.py counts a project as fetched
+    reports/fetch_status/<kind>.json. src/wbg_portfolio/pipeline.py counts a project as fetched
     only when it is in ok, so a failed one is tried again on the next run."""
     import json
     path = where(data, "fetch_status", f"{kind}.json")

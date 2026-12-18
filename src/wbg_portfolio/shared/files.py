@@ -85,7 +85,7 @@ def say(line):
 
 # The exit status of a stage that finished but left items out (a PDF that could not be read
 # in time): ./wbg_portfolio run goes on with what it has, and does not record the stage as up
-# to date, so the next run tries those items again (cli.prepare).
+# to date, so the next run tries those items again (pipeline.bring_up_to_date).
 PARTIAL = 3
 SKIPPED = []          # (what, item, why) of every item a Progress in this process skipped
 

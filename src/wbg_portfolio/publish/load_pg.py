@@ -282,7 +282,7 @@ def load_corpus_table(conn, data, table, rel):
             rows, cols = _component_rows(reader), ["component_id"] + cols
         elif table == "documents":
             # A document belongs to the operations its parts belong to (the same
-            # reading as cli.tables): its listing, unless its data sheet names another.
+            # reading as brief.tables): its listing, unless its data sheet names another.
             parts = where(data, "appraisal", "document_parts.csv")
             if os.path.exists(parts):
                 rows = _document_rows(parts, reader)

@@ -1,12 +1,19 @@
-"""The session brief: what is true in the store right now, for a person or an
-agent starting work. Printed by ./wbg_portfolio status after the release lines."""
-import os
+"""Where things stand: the session brief (what is true in the store right now, for a person or
+an agent starting work; printed by ./wbg_portfolio status after the release lines), and the
+summary (one row per selected project from the cleaned tables; ./wbg_portfolio summary)."""
+import datetime, os
+from collections import Counter, defaultdict
 
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.shared.paths import main_checkout
+from wbg_portfolio.shared.files import read_csv
+from wbg_portfolio.shared.paths import data_root, main_checkout, where
+from wbg_portfolio.shared.selection import select
+
+# The plan statuses the summary counts as still to come.
+UPCOMING = ("Pending", "Pending Implementation", "Under Review", "Planned")
 
 
 def _n(conn, sql, params=()):
@@ -85,3 +92,154 @@ def brief(data=None):
     lines.append("read:     docs/methodology.md, then the docs/method/ file for what you change; "
                  ".agents/skills/wbg/SKILL.md says how to explore")
     return lines
+
+
+# ------------------------------------------------------------------ the summary
+
+def _in(sel, ids):
+    want = set(sel.ids)
+    return any(p in want for p in (ids or "").split("|"))
+
+
+def tables(sel=None, data=None, text=False):
+    """The cleaned tables, cut to the selection, as lists of rows (dicts).
+
+    projects, documents, paragraphs, sentences, components, packages,
+    superseded_packages, notices, awards. With text=True each paragraph also carries its text (the
+    tables themselves store offsets, not text)."""
+    data = data or data_root()
+    sel = sel if sel is not None else select()
+    # A document belongs to the projects its parts belong to
+    # (document_parts.csv): its listing, or, for a combined appraisal
+    # document, the operations its data sheets name.
+    owners = defaultdict(list)
+    for r in read_csv(where(data, "appraisal", "document_parts.csv")):
+        for p in r["project_ids"].split("|"):
+            if p not in owners[r["doc_id"]]:
+                owners[r["doc_id"]].append(p)
+    docs = [dict(r, listed_project_ids=r["project_ids"],
+                 project_ids="|".join(sorted(owners[r["doc_id"]])) if owners.get(r["doc_id"])
+                 else r["project_ids"])
+            for r in read_csv(where(data, "documents"))]
+    out = {
+        "projects": [r for r in read_csv(where(data, "projects")) if r["project_id"] in sel],
+        "documents": [r for r in docs if _in(sel, r["project_ids"])],
+        "paragraphs": [r for r in read_csv(where(data, "appraisal", "paragraphs.csv"))
+                       if _in(sel, r["project_ids"])],
+        "components": [r for r in read_csv(where(data, "appraisal", "components.csv"))
+                       if _in(sel, r["project_ids"])],
+    }
+    # By paragraph, not document: a shared document's other parts belong to
+    # other projects.
+    paras = {r["paragraph_id"] for r in out["paragraphs"]}
+    out["sentences"] = [r for r in read_csv(where(data, "appraisal", "sentences.csv"))
+                        if r["paragraph_id"] in paras]
+    for name in ("packages", "superseded_packages", "notices", "awards"):
+        out[name] = [r for r in read_csv(where(data, "procurement", f"{name}.csv"))
+                     if r["project_id"] in sel]
+    if text:
+        cache = {}
+        for r in out["paragraphs"]:
+            d = r["doc_id"]
+            if d not in cache:
+                with open(where(data, "text", f"{d}.txt"), encoding="utf-8") as fh:
+                    cache[d] = fh.read()
+            r["text"] = cache[d][int(r["char_start"]):int(r["char_end"])]
+    return out
+
+
+def _amount(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def summary(sel=None, data=None, today=None, t=None):
+    """One row per selected project: what the store holds and where it stands.
+
+    Documents and the latest appraisal-side disclosure; components and their
+    cost; the latest procurement plan; packages by STEP status; what is still
+    to come (Pending, Pending Implementation, Under Review, Planned) with its
+    estimated value, how many are planned for a date already past, and the
+    next planned date; notices, and those still open
+    (deadline today or later); signed contracts and their value. Dates are
+    ISO; amounts are US dollars as the plans and the awards interface give
+    them. A project with no procurement plan has blank plan columns."""
+    data = data or data_root()
+    sel = sel if sel is not None else select()
+    today = today or datetime.date.today().isoformat()
+    t = t or tables(sel, data)
+    by = defaultdict(lambda: defaultdict(list))
+    for name in ("documents", "components"):
+        for r in t[name]:
+            for p in r["project_ids"].split("|"):
+                by[p][name].append(r)
+    for name in ("packages", "notices", "awards"):
+        for r in t[name]:
+            by[r["project_id"]][name].append(r)
+    rows = []
+    for c in sel.rows:
+        p = c["project_id"]
+        g = by[p]
+        docs = g["documents"]
+        kinds = Counter(d["doc_kind"] for d in docs)
+        comps = _latest_components(g["components"])
+        pk = g["packages"]
+        statuses = Counter(r["status"] for r in pk)
+        up = [r for r in pk if r["status"] in UPCOMING]
+        next_dates = sorted(r["planned_date"] for r in up if r["planned_date"] >= today)
+        open_n = [n for n in g["notices"] if n["deadline_date"] and n["deadline_date"] >= today]
+        rows.append({
+            "project_id": p, "project_name": c.get("project_name", ""),
+            "country_code": c["country_code"], "region": c["region"],
+            "approval_fy": c["approval_fy"], "status": c.get("status", ""),
+            "closing_date": c.get("closing_date", ""), "practice": c.get("practice", ""),
+            "managing_unit": c.get("managing_unit", ""),
+            "documents": len(docs),
+            "documents_by_kind": "; ".join(f"{k} {v}" for k, v in sorted(kinds.items())),
+            "latest_document_date": max((d["disclosure_date"] for d in docs), default=""),
+            "components": "; ".join(f"{n}. {name}" + (f" (US${cost}m)" if cost else "")
+                                    for n, name, cost in comps),
+            "components_cost_usd_m": f"{sum(_amount(x[2]) for x in comps):.2f}" if comps else "",
+            "latest_plan_date": max((r["plan_disclosure_date"] for r in pk), default=""),
+            "packages": len(pk),
+            "packages_by_status": "; ".join(f"{k} {v}" for k, v in statuses.most_common()),
+            "upcoming_packages": len(up),
+            # Of those, how many the project's latest plan no longer lists:
+            # their status is from an older plan (packages.in_latest_plan).
+            "upcoming_not_in_latest_plan": sum(1 for r in up
+                                               if r.get("in_latest_plan") == "false"),
+            "upcoming_estimated_usd": f"{sum(_amount(r['estimated_amount']) for r in up):.2f}",
+            # Still to come, but planned for a date already past: the plan has
+            # not been updated, or the package is late. Either is worth a question.
+            "upcoming_planned_date_passed": sum(1 for r in up if r["planned_date"]
+                                                and r["planned_date"] < today),
+            "next_planned_date": next_dates[0] if next_dates else "",
+            "notices": len(g["notices"]),
+            "open_notices": len(open_n),
+            "latest_notice_date": max((n["publication_date"] for n in g["notices"]), default=""),
+            "contracts_signed": len(g["awards"]),
+            "contracts_value_usd": f"{sum(_amount(a['total_amount']) for a in g['awards']):.2f}",
+            "latest_contract_date": max((a["signed_date"] for a in g["awards"]), default=""),
+        })
+    return rows
+
+
+def _latest_components(rows):
+    """(number, name, cost) of top-level components, from the most recent
+    document that lists them; the data sheet's list where it has one."""
+    tops = [r for r in rows if r["level"] == "component" and r["number"]]
+    if not tops:
+        return []
+    latest = max(r["disclosure_date"] for r in tops)
+    pick = [r for r in tops if r["disclosure_date"] == latest]
+    pref = [r for r in pick if r["source"] in ("datasheet", "restructuring")] or pick
+    seen, out = set(), []
+    from wbg_portfolio.shared.join_keys import number_key, uses_roman
+    roman = uses_roman(r["number"] for r in pref)
+    for r in sorted(pref, key=lambda r: number_key(r["number"], roman)):
+        if r["number"] not in seen:
+            seen.add(r["number"])
+            out.append((r["number"], r["name"], r["cost_usd_m"]))
+    return out

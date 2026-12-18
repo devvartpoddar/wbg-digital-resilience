@@ -1,4 +1,4 @@
-"""The packaging module (src/wbg_portfolio/cli.py): selecting, preparing, summarising.
+"""Selecting projects (shared/selection.py), bringing the store up to date (pipeline.py, prepare/state.py) and the summary (publish/brief.py).
 Invented cohort and tables throughout."""
 import csv
 import os
@@ -9,7 +9,11 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from wbg_portfolio import cli as wbg  # noqa: E402
+from wbg_portfolio import pipeline  # noqa: E402
+from wbg_portfolio.prepare import state  # noqa: E402
+from wbg_portfolio.publish import brief  # noqa: E402
+from wbg_portfolio.shared import selection  # noqa: E402
+from wbg_portfolio.shared.paths import where  # noqa: E402
 
 COHORT = [
     {"project_id": "P000001", "country_code": "AA", "region": "Western and Central Africa",
@@ -42,7 +46,7 @@ def cohort(tmp_path):
 
 
 def test_no_filter_selects_every_included_project(cohort):
-    assert wbg.select(path=cohort).ids == ["P000001", "P000002", "P000003"]
+    assert selection.select(path=cohort).ids == ["P000001", "P000002", "P000003"]
 
 
 @pytest.mark.parametrize("kw,ids", [
@@ -54,23 +58,23 @@ def test_no_filter_selects_every_included_project(cohort):
     ({"region": "western", "fy": "2022"}, []),
 ])
 def test_filters_combine(cohort, kw, ids):
-    assert wbg.select(path=cohort, **kw).ids == ids
+    assert selection.select(path=cohort, **kw).ids == ids
 
 
 def test_a_project_outside_the_cohort_is_refused(cohort):
     with pytest.raises(SystemExit):
-        wbg.select(project="P000004", path=cohort)
+        selection.select(project="P000004", path=cohort)
 
 
 def test_a_selection_is_named_for_its_filters(cohort):
-    assert wbg.select(region="Western and Central", fy="2024", path=cohort).name == \
+    assert selection.select(region="Western and Central", fy="2024", path=cohort).name == \
         "region-western-and-central-fy2024"
-    assert wbg.select(path=cohort).name == "all"
+    assert selection.select(path=cohort).name == "all"
     # The filter's name is part of the folder name, and blank filters are refused.
-    assert wbg.select(project="p000001", path=cohort).name == "project-p000001"
-    assert wbg.select(fy="FY24", path=cohort).name == "fy2024"
+    assert selection.select(project="p000001", path=cohort).name == "project-p000001"
+    assert selection.select(fy="FY24", path=cohort).name == "fy2024"
     with pytest.raises(SystemExit):
-        wbg.select(region=" ", path=cohort)
+        selection.select(region=" ", path=cohort)
 
 
 @pytest.fixture
@@ -125,8 +129,8 @@ def store(tmp_path, cohort):
 
 
 def test_summary_says_where_each_project_stands(store, cohort):
-    sel = wbg.select(project="P000001", path=cohort)
-    row = wbg.summary(sel, data=store, today="2026-10-10")[0]
+    sel = selection.select(project="P000001", path=cohort)
+    row = brief.summary(sel, data=store, today="2026-10-10")[0]
     assert row["documents"] == 2 and row["latest_document_date"] == "2025-01-01"
     # The most recent document's list, with its cost.
     assert row["components"] == "1. Rural radio masts (US$12.00m)"
@@ -139,39 +143,39 @@ def test_summary_says_where_each_project_stands(store, cohort):
 
 
 def test_a_shared_document_belongs_to_each_of_its_projects(store, cohort):
-    sel = wbg.select(project="P000002", path=cohort)
-    assert [d["doc_id"] for d in wbg.tables(sel, data=store)["documents"]] == ["D2"]
+    sel = selection.select(project="P000002", path=cohort)
+    assert [d["doc_id"] for d in brief.tables(sel, data=store)["documents"]] == ["D2"]
 
 
 
 def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
         store, cohort, monkeypatch):
     calls = []
-    outputs = {script: outs for _, script, _, _, outs in wbg.STAGES}
+    outputs = {script: outs for _, script, _, _, outs in state.STAGES}
 
     def run(script, *a, data, tail=0):
         calls.append((script, a))
         for spec in outputs.get(script, []):          # a stage writes its outputs
-            path = wbg.where(data, *spec)
+            path = where(data, *spec)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             if not os.path.exists(path):
                 open(path, "w").close()
-    monkeypatch.setattr(wbg, "_run", run)
-    sel = wbg.select(project="P000001", path=cohort)
-    wbg.prepare(sel, data=store)
+    monkeypatch.setattr(pipeline, "run_file", run)
+    sel = selection.select(project="P000001", path=cohort)
+    pipeline.bring_up_to_date(sel, data=store)
     # The store already holds P000001's documents and packages: only the
     # project record is fetched again (once a day: status and closing dates move).
     assert [s for s, _ in calls if s.startswith("fetch")] == ["fetch/projects.py"]
     assert {s for s, _ in calls} >= {"prepare/paragraphs.py", "prepare/components.py"}
     calls.clear()
-    wbg.prepare(sel, data=store)
+    pipeline.bring_up_to_date(sel, data=store)
     assert calls == [], "nothing changed, nothing reruns"
     calls.clear()
-    os.remove(wbg.where(store, "appraisal", "components.csv"))
-    wbg.prepare(sel, data=store)
+    os.remove(where(store, "appraisal", "components.csv"))
+    pipeline.bring_up_to_date(sel, data=store)
     assert "prepare/components.py" in [s for s, _ in calls], "a missing output is rebuilt"
     calls.clear()
-    wbg.prepare(wbg.select(project="P000002", path=cohort), data=store)
+    pipeline.bring_up_to_date(selection.select(project="P000002", path=cohort), data=store)
     assert ("fetch/procurement.py", ("--projects", "P000002")) in calls
 
 
@@ -185,17 +189,17 @@ def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
 ])
 def test_practice_unit_and_blank_cohort_fields_come_from_the_projects_table(
         store, cohort, kw, ids):
-    assert wbg.select(path=cohort, data=store, **kw).ids == ids
+    assert selection.select(path=cohort, data=store, **kw).ids == ids
 
 
 def test_the_cohort_wins_where_it_records_a_value(store, cohort):
     # P000001's cohort region is Western and Central Africa; projects.csv is blank.
-    assert wbg.select(path=cohort, data=store, region="western").ids == ["P000001"]
+    assert selection.select(path=cohort, data=store, region="western").ids == ["P000001"]
 
 
 def test_practice_filter_needs_the_projects_table(cohort, tmp_path):
     with pytest.raises(SystemExit):
-        wbg.select(path=cohort, data=str(tmp_path / "empty"), practice="digital")
+        selection.select(path=cohort, data=str(tmp_path / "empty"), practice="digital")
 
 
 def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch, capsys):
@@ -211,32 +215,32 @@ def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch,
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as fh:
                 json.dump({"ok": [], "failed": ["P000002"]}, fh)
-    monkeypatch.setattr(wbg, "_run", fake_run)
-    sel = wbg.select(project="P000002", path=cohort)
-    wbg.prepare(sel, data=store)
+    monkeypatch.setattr(pipeline, "run_file", fake_run)
+    sel = selection.select(project="P000002", path=cohort)
+    pipeline.bring_up_to_date(sel, data=store)
     assert "P000002" in capsys.readouterr().out          # named as not fully fetched
     calls.clear()
-    wbg.prepare(sel, data=store)
+    pipeline.bring_up_to_date(sel, data=store)
     assert "fetch/procurement.py" not in calls, "not again the same day"
     assert "tried again tomorrow" in capsys.readouterr().out
-    wbg.prepare(sel, data=store, update=True)
+    pipeline.bring_up_to_date(sel, data=store, update=True)
     assert "fetch/procurement.py" in calls, "--update tries it now"
     # the next day
-    state = wbg._load_state(store)
-    state["failed"]["procurement"]["P000002"] = "2000-01-01"
-    wbg._save_state(store, state)
+    record = state.load(store)
+    record["failed"]["procurement"]["P000002"] = "2000-01-01"
+    state.save(store, record)
     calls.clear()
-    wbg.prepare(sel, data=store)
+    pipeline.bring_up_to_date(sel, data=store)
     assert "fetch/procurement.py" in calls
     assert "fetch/documents.py" not in calls, "the appraisal fetch succeeded and is not repeated"
 
 
 def test_run_walks_the_stages_in_order():
-    assert wbg.stages_between() == ["fetch", "prepare", "embed", "search", "classify", "measure",
+    assert pipeline.stages_between() == ["fetch", "prepare", "embed", "search", "classify", "measure",
                                     "link", "publish"]
-    assert wbg.stages_between("link", "publish") == ["link", "publish"]
-    assert wbg.stages_between("search", "measure") == ["search", "classify", "measure"]
-    assert wbg.stages_between(only="link") == ["link"]
-    assert wbg.stages_between(stop="defects")[-1] == "defects"
+    assert pipeline.stages_between("link", "publish") == ["link", "publish"]
+    assert pipeline.stages_between("search", "measure") == ["search", "classify", "measure"]
+    assert pipeline.stages_between(only="link") == ["link"]
+    assert pipeline.stages_between(stop="defects")[-1] == "defects"
     with pytest.raises(SystemExit):
-        wbg.stages_between("measure", "search")
+        pipeline.stages_between("measure", "search")
