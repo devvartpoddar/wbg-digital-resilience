@@ -734,7 +734,18 @@ def _refused_report():
 def run(args, data):
     """The pipeline, or any stretch of it. The model stages share one
     process, one Postgres connection and one reading of the corpus; a
-    failed step stops the run, and a run again resumes from the store."""
+    failed step stops the run, and a run again resumes from the store.
+    The connection is closed however the run ends: left open, its last
+    read holds a lock that a later drop in the same process waits on."""
+    opened = []
+    try:
+        return _run_stages(args, data, opened)
+    finally:
+        for conn in opened:
+            conn.close()
+
+
+def _run_stages(args, data, opened):
     import time
     from wbg_portfolio import api
     from wbg_portfolio import db
@@ -785,6 +796,7 @@ def run(args, data):
         else:
             if conn is None:
                 conn = db.connect()
+                opened.append(conn)
                 db.ensure(conn)
                 corpus = Q.Corpus(data)
             from wbg_portfolio import checks
@@ -870,9 +882,17 @@ def stage_times(data, started, timings, ended_early=False):
 
 def check(args, data):
     from wbg_portfolio import db
+    conn = db.connect()
+    try:
+        return _check(args, data, conn)
+    finally:
+        conn.close()
+
+
+def _check(args, data, conn):
+    from wbg_portfolio import db
     from wbg_portfolio import grading
     from wbg_portfolio import questions as Q
-    conn = db.connect()
     db.ensure(conn)
     if args.what == "import":
         return 0 if grading.import_legacy(conn, data) >= 0 else 1

@@ -150,12 +150,19 @@ def summary(conn, corpus, slug, floor, top=12):
 
 def run(args, data):
     """The ./wbg_portfolio try command."""
-    from wbg_portfolio import funnel
-    from wbg_portfolio import search
     if not args.list and not args.dry_run and args.max_spend is None:
         raise SystemExit("try: it calls a paid model; give --max-spend <US$> (a scratch measure: "
                          "under 0.50), or --dry-run for the estimate")
     conn = db.connect()
+    try:
+        return _run(args, data, conn)
+    finally:
+        conn.close()
+
+
+def _run(args, data, conn):
+    from wbg_portfolio import funnel
+    from wbg_portfolio import search
     db.ensure(conn)
     if args.list:
         for r in listing(conn):

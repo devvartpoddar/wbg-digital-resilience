@@ -157,10 +157,14 @@ def sentences(q, commitment_ids=None):
 
 
 def publish_stamp(q):
-    """When the store was last published (wbg.data_as_of's load time, as
-    text), or None when it has no row. Every read of the published store is
-    the same until this changes, so an app can keep its reads until then."""
-    rows = q(_sql("SELECT loaded_at::text AS stamp FROM wbg.data_as_of LIMIT 1"), None)
+    """When the store was last published (wbg.data_as_of's load time) and
+    the database's date today, as one text, or None when the store has no
+    row. Every read of the published store is the same until this changes,
+    so an app can keep its reads until then. The day is in it because a
+    package's status and next date turn on it (wbg.package_status): a read
+    kept past midnight would show yesterday's."""
+    rows = q(_sql("SELECT loaded_at::text || ' on ' || current_date::text AS stamp FROM wbg.data_as_of LIMIT 1"),
+             None)
     return rows["stamp"].iloc[0] if len(rows) else None
 
 
@@ -1039,6 +1043,19 @@ def count(df, *by):
     return (df.groupby(list(by), dropna=False).size().rename("commitments").reset_index()
               .sort_values(["commitments", *by], ascending=[False, *[True] * len(by)])
               .reset_index(drop=True))
+
+
+def sentences_by(df, sentences, col):
+    """Distinct sentences behind a frame of commitments, per value of col, most first: columns col,
+    sentences. A sentence that sits in two of a value's commitments (two measures, two types) counts
+    once, which a sum of the commitments' own `sentences` column does not do. sentences is
+    sentences()'s frame; a sentence is told apart by its project and its text."""
+    if df.empty or sentences.empty:
+        return pd.DataFrame(columns=[col, "sentences"])
+    s = sentences[["commitment_id", "text"]].merge(df[["commitment_id", "project_id", col]], on="commitment_id")
+    return (s.drop_duplicates(["project_id", "text", col]).groupby(col, dropna=False).size()
+             .rename("sentences").reset_index()
+             .sort_values(["sentences", col], ascending=[False, True]).reset_index(drop=True))
 
 
 UNITS = ("commitments", "projects")

@@ -64,3 +64,41 @@ def test_a_measure_page_says_when_its_precision_is_the_overall_figure(demo):
     demo.commit()
     m = app.measures(_q(demo))
     assert (m["graded_scope"] == "overall").sum() == 1
+
+
+def test_a_status_that_turns_on_the_day_is_worked_out_at_the_read_and_never_stored(demo):
+    s = db.SCHEMA
+    on = lambda fn, *a: db.one(demo, f"SELECT {s}.{fn}({', '.join(['%s'] * len(a))})", a)[0]   # noqa: E731
+    # A pending package in the latest plan, nothing linked, due 10 Jan: planned the day before, overdue the day after.
+    pending = ("Pending", True, "2026-01-10", False, None)
+    assert on("package_status_on", *pending, "2026-01-09") == "Planned"
+    assert on("package_status_on", *pending, "2026-01-11") == "Overdue"
+    assert str(on("next_date_on", *pending[:4], None, None, "2026-01-09")) == "2026-01-10"
+    assert on("next_date_on", *pending[:4], None, None, "2026-01-11") is None
+    # A tendered one: its next date is the bid deadline while that is ahead, whatever its due date.
+    assert on("package_status_on", "Pending", True, "2026-01-10", True, None, "2026-01-11") == "Tendered"
+    assert str(on("next_date_on", "Pending", True, "2026-01-10", True, "2026-02-01", None, "2026-01-11")) == "2026-02-01"
+    # What is stored holds neither column; the views that add them are plain views.
+    kinds = dict(db.rows(demo, "SELECT c.relname, c.relkind::text FROM pg_class c JOIN pg_namespace n "
+                               "ON n.oid = c.relnamespace WHERE n.nspname = %s", (s,)))
+    assert (kinds["commitment_packages"], kinds["commitment_base"]) == ("m", "m")
+    assert (kinds["commitment_package_status"], kinds["commitment_summary"]) == ("v", "v")
+    stored = {r[0] for r in db.rows(demo, "SELECT a.attname FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
+                                          "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = %s "
+                                          "AND c.relname IN ('commitment_packages', 'commitment_base') "
+                                          "AND a.attnum > 0", (s,))}
+    assert not stored & {"package_status", "status", "next_date"}
+    # The three readers agree today: a package, its row beside a commitment, and the commitment's own status.
+    differ = db.one(demo, f"SELECT count(*) FROM {s}.commitment_package_status c JOIN {s}.package_status p "
+                          f"USING (package_id) WHERE c.package_status <> p.package_status "
+                          f"OR c.next_date IS DISTINCT FROM p.next_date")[0]
+    assert differ == 0 and db.one(demo, f"SELECT count(*) FROM {s}.commitment_package_status")[0] > 0
+    past = db.one(demo, f"SELECT count(*) FROM {s}.commitment_summary WHERE next_date < current_date")[0]
+    assert past == 0
+    order = dict(db.rows(demo, f"SELECT package_status, status_rank FROM {s}.package_status_order"))
+    first = {}
+    for cid, st in db.rows(demo, f"SELECT commitment_id, package_status FROM {s}.commitment_package_status"):
+        first[cid] = min(first.get(cid, st), st, key=order.get)
+    got = dict(db.rows(demo, f"SELECT commitment_id, status FROM {s}.commitment_summary"))
+    assert first and all(got[c] == st for c, st in first.items())
+    assert all(st == "No package found" for c, st in got.items() if c not in first)

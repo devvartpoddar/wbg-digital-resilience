@@ -65,6 +65,40 @@ COMMENT ON FUNCTION wbg.due_date(date, date) IS
 --   Planned               pending, nothing linked, due today or later or no date
 -- A status the plan leaves blank or unknown is read as pending. Nothing is
 -- called complete or delivered: a completed contract is not delivery.
+--
+-- The rule is these two functions, which take the day as an argument, so a
+-- stored copy of a package (wbg.commitment_packages) is read by the same rule
+-- on the day of the read and never keeps a status from the day it was built.
+DROP FUNCTION IF EXISTS wbg.package_status_on(text, boolean, date, boolean, date, date) CASCADE;
+CREATE FUNCTION wbg.package_status_on(plan_status text, in_latest_plan boolean, due date,
+                                      has_notice boolean, signed date, today date) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN plan_status = 'Completed' THEN 'Contract completed'
+    WHEN plan_status = 'Signed' THEN 'Contract signed'
+    WHEN plan_status = 'Under Implementation' THEN 'Under implementation'
+    WHEN wbg.is_cancelled(plan_status) THEN 'Cancelled'
+    WHEN signed IS NOT NULL THEN 'Contract signed'
+    WHEN has_notice THEN 'Tendered'
+    WHEN NOT coalesce(in_latest_plan, true) THEN 'Not in latest plan'
+    WHEN due < today THEN 'Overdue'
+    ELSE 'Planned'
+  END
+$$;
+-- A date to act on, only while the package is still to come: a future due
+-- date for a planned one, a future deadline for a tendered one.
+DROP FUNCTION IF EXISTS wbg.next_date_on(text, boolean, date, boolean, date, date, date) CASCADE;
+CREATE FUNCTION wbg.next_date_on(plan_status text, in_latest_plan boolean, due date, has_notice boolean,
+                                 notice_deadline date, signed date, today date) RETURNS date
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN plan_status IN ('Completed', 'Signed', 'Under Implementation') OR wbg.is_cancelled(plan_status)
+         OR signed IS NOT NULL THEN NULL
+    WHEN has_notice THEN CASE WHEN notice_deadline >= today THEN notice_deadline END
+    WHEN NOT coalesce(in_latest_plan, true) THEN NULL
+    WHEN due >= today THEN due
+  END
+$$;
 DROP VIEW IF EXISTS wbg.package_status CASCADE;
 CREATE VIEW wbg.package_status AS
 WITH n AS (
@@ -84,33 +118,16 @@ SELECT p.package_id, p.project_id, p.description_clean, p.category, p.method_cod
        wbg.due_date(p.planned_date, p.revised_date) AS due_date,
        p.status AS plan_status, p.in_latest_plan, p.component_number, p.component_name,
        n.notice_date, n.notice_deadline, a.signed_date, a.supplier, a.contract_amount_usd,
-       CASE
-         WHEN p.status = 'Completed' THEN 'Contract completed'
-         WHEN p.status = 'Signed' THEN 'Contract signed'
-         WHEN p.status = 'Under Implementation' THEN 'Under implementation'
-         WHEN wbg.is_cancelled(p.status) THEN 'Cancelled'
-         WHEN a.signed_date IS NOT NULL THEN 'Contract signed'
-         WHEN n.package_id IS NOT NULL THEN 'Tendered'
-         WHEN NOT coalesce(p.in_latest_plan, true) THEN 'Not in latest plan'
-         WHEN wbg.due_date(p.planned_date, p.revised_date) < current_date THEN 'Overdue'
-         ELSE 'Planned'
-       END AS package_status,
-       -- A date to act on, only while the package is still to come: a future
-       -- due date for a planned one, a future deadline for a tendered one.
-       CASE
-         WHEN p.status IN ('Completed', 'Signed', 'Under Implementation') OR wbg.is_cancelled(p.status)
-              OR a.signed_date IS NOT NULL THEN NULL
-         WHEN n.package_id IS NOT NULL
-           THEN CASE WHEN n.notice_deadline >= current_date THEN n.notice_deadline END
-         WHEN NOT coalesce(p.in_latest_plan, true) THEN NULL
-         WHEN wbg.due_date(p.planned_date, p.revised_date) >= current_date
-           THEN wbg.due_date(p.planned_date, p.revised_date)
-       END AS next_date
+       wbg.package_status_on(p.status, p.in_latest_plan, wbg.due_date(p.planned_date, p.revised_date),
+                             n.package_id IS NOT NULL, a.signed_date, current_date) AS package_status,
+       wbg.next_date_on(p.status, p.in_latest_plan, wbg.due_date(p.planned_date, p.revised_date),
+                        n.package_id IS NOT NULL, n.notice_deadline, a.signed_date, current_date) AS next_date,
+       n.package_id IS NOT NULL AS has_notice
 FROM wbg.packages p
 LEFT JOIN n ON n.package_id = p.package_id
 LEFT JOIN a ON a.package_id = p.package_id;
 COMMENT ON VIEW wbg.package_status IS
-  'One row per procurement-plan package with where it stands: the plan''s own status first (Contract completed, Contract signed, Under implementation, Cancelled); where the plan says pending, a linked signed contract (Contract signed) or notice (Tendered); else Not in latest plan when the newest plan no longer lists it, Overdue when its due date (the revised date where printed, else the planned date) has passed, Planned otherwise. A package with a linked notice or contract is never Overdue. A completed contract is not delivery. next_date is set only while the package is still to come: a future due date (Planned) or notice deadline (Tendered).';
+  'One row per procurement-plan package with where it stands: the plan''s own status first (Contract completed, Contract signed, Under implementation, Cancelled); where the plan says pending, a linked signed contract (Contract signed) or notice (Tendered); else Not in latest plan when the newest plan no longer lists it, Overdue when its due date (the revised date where printed, else the planned date) has passed, Planned otherwise. A package with a linked notice or contract is never Overdue. A completed contract is not delivery. next_date is set only while the package is still to come: a future due date (Planned) or notice deadline (Tendered). Both turn on today''s date and are worked out when the view is read (wbg.package_status_on, wbg.next_date_on). has_notice says whether a notice is linked.';
 
 -- Packages still to come: Planned in package_status (pending, nothing
 -- linked, due today or later, or no date).

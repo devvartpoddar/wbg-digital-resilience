@@ -19,10 +19,10 @@ Schema `wbg` is what the app reads, rebuilt by every publish; `wbg_store` is the
 | `measure_summary` | measure | counts per measure, and its precision and recall with `graded_scope` and `graded_units` |
 | `project_header`, `project_info`, `projects` | project | name, country (`country_code` ISO alpha-2), region, `cohort_set`, sector, status, approval year, amount; `projects.managing_unit` and `practice` are the route to the TTL |
 | `project_assets` | project x asset | which assets a project finances, with the best probability |
-| `commitment_summary` (materialised) | commitment, with the dashboards' filters applied | the commitments the app shows: place, measure, family, instrument, key, label, asset and type, counts, `strongest_p`, `linked_packages`, `best_link_level`, `status`, `next_date` |
+| `commitment_summary` (stored but for `status` and `next_date`, which are as of today) | commitment, with the dashboards' filters applied | the commitments the app shows: place, measure, family, instrument, key, label, asset and type, counts, `strongest_p`, `linked_packages`, `best_link_level`, `status`, `next_date` |
 | `commitments` | commitment, every one the rule made | only when you need what the dashboards filter out |
 | `commitment_sentences` | commitment x distinct sentence | the evidence: text, posterior, firmness, document, `page_number`, `pdf_url` |
-| `commitment_package_status` (materialised) | commitment x linked package | what is linked and when it comes: `strength`, `level`, `level_rank`, the two flags, `package_status`, `next_date`, amount |
+| `commitment_package_status` (stored but for `package_status` and `next_date`, which are as of today) | commitment x linked package | what is linked and when it comes: `strength`, `level`, `level_rank`, the two flags, `package_status`, `next_date`, amount |
 | `packages_with_commitments` | package | a package's view: the measures and commitments linked to it, best level |
 | `package_status` | package | where a package stands and its next date |
 | `measure_findings_in_context` | sentence x measure scored | below the commitment: every scored sentence, `is_committed`, `passes_measure_rule`, route, round, scores, asset, type |

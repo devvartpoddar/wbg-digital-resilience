@@ -192,11 +192,12 @@ def n_in_unit(df):
 family = reactive.value(None)        # the family being looked at; None on the Home page
 
 
-# The whole-store reads change only at a publish (wbg.data_as_of), so each is kept until the next one: the keys
-# carry the publish they were read at (DATA_KEY), a new publish drops the old keys, and keep_warm reads them all
-# in a background thread at the start and after each publish. Every read below is the one its view makes.
+# The whole-store reads change only at a publish (wbg.data_as_of) and when the day turns (a package's status
+# and next date), so each is kept until the next of either: the keys carry the publish and day they were read
+# at (DATA_KEY, W.publish_stamp), a new one drops the old keys, and keep_warm reads them all in a background
+# thread at the start and after each change. Every read below is the one its view makes.
 DATA_KEY = ("wbg", "publish")
-DATA_CHECK_SECONDS = 300        # how often wbg.data_as_of is looked at for a new publish
+DATA_CHECK_SECONDS = 300        # how often the publish and the day are looked at for a change
 
 
 def stored(key, fn):
@@ -291,8 +292,8 @@ def warm():
 
 
 def keep_warm():
-    """The one background thread per process: warm, then look at wbg.data_as_of every few minutes and warm again
-    when a new publish has landed (the old publish's keys are dropped first)."""
+    """The one background thread per process: warm, then look at W.publish_stamp every few minutes and warm
+    again when a new publish has landed or the day has turned (the old keys are dropped first)."""
     while True:
         try:
             stamp = W.publish_stamp(kit.query_df)
@@ -1187,10 +1188,10 @@ with ui.nav_panel("Explore"):
               @render.ui
               def p_assets():
                   # From the commitments in view (family, cohort, instrument), so a bar and what it opens agree:
-                  # the sentences of those commitments that name the asset.
+                  # the sentences of those commitments that name the asset, each counted once.
                   df = lens_frame()
-                  a = (df[df["asset_name"] != W.NO_ASSET].groupby("asset_name")["sentences"].sum()
-                       .sort_values(ascending=False))
+                  df = df[df["asset_name"] != W.NO_ASSET]
+                  a = W.sentences_by(df, sentences_of(df["commitment_id"]), "asset_name")
                   if a.empty:
                       return cui.p("No asset named.", class_="wbg-bar-note")
                   pid = input.pick()
@@ -1198,7 +1199,7 @@ with ui.nav_panel("Explore"):
                       {"label": short_asset(name), "value": float(n), "text": cui.tags.b(f"{int(n):,}"),
                        "tip": f"{name}\n{plural(int(n), 'sentence')} name it",
                        "payload": drill_payload(short_asset(name), {"project_id": pid}, asset_name=name)}
-                      for name, n in a.items()], label_w=170, value_w=60)
+                      for name, n in zip(a["asset_name"], a["sentences"])], label_w=170, value_w=60)
 
             with ui.card():
               ui.card_header("Components, with cost from all funding sources")

@@ -35,9 +35,9 @@ def test_the_app_reads_commitments_with_stage_place_and_sentences(pg, corpus, fa
     assert df["stage"].iloc[0] in app.STAGES and df["place"].iloc[0]
     assert app.commitments(q, cohort="no such set").empty
     assert "family" in df and "family" in app.measures(q)
-    pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN family TO was_family")
+    pg.execute(f"ALTER VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN family TO was_family")
     assert app.commitments(q)["family"].isna().all()        # a store published before families
-    pg.execute(f"ALTER MATERIALIZED VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN was_family TO family")
+    pg.execute(f"ALTER VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN was_family TO family")
     h = app.headline(df)
     assert h["commitments"] == 1 and h["projects"] == 1 and h["measures"] == 1
     b = app.board(df)
@@ -91,3 +91,18 @@ def test_tally_counts_a_project_once_and_takes_its_share_of_the_right_base():
     both = app.tally(df, "measure_name", "region", unit="projects", base=base)
     assert both[both["region"] == "South"]["of"].tolist() == [3]
     assert app.tally(df.iloc[0:0], "measure_name", unit="projects", base=base).empty
+
+
+def test_sentences_by_counts_a_sentence_once_however_many_commitments_hold_it():
+    # Project A: one sentence under two commitments of the same asset (two measures), one more under the first.
+    df = pd.DataFrame({"commitment_id": ["c1", "c2", "c3", "c4"], "project_id": ["A", "A", "A", "B"],
+                       "asset_name": ["Towers", "Towers", "Fibre", "Towers"], "sentences": [2, 1, 1, 1]})
+    sentences = pd.DataFrame({"commitment_id": ["c1", "c1", "c2", "c3", "c4"],
+                              "text": ["Masts are raised.", "Sites are assessed.", "Masts are raised.",
+                                       "Masts are raised.", "Masts are raised."]})
+    got = app.sentences_by(df, sentences, "asset_name")
+    # Towers: two distinct in A and the same words again in B, a different project; a sum of `sentences` gives 4.
+    assert got.values.tolist() == [["Towers", 3], ["Fibre", 1]]
+    assert df.groupby("asset_name")["sentences"].sum()["Towers"] == 4
+    assert app.sentences_by(df.iloc[0:0], sentences, "asset_name").empty
+    assert app.sentences_by(df, sentences.iloc[0:0], "asset_name").empty
