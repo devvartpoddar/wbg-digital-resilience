@@ -4,7 +4,7 @@
 `from wbg_portfolio.web import app`). The pages are a Shiny Express file,
 pages.py, wrapped here as an App object; about.py is the About page's text and
 figure and look.py the app's own CSS and script. Every query and number is
-the reader's (wbg_portfolio.reader.app); nothing here writes or calls a model.
+the reader's (wbg_portfolio.reader); nothing here writes or calls a model.
 
 It runs in the host's environment, which brings shiny, plotly and `kit` (the
 page frame, charts and the database read every app on the box shares): this

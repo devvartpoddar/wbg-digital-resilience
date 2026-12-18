@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS {s}.scratch_sets (
   asked_by text, written_at timestamptz, floor numeric, note text);"""
 
 
+def in_schema(text):
+    """SQL is written against schema wbg; a test store names its own (SCHEMA)."""
+    return text.replace("wbg.", SCHEMA + ".") if SCHEMA != "wbg" else text
+
+
 def scores_table(conn):
     """The derived scores table (with the funnel's up-to-date record and the
     scratch sets' record), created where missing; returns the scores table's name."""

@@ -4,7 +4,8 @@ import pytest
 
 import demo_seed
 from test_app import _q
-from wbg_portfolio.reader import app
+from wbg_portfolio.publish import views
+from wbg_portfolio.reader import about
 from wbg_portfolio.shared import db
 
 
@@ -24,17 +25,17 @@ def _same(a, b):
 
 def test_the_publish_stores_every_whole_store_group(demo):
     got = dict(db.rows(demo, f"SELECT grp, counts FROM {db.SCHEMA}.about_counts"))
-    assert set(got) == set(app.ABOUT_STORED)
+    assert set(got) == set(views.ABOUT_COUNTS)
     assert got["projects"]["cohort"] > 0 and got["measures"]["commitments"] > 0
 
 
 def test_stored_counts_equal_a_live_count(demo):
     q = _q(demo)
-    stored = app.about(q)
+    stored = about.about(q)
     demo.execute(f"DROP TABLE {db.SCHEMA}.about_counts")
-    live = app.about(q)
+    live = about.about(q)
     demo.rollback()
-    for g in app.ABOUT_STORED:
+    for g in views.ABOUT_COUNTS:
         _same(stored[g], live[g])
     for g in ("labels", "as_of", "settings", "floors", "grades"):
         assert stored[g] == live[g]

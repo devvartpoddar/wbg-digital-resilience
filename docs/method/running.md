@@ -220,4 +220,4 @@ The grade scale is shared (`analysis/labels/scale.csv`); a `<id>_scale.csv` besi
 
 ## What the app sees
 
-Schema `wbg` only, through the functions of `src/wbg_portfolio/reader/app.py` (section 5f); the record schema `wbg_store` is for the pipeline and for querying grades and spend. Every count in the findings is the pipeline's decision, not a person's: an evaluation draw's weighted precision and recall (`wbg.measure_quality` with `sheet` = evaluation) is the number to quote beside it.
+Schema `wbg` only, through the functions of `src/wbg_portfolio/reader/` (section 5f); the record schema `wbg_store` is for the pipeline and for querying grades and spend. Every count in the findings is the pipeline's decision, not a person's: an evaluation draw's weighted precision and recall (`wbg.measure_quality` with `sheet` = evaluation) is the number to quote beside it.

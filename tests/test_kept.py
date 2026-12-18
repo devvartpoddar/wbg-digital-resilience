@@ -8,7 +8,9 @@ import pytest
 
 import demo_seed
 from test_app import _q
-from wbg_portfolio.reader import app
+from wbg_portfolio.reader import about
+from wbg_portfolio.reader import downloads
+from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
 from wbg_portfolio.evaluate import sample
 
@@ -41,26 +43,26 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
     overlap = {u for (u,) in db.rows(pg, f"SELECT unit_id FROM {S}.unit_wording_overlap")}
     assert not overlap & units
     # the reader and the downloads
-    sents = app.commitment_sentences_detail(q, None)
+    sents = lists.commitment_sentences_detail(q, None)
     assert len(sents) and not set(sents["unit_id"]) & units
-    assert not set(app.download(q, "sentence")["sentence_id"]) & units
-    c = app.commitments(q)
-    assert not set(app.sentences(q, c["commitment_id"])["unit_id"]) & units
+    assert not set(downloads.download(q, "sentence")["sentence_id"]) & units
+    c = lists.commitments(q)
+    assert not set(lists.sentences(q, c["commitment_id"])["unit_id"]) & units
     # every reader and download of commitments and packages holds only commitments made of kept sentences
-    d = app.commitment_detail(q)
+    d = lists.commitment_detail(q)
     assert set(d["commitment_id"]) == set(c["commitment_id"])
-    assert set(app.download(q, "commitment")["commitment_id"]) == set(d["commitment_id"])
-    assert app.download(q, "project")["commitments"].sum() == len(d)
-    assert app.families(q).drop_duplicates("label_set")["measure_commitments"].sum() == len(d)
-    pk = app.packages_detail(q)
+    assert set(downloads.download(q, "commitment")["commitment_id"]) == set(d["commitment_id"])
+    assert downloads.download(q, "project")["commitments"].sum() == len(d)
+    assert lists.families(q).drop_duplicates("label_set")["measure_commitments"].sum() == len(d)
+    pk = lists.packages_detail(q)
     served = {x for ids in pk["commitment_ids"] for x in ids.split("; ") if x}
     assert served and served <= set(d["commitment_id"])
-    assert set(app.download(q, "package")["package_id"]) == set(pk["package_id"])
+    assert set(downloads.download(q, "package")["package_id"]) == set(pk["package_id"])
     linked = {u for (u,) in db.rows(pg, f"SELECT DISTINCT unit_id FROM {S}.commitment_package_links")}
     assert not linked & units
-    measures = app.measures(q).set_index("label_set")["commitments"]
+    measures = lists.measures(q).set_index("label_set")["commitments"]
     assert measures.sum() == len(c)
-    at = app.about(q)["measures"]
+    at = about.about(q)["measures"]
     # the About page's funnel: the step before the digital rule is the measure rule alone, and kept is
     # what is also digital, so the digital drop shows
     assert at["at_threshold"] == db.one(pg, f"SELECT count(DISTINCT unit_id) FROM {S}.measure_findings "

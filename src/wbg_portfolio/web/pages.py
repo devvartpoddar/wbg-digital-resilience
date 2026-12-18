@@ -1,6 +1,6 @@
 # The pages of WBG Portfolio Review: what World Bank appraisal documents commit to
 # for the digital assets a project finances. Every query and every number computed
-# beyond the views is in wbg_portfolio.reader.app; this file only lays them out. Read only:
+# beyond the views is in wbg_portfolio.reader; this file only lays them out. Read only:
 # no write, no model call. The
 # measures come in families (climate resilience; cloud, datacenters and
 # data; a measure may belong to more than one): the app opens on a page that
@@ -31,7 +31,10 @@ from shiny import reactive, render, req
 from shiny import ui as cui
 from shiny.express import input, session, ui
 
-from wbg_portfolio.reader import app as W
+from wbg_portfolio.reader import about as reader_about
+from wbg_portfolio.reader import counts
+from wbg_portfolio.reader import downloads
+from wbg_portfolio.reader import lists
 from wbg_portfolio.web import about, look
 
 TITLE = "WBG Portfolio Review"      # the host's apps/catalog.json carries the same words
@@ -61,19 +64,19 @@ HOME = "Home"
 PLACE = "Country or region"
 LENSES = {"country": PLACE, "project": "Project", "asset": "Digital asset", "measure": "Measure"}
 LENS_COLUMN = {"country": "place", "project": "project_id", "asset": "asset_name", "measure": "measure_name"}
-# The cohort's sets, then its sector lists, are W.cohorts(); the words each is read in are the reader's (W.COHORT_NAMES, label).
+# The cohort's sets, then its sector lists, are lists.cohorts(); the words each is read in are the reader's (lists.COHORT_NAMES, label).
 UNITS = {"commitments": "Count: commitments", "projects": "Count: projects"}
 # A commitment is made for investment (a digital asset the project finances) or for policy.
 INSTRUMENTS = {"": "All commitments", "investment": "Investment only", "policy": "Policy only"}
 NO_FAMILY = "(no family)"
-# The reader's two strengths of a package link, in its own words (wbg_portfolio.reader.app, packages_detail).
+# The reader's two strengths of a package link, in its own words (wbg_portfolio.reader, packages_detail).
 LINK_TIPS = {"strong": "The package, asked on its own, is about this measure.",
              "asset": "The package and a sentence of the commitment concern the same digital asset. "
                       "It does not say the package delivers the commitment."}
-LINK_WORDS = {k: (word, LINK_TIPS.get(k, "")) for k, word in W.LINK_WORDS.items()}
+LINK_WORDS = {k: (word, LINK_TIPS.get(k, "")) for k, word in lists.LINK_WORDS.items()}
 # One colour per stage, wherever a stage is shown.
 STAGE_COLOR = {"Completed": "#1f8a70", "Under way": "#2458b3", "Coming up": "#c77d00",
-               W.DROPPED: "#6b7280", "No package linked": "#9aa1ac"}
+               lists.DROPPED: "#6b7280", "No package linked": "#9aa1ac"}
 STAGE_STYLE = {s: f"color:{c}" for s, c in STAGE_COLOR.items()}
 SENTENCES_SHOWN = 3     # per project in the side panel before "show more"; all a project brings when it lists more than OPEN_UP_TO
 SENTENCES_MAX = 40      # per project, opened
@@ -88,7 +91,7 @@ DOC_KIND = {"pad": "Appraisal document", "additional_financing": "Additional fin
 
 
 def short_asset(a):
-    if a == W.NO_ASSET:
+    if a == lists.NO_ASSET:
         return "No asset named"
     for long, s in ((" and international connectivity", ""), (" and emergency communication systems", ""),
                     (" and terrestrial wireless networks", " and wireless"), (" and sensor networks", " and sensors"),
@@ -115,7 +118,7 @@ def region_tip(r):
 
 
 def short_type(t):
-    return "No type" if t == W.NO_TYPE else t.removeprefix("OTH. ")
+    return "No type" if t == lists.NO_TYPE else t.removeprefix("OTH. ")
 
 
 def plural(n, word):
@@ -194,7 +197,7 @@ family = reactive.value(None)        # the family being looked at; None on the H
 
 # The whole-store reads change only at a publish (wbg.data_as_of) and when the day turns (a package's status
 # and next date), so each is kept until the next of either: the keys carry the publish and day they were read
-# at (DATA_KEY, W.publish_stamp), a new one drops the old keys, and keep_warm reads them all in a background
+# at (DATA_KEY, lists.publish_stamp), a new one drops the old keys, and keep_warm reads them all in a background
 # thread at the start and after each change. Every read below is the one its view makes.
 DATA_KEY = ("wbg", "publish")
 DATA_CHECK_SECONDS = 300        # how often the publish and the day are looked at for a change
@@ -206,23 +209,23 @@ def stored(key, fn):
 
 
 def cohort_rows():
-    return stored(("cohorts",), lambda: W.cohorts(kit.query_df))
+    return stored(("cohorts",), lambda: lists.cohorts(kit.query_df))
 
 
 def measure_rows():
-    return stored(("measures",), lambda: W.measures(kit.query_df))
+    return stored(("measures",), lambda: lists.measures(kit.query_df))
 
 
 def type_rows():
-    return stored(("types",), lambda: W.measure_types(kit.query_df))
+    return stored(("types",), lambda: lists.measure_types(kit.query_df))
 
 
 def asset_rows():
-    return stored(("assets",), lambda: W.assets(kit.query_df))
+    return stored(("assets",), lambda: lists.assets(kit.query_df))
 
 
 def about_counts():
-    return stored(("about",), lambda: W.about(kit.query_df))
+    return stored(("about",), lambda: reader_about.about(kit.query_df))
 
 
 def about_html():
@@ -234,15 +237,15 @@ def about_html():
 
 
 def commitments_of(cohort):
-    return stored(("commitments", cohort), lambda: W.commitments(kit.query_df, cohort))
+    return stored(("commitments", cohort), lambda: lists.commitments(kit.query_df, cohort))
 
 
 def families_of(cohort):
-    return stored(("families", cohort), lambda: W.families(kit.query_df, cohort))
+    return stored(("families", cohort), lambda: lists.families(kit.query_df, cohort))
 
 
 def projects_of(cohort):
-    return stored(("projects", cohort), lambda: W.projects(kit.query_df, cohort))
+    return stored(("projects", cohort), lambda: lists.projects(kit.query_df, cohort))
 
 
 def packages_of(f, i):
@@ -250,18 +253,18 @@ def packages_of(f, i):
     publish for each, which package_frame narrows. The instrument stays in the read because it decides which
     links are in view (a package's strength and measures are those of the links of that instrument)."""
     extra = {"instrument": i} if i else {}
-    return stored(("packages", f, i), lambda: with_dates(W.packages_detail(kit.query_df, f, **extra)))
+    return stored(("packages", f, i), lambda: with_dates(lists.packages_detail(kit.query_df, f, **extra)))
 
 
 def sentences_of(ids):
-    """The sentences of the commitments ids, strongest first (W.sentences): every commitment's is read once a
+    """The sentences of the commitments ids, strongest first (lists.sentences): every commitment's is read once a
     publish and narrowed here, so a large drill costs no query."""
-    every = stored(("sentences",), lambda: W.sentences(kit.query_df))
+    every = stored(("sentences",), lambda: lists.sentences(kit.query_df))
     return every[every["commitment_id"].isin(set(ids))]
 
 
 def evidence_of(ids):
-    """The strongest sentence of each commitment in ids (what W.evidence reads), from sentences_of."""
+    """The strongest sentence of each commitment in ids (the evidence a row shows), from sentences_of."""
     return sentences_of(ids).drop_duplicates("commitment_id")
 
 
@@ -292,11 +295,11 @@ def warm():
 
 
 def keep_warm():
-    """The one background thread per process: warm, then look at W.publish_stamp every few minutes and warm
+    """The one background thread per process: warm, then look at lists.publish_stamp every few minutes and warm
     again when a new publish has landed or the day has turned (the old keys are dropped first)."""
     while True:
         try:
-            stamp = W.publish_stamp(kit.query_df)
+            stamp = lists.publish_stamp(kit.query_df)
             if stamp is not None and stamp != kit.peek(DATA_KEY):
                 old = kit.peek(DATA_KEY)
                 kit.put(DATA_KEY, stamp)
@@ -317,7 +320,7 @@ kit.cached(("wbg", "warming"), start_warming, seconds=None)
 
 @reactive.calc
 def cohort_list():
-    """The cohorts the store holds, from W.cohorts: value, kind (set or sector) and projects."""
+    """The cohorts the store holds, from lists.cohorts: value, kind (set or sector) and projects."""
     return cohort_rows()
 
 
@@ -353,7 +356,7 @@ def cohort_label(value):
         return "All projects"
     cl = cohort_list()
     known = dict(zip(cl["value"], cl["label"]))
-    return known.get(value) or W.COHORT_NAMES.get(value) or str(value)
+    return known.get(value) or lists.COHORT_NAMES.get(value) or str(value)
 
 
 def instrument():
@@ -388,13 +391,13 @@ def all_measures():
 
 @reactive.calc
 def family_table():
-    """W.families: one row per family and measure, the families the store holds."""
+    """lists.families: one row per family and measure, the families the store holds."""
     return families_of(cohort_value())
 
 
 @reactive.calc
 def families():
-    """The families the store holds (from W.families, so a new one appears by itself), those named
+    """The families the store holds (from lists.families, so a new one appears by itself), those named
     in FAMILIES first."""
     found = list(dict.fromkeys(family_table()["family"].dropna().tolist()))
     return [f for f in FAMILIES if f in found] + [f for f in found if f not in FAMILIES]
@@ -442,7 +445,7 @@ def with_dates(pk):
 def package_frame(*, stage=None, project=None):
     """The linked packages of the chosen family, cohort and instrument (of the commitments a package
     serves), with their link strength and date; of one stage ('Coming up') or one project when asked.
-    W.packages_detail reads a family by membership. The cohort is the projects base() counts: the same
+    lists.packages_detail reads a family by membership. The cohort is the projects base() counts: the same
     test as the reader's, and a project with a linked package always has a document read."""
     pk = packages_of(chosen(), instrument())
     if cohort_value():
@@ -509,9 +512,9 @@ def lens_base(lens=None, value=None):
 
 
 def tally(df, *by, of=None):
-    """W.tally in the unit the switch says; of: the projects a share is taken
+    """counts.tally in the unit the switch says; of: the projects a share is taken
     of (default: every project of the cohort)."""
-    return W.tally(df, *by, unit=input.unit(), base=base() if of is None else of)
+    return counts.tally(df, *by, unit=input.unit(), base=base() if of is None else of)
 
 
 def linked_share(df):
@@ -656,7 +659,7 @@ def _find_choices():
 
     def ordered(col):
         # Most commitments first: the order the Explore picker uses.
-        return [v for v in W.count(df, col)[col].tolist() if pd.notna(v) and v != W.NO_ASSET]
+        return [v for v in counts.count(df, col)[col].tolist() if pd.notna(v) and v != lists.NO_ASSET]
     groups = {"Countries and regions": {f"country|{v}": v for v in ordered("place")},
               "Projects": {f"project|{v}": names.get(v, v) for v in ordered("project_id")},
               "Digital assets": {f"asset|{v}": v for v in ordered("asset_name")},
@@ -678,8 +681,8 @@ def sentence_item(s, where):
     its procurement stands, then the words and their page."""
     measures = [] if "measure_name" in where else s["measures"]
     instruments = [] if "instrument" in where else s["instruments"]
-    types = [] if "type_name" in where else [t for t in s["types"] if t != W.NO_TYPE]
-    assets = [] if "asset_name" in where else [a for a in s["assets"] if a != W.NO_ASSET]
+    types = [] if "type_name" in where else [t for t in s["types"] if t != lists.NO_TYPE]
+    assets = [] if "asset_name" in where else [a for a in s["assets"] if a != lists.NO_ASSET]
     stage = s["stage"]
     return cui.div(
         cui.div(cui.div(*[kit.tag(m, "solid", title="Measure") for m in measures],
@@ -708,7 +711,7 @@ with ui.sidebar(id="panel", position="right", open="closed", width=520, title="W
             df[["commitment_id", "project_id", "measure_name", "type_name", "asset_name", "stage", "instrument"]],
             on="commitment_id")
         # A sentence behind commitments at several stages shows the most pressing.
-        order = {s: i for i, s in enumerate(W.STAGE_URGENCY)}   # the most pressing stage first
+        order = {s: i for i, s in enumerate(lists.STAGE_URGENCY)}   # the most pressing stage first
         # One row per project and sentence: a sentence behind several commitments (two
         # assets, two types) is shown once, with every tag it carries.
         per = (sent.sort_values("posterior_probability", ascending=False)
@@ -902,7 +905,7 @@ with ui.nav_panel("Overview"):
     @render.ui
     def tiles():
         df, b = frame(), base()
-        h = W.headline(df)
+        h = counts.headline(df)
         n, of = h["projects"], len(b)
         linked = linked_share(df)
         share = "—" if linked is None else f"{linked:.0%}"
@@ -1046,7 +1049,7 @@ with ui.nav_panel("Overview"):
 
             @render.ui
             def ov_stage():
-                return bar_chart(frame(), "stage", order=list(W.STAGES[:-1]), colors=STAGE_COLOR, title_prefix="Linked procurement: ",
+                return bar_chart(frame(), "stage", order=list(lists.STAGES[:-1]), colors=STAGE_COLOR, title_prefix="Linked procurement: ",
                                  label_w=130)
 
             @render.text
@@ -1074,8 +1077,8 @@ with ui.nav_panel("Explore"):
     def _pick_choices():
         df, lens = frame(), input.lens()
         col = LENS_COLUMN[lens]
-        c = W.count(df, col)
-        c = c[c[col] != W.NO_ASSET]
+        c = counts.count(df, col)
+        c = c[c[col] != lists.NO_ASSET]
         with reactive.isolate():
             # Keep what was picked when only the cohort changed.
             want = pending_pick.get() or input.pick()
@@ -1159,7 +1162,7 @@ with ui.nav_panel("Explore"):
             if df.empty:
                 return None
             pid = df["project_id"].iloc[0]
-            return stored(("project", pid), lambda: W.project(kit.query_df, pid))
+            return stored(("project", pid), lambda: lists.project(kit.query_df, pid))
 
         @render.ui
         def p_head():
@@ -1190,8 +1193,8 @@ with ui.nav_panel("Explore"):
                   # From the commitments in view (family, cohort, instrument), so a bar and what it opens agree:
                   # the sentences of those commitments that name the asset, each counted once.
                   df = lens_frame()
-                  df = df[df["asset_name"] != W.NO_ASSET]
-                  a = W.sentences_by(df, sentences_of(df["commitment_id"]), "asset_name")
+                  df = df[df["asset_name"] != lists.NO_ASSET]
+                  a = counts.sentences_by(df, sentences_of(df["commitment_id"]), "asset_name")
                   if a.empty:
                       return cui.p("No asset named.", class_="wbg-bar-note")
                   pid = input.pick()
@@ -1230,8 +1233,8 @@ with ui.nav_panel("Explore"):
                 pname = df["project_name"].iloc[0]
                 for m, rows in df.groupby("measure_name"):
                     b = best[best["measure_name"] == m]
-                    types = sorted({short_type(t) for t in rows["type_name"] if t != W.NO_TYPE})
-                    assets = sorted({short_asset(a) for a in rows["asset_name"] if a != W.NO_ASSET})
+                    types = sorted({short_type(t) for t in rows["type_name"] if t != lists.NO_TYPE})
+                    assets = sorted({short_asset(a) for a in rows["asset_name"] if a != lists.NO_ASSET})
                     out.append(cui.div(
                         kit.card(m, [plural(len(rows), "commitment") + (f" ({of_which(rows)})" if splitting() else "")],
                                  input_id="card",
@@ -1267,7 +1270,7 @@ with ui.nav_panel("Explore"):
                                                              for x, ls in zip(pk["stage"], pk["link_strength"])]}},
                     hovertemplate="%{text}<extra></extra>"))
                 fig.update_yaxes(automargin=True, categoryorder="array",
-                                 categoryarray=[x for x in reversed(W.STAGES) if x in set(pk["stage"])])
+                                 categoryarray=[x for x in reversed(lists.STAGES) if x in set(pk["stage"])])
                 today = f"{pd.Timestamp.today():%Y-%m-%d}"
                 fig.add_shape(type="line", x0=today, x1=today, y0=0, y1=1, yref="paper",
                               line={"color": "#6b7280", "width": 1, "dash": "dot"})
@@ -1412,7 +1415,7 @@ with ui.nav_panel("Explore"):
                     k = counts.loc[t]
                     items.append(kit.card(short_type(t), [(f"{share_text(k['projects'], len(of), base=False)} projects · "
                                                           f"{plural(int(k['commitments']), 'commitment')}"),
-                                                          defs.get(t, "Commitments that name no specific type." if t == W.NO_TYPE else "")],
+                                                          defs.get(t, "Commitments that name no specific type." if t == lists.NO_TYPE else "")],
                                           input_id="card",
                                           payload=drill_payload(f"{short_type(t)} · {input.pick()}",
                                                                 {"measure_name": input.pick(), "type_name": t})))
@@ -1485,12 +1488,12 @@ with ui.nav_control(), ui.div(class_="wbg-top"):
 
 @reactive.effect
 def _cohort_choices():
-    """All projects, the sets, then the sector lists: the values W.cohorts gives, as the reader takes them."""
+    """All projects, the sets, then the sector lists: the values lists.cohorts gives, as the reader takes them."""
     cl = cohort_list()
     with reactive.isolate():
         now = input.cohort() or ""
-    sets = {v: cohort_label(v) for v in [x for x in W.COHORT_NAMES if x in set(cl["value"])]
-            + [x for x in cl.loc[cl["kind"] == "set", "value"] if x not in W.COHORT_NAMES]}
+    sets = {v: cohort_label(v) for v in [x for x in lists.COHORT_NAMES if x in set(cl["value"])]
+            + [x for x in cl.loc[cl["kind"] == "set", "value"] if x not in lists.COHORT_NAMES]}
     sectors = {v: cohort_label(v) for v in cl.loc[cl["kind"] == "sector", "value"]}
     choices = {"": "All projects"}
     if sets:
@@ -1532,7 +1535,7 @@ def book(level, sheet, *, shown=None, **filters):
     flt = dict(filters)
     if i and "commitment_id" not in flt:
         flt["instrument"] = i
-    data = W.download(kit.query_df, level, f, cohort=c, **flt)
+    data = downloads.download(kit.query_df, level, f, cohort=c, **flt)
     said = {k: v for k, v in flt.items() if k != "commitment_id"}
     if c:
         said["cohort"] = cohort_label(c)
@@ -1540,7 +1543,7 @@ def book(level, sheet, *, shown=None, **filters):
         said["instrument"] = i
     if shown:
         said["rows"] = shown
-    notes = W.download_notes(kit.query_df, level, f, said)
+    notes = downloads.download_notes(kit.query_df, level, f, said)
     return workbook({sheet: data, "Notes": notes})
 
 
@@ -1650,7 +1653,7 @@ def bar_chart(df, col, *, where=None, of=None, label=lambda v: v, go=None, split
         c = c.set_index(col).reindex(order).reset_index()
         c["n"] = c["n"].fillna(0)
     elif col == "asset_name":
-        c = pd.concat([c[c[col] != W.NO_ASSET], c[c[col] == W.NO_ASSET]])
+        c = pd.concat([c[c[col] != lists.NO_ASSET], c[c[col] == lists.NO_ASSET]])
     same = one_base(c.dropna(subset=["of"]))
     sp = split_counts(df, col) if split and splitting() else {}
     rows = []
@@ -1665,7 +1668,7 @@ def bar_chart(df, col, *, where=None, of=None, label=lambda v: v, go=None, split
             tip += "\n" + split_tip(inv, pol)
         rows.append({"label": label(k), "value": float(r["n"]), "text": text_tag, "tip": tip,
                      "payload": drill_payload(title_prefix + label(k), where, **{col: k}),
-                     "nav": go_payload(go, k) if go and k != W.NO_ASSET else None,
+                     "nav": go_payload(go, k) if go and k != lists.NO_ASSET else None,
                      "color": (colors or {}).get(k)})
     note = cui.p(base_line(c["of"].dropna().iloc[0], base_what(of)), class_="wbg-bar-note") if same else None
     return cui.div(kit.bar_rows(rows, label_w=label_w, value_w=250 if sp else 110), note)
@@ -1684,8 +1687,8 @@ def heat_chart(df, rows, cols, *, where=None, of=None, xlab=lambda v: v, xtip=la
     r_t = tally(df, rows, of=of).dropna(subset=[rows])
     c_t = tally(df, cols, of=of).dropna(subset=[cols])
     r_order, c_order = r_t[rows].tolist(), c_t[cols].tolist()
-    if W.NO_ASSET in c_order:
-        c_order = [x for x in c_order if x != W.NO_ASSET] + [W.NO_ASSET]
+    if lists.NO_ASSET in c_order:
+        c_order = [x for x in c_order if x != lists.NO_ASSET] + [lists.NO_ASSET]
     look = {(r[rows], r[cols]): r for r in c.to_dict("records")}
     one = one_base(c)
     sp_row = split_counts(df, rows) if splitting() else None
@@ -1719,7 +1722,7 @@ def heat_chart(df, rows, cols, *, where=None, of=None, xlab=lambda v: v, xtip=la
     groups = [(None, len(c_order))]
     col_tot = [int(c_t.set_index(cols).loc[x, "n"]) for x in c_order]
     col_keys = [drill_payload(xlab(x), where, **{cols: x}) for x in c_order]
-    col_nav = [(go_payload(col_go, x) if col_go and x != W.NO_ASSET else None) for x in c_order]
+    col_nav = [(go_payload(col_go, x) if col_go and x != lists.NO_ASSET else None) for x in c_order]
     col_tip = [xtip(x) for x in c_order]
     if sp_row is not None:
         inv_all = n_in_unit(df[df["instrument"] == "investment"])
@@ -1760,9 +1763,9 @@ def stand(df, where):
     """The board: a column per stage, a card per project; a click opens that
     project's commitments at that stage. A project with commitments at
     several stages has a card in each."""
-    b = W.board(df)
+    b = counts.board(df)
     columns = []
-    for s in W.STAGES:
+    for s in lists.STAGES:
         rows = b[b["stage"] == s]
         items = [kit.card(r.project_name, [f"{r.place} · {plural(int(r.commitments), 'commitment')}",
                                            "; ".join(short_type(t) for t in r.types[:2]) + (f" and {len(r.types) - 2} more" if len(r.types) > 2 else "")],

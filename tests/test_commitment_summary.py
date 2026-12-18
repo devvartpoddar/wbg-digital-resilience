@@ -28,8 +28,8 @@ def test_asset_from_is_the_best_place_any_sentence_found_its_asset(demo):
 
 def test_the_app_reads_its_commitment_figures_from_the_summary(demo):
     from test_app import _q
-    from wbg_portfolio.reader import app
-    d = app.commitment_detail(_q(demo)).set_index("commitment_id")
+    from wbg_portfolio.reader import lists
+    d = lists.commitment_detail(_q(demo)).set_index("commitment_id")
     s = {r[0]: r[1:] for r in db.rows(demo, f"SELECT commitment_id, sentences, paragraphs, documents, linked_packages, "
                                             f"first_seen_date, next_date FROM {db.SCHEMA}.commitment_summary")}
     assert set(d.index) == set(s)
@@ -41,28 +41,30 @@ def test_the_app_reads_its_commitment_figures_from_the_summary(demo):
 
 def test_commitment_counts_say_whether_paragraph_groups_are_included(demo):
     from test_app import _q
-    from wbg_portfolio.reader import app
+    from wbg_portfolio.reader import counts
+    from wbg_portfolio.reader import downloads
+    from wbg_portfolio.reader import lists
     q = _q(demo)
-    m = app.measures(q)
+    m = lists.measures(q)
     assert (m["commitments"] == m["keyed_commitments"] + m["paragraph_groups"]).all()
     assert m["paragraph_groups"].sum() > 0 and "graded_scope" in m.columns
-    h = app.headline(app.commitments(q))
+    h = counts.headline(lists.commitments(q))
     assert h["commitments"] == h["keyed_commitments"] + h["paragraph_groups"] and h["paragraph_groups"] > 0
-    proj = app.download(q, "project")
+    proj = downloads.download(q, "project")
     assert (proj["commitments"] == proj["keyed_commitments"] + proj["paragraph_groups"]).all()
-    notes = app.download_notes(q, "project").set_index("item")["text"]
+    notes = downloads.download_notes(q, "project").set_index("item")["text"]
     assert "paragraph groups included" in notes["commitments"]
 
 
 def test_a_measure_page_says_when_its_precision_is_the_overall_figure(demo):
     from test_app import _q
-    from wbg_portfolio.reader import app
+    from wbg_portfolio.reader import lists
     s = db.SCHEMA
     demo.execute(f"INSERT INTO {s}.measure_quality (label_set, question_sha256, sheet, graded_units, precision, "
                  f"scope, evaluated_at) SELECT label_set, 'q', 'holdout', 12, 0.81, 'overall', '2030-01-01' "
                  f"FROM {s}.measure_summary LIMIT 1")
     demo.commit()
-    m = app.measures(_q(demo))
+    m = lists.measures(_q(demo))
     assert (m["graded_scope"] == "overall").sum() == 1
 
 

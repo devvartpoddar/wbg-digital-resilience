@@ -6,7 +6,7 @@ import pytest
 
 import demo_seed
 from test_app import _q
-from wbg_portfolio.reader import app
+from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
 
 
@@ -22,15 +22,15 @@ def demo(pg):
 def test_instrument_alone_matches_the_full_path(demo, instrument, linked_only):
     q = _q(demo)
     every = [r[0] for r in db.rows(demo, f"SELECT DISTINCT type_id FROM {db.SCHEMA}.measure_types")]
-    every.append(app.NO_TYPE)
+    every.append(lists.NO_TYPE)
     for family in [None] + sorted({f for (f,) in db.rows(demo, f"SELECT DISTINCT family FROM {db.SCHEMA}.labels "
                                                                "WHERE family IS NOT NULL")}):
         for status in (None, "Coming up"):
             extra = {"status": status} if status else {}
-            fast = app._packages(q, family, linked_only, {"instrument": instrument, **extra})
+            fast = lists._packages(q, family, linked_only, {"instrument": instrument, **extra})
             # a type filter that every commitment meets forces the full path: the commitments' reading
-            full = app._packages(q, family, linked_only, {"instrument": instrument, "type": every, **extra})
+            full = lists._packages(q, family, linked_only, {"instrument": instrument, "type": every, **extra})
             pd.testing.assert_frame_equal(fast.reset_index(drop=True), full.reset_index(drop=True))
-    both = app._packages(q, None, linked_only, {})
-    some = app._packages(q, None, linked_only, {"instrument": instrument})
+    both = lists._packages(q, None, linked_only, {})
+    some = lists._packages(q, None, linked_only, {"instrument": instrument})
     assert 0 < len(some) <= len(both)

@@ -1,0 +1,61 @@
+"""The counts the About page prints on its pipeline figure (docs/method/dashboards.md). The groups
+that count the whole store are read from wbg.about_counts, which a publish writes
+(src/wbg_portfolio/publish/views.py store_about); the cheap groups are counted live. Read only."""
+import pandas as pd
+
+from wbg_portfolio.publish import views
+from wbg_portfolio.reader import lists
+from wbg_portfolio.shared import db
+
+
+# The cheap groups, counted live each time the page is read; the rest are a publish's
+# (views.ABOUT_COUNTS, read from wbg.about_counts).
+_LIVE = {
+    "labels": """
+        SELECT (SELECT count(DISTINCT label_set) FROM wbg.labels WHERE label_set <> 'assets' AND is_active) AS measures,
+               (SELECT count(*) FROM wbg.labels WHERE label_set = 'assets' AND is_active) AS assets,
+               (SELECT count(*) FROM wbg.measure_types WHERE type_name NOT LIKE 'OTH.%%') AS types_defined,
+               (SELECT count(*) FROM wbg.measure_types WHERE type_name LIKE 'OTH.%%') AS types_proposed""",
+    "as_of": "SELECT loaded_at::date AS loaded FROM wbg.data_as_of LIMIT 1",
+    "settings": """
+        SELECT s.package_link_min_probability AS link_floor
+        FROM wbg.dashboard_settings s""",
+}
+
+
+def about(q):
+    """The counts the About page prints on its pipeline figure, each group
+    read by its own statement: {group: {name: value}}. A group whose
+    statement fails (a table not yet loaded, a timeout) is an empty dict,
+    so the page still draws and leaves that count out. Every count is of the
+    operations the dashboards count (dashboard.ipf_only) and their documents.
+    The thresholds the page quotes come from the control panel."""
+    from wbg_portfolio.shared import control_panel
+    out = {}
+    # floor.default is only the cut the evaluation reads a first-pass score at; the commitment is the
+    # band rule, so band.low and band.context are given too.
+    floors = {}
+    for key in ("floor.default", "floor.types", "asset.floor", "link.asset_yes", "band.low",
+                "band.context", "band.second_grade", "digital.floor"):
+        floors[key] = float(control_panel.require(key))
+    out["floors"] = floors
+    stored = {}
+    # a store published before the table existed counts every group live; asked without an error, so a
+    # caller's transaction is never left aborted for the live counts after it
+    if q(lists.sql("SELECT to_regclass('wbg.about_counts') IS NOT NULL AS ok"), None).iloc[0, 0]:
+        stored = {g: c for g, c in q(lists.sql("SELECT grp, counts FROM wbg.about_counts"), None).itertuples(index=False)}
+    for name, sql in {**views.ABOUT_COUNTS, **_LIVE}.items():
+        if name in stored and name in views.ABOUT_COUNTS:
+            out[name] = dict(stored[name] or {})
+            continue
+        try:
+            df = q(lists.sql(sql), None)
+            out[name] = {} if df.empty else {k: (None if pd.isna(v) else v) for k, v in df.iloc[0].items()}
+        except Exception:
+            out[name] = {}
+    try:
+        g = q(f"SELECT count(*) AS graded_sentences FROM {db.STORE}.grades WHERE kind = 'measure'", None)
+        out["grades"] = {"graded_sentences": int(g.iloc[0, 0])}
+    except Exception:
+        out["grades"] = {}
+    return out

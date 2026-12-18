@@ -11,7 +11,7 @@ Where each job's code lives. The folders are in the order a run goes, and a fold
 | `decide/` | Ask the models and read their scores into decisions: the classify, measure and link stages. | `questions.py`, `ask.py`, `chat.py`, `funnel.py`, `feedback.py`, `posterior.py`, `skip.py`, `fits.py`, `scores.py`, `kept.py`, `asset_map.py`, `types.py`, `links.py`, `commitments.py`, `second_look.py`, `scratch.py` | `docs/method/decisions.md`, `docs/method/asset-map.md`, `docs/method/measures.md`, `docs/method/links.md` |
 | `publish/` | Write the tables and views the app reads, and record the release. | `postgres.py`, `corpus_tables.py`, `tables.py`, `views.py`, `schema.py`, `release.py`, `run_note.py`, `brief.py` | `docs/method/postgres.md`, `docs/method/running.md` |
 | `evaluate/` | Draw a sample from what is published, have it graded, tune the thresholds and report. | `sample.py`, `graders.py`, `tune.py`, `grading.py` | `docs/method/evaluation.md` |
-| `reader/` | Every query and number the app shows. Read only, no Shiny. | `app.py` | `docs/method/dashboards.md` |
+| `reader/` | Every query and number the app shows. Read only, no Shiny. | `lists.py`, `counts.py`, `downloads.py`, `about.py` | `docs/method/dashboards.md` |
 | `web/` | The pages of the app. | `pages.py`, `about.py`, `look.py` | `docs/method/dashboards.md` |
 | (top) | The run sheet (`pipeline.py`: the stages in order, one line each, and the run that walks them) and the command line (`cli.py`: reads the arguments, calls the code that does the work). They may import any folder; no folder imports them. | `pipeline.py`, `cli.py` | `docs/method/running.md` |
 
@@ -21,13 +21,12 @@ Where each job's code lives. The folders are in the order a run goes, and a fold
 
 ## Still to put right
 
-The files were moved whole into their folders on 18 Dec 2026. Two of them still hold two jobs and keep a working name until they are split; the imports listed below are what the splits remove. The test fails when a line here is no longer true, so this section shrinks to nothing and cannot be forgotten.
+The files were moved whole into their folders on 18 Dec 2026. One of them still holds two jobs and keeps a working name until it is split; the imports listed below are what the splits remove. The test fails when a line here is no longer true, so this section shrinks to nothing and cannot be forgotten.
 
-**Working names, each to be split:** `evaluate/grading.py`, `reader/app.py`.
+**Working names, each to be split:** `evaluate/grading.py`.
 
 **Imports that point backward:**
 
 | From | Imports | Why it is still there |
 |---|---|---|
 | `fetch/procurement.py` | `prepare/packages.py` | the fetch file reads a plan into rows with the prepare file's status and method words; the words move to a file both read |
-| `publish/views.py` | `reader/app.py` | the reader holds one write; it moves to `publish/` |

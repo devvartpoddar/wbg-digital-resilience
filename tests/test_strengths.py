@@ -194,7 +194,7 @@ def test_strong_and_asset_links_are_one_row_per_pair(pg, corpus, fake_chat):
 
 
 def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat):
-    """commitment_package_status (read by app.packages and app.coming_up) is fed by the links: strength
+    """commitment_package_status (read by lists.packages) is fed by the links: strength
     strong with the strong-link probability, or asset with none."""
     c = ready(pg, corpus)
     links.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET)

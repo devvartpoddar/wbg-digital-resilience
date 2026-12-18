@@ -10,7 +10,7 @@ the flags are the real label files, so the dashboard shows the real names and de
 
 The tables the pipeline publishes are written directly with the pipeline's own loader
 (postgres.load_rows) and the real views are then built over them (views.finish), so the
-reader (src/wbg_portfolio/reader/app.py) and the views are exactly the real ones. The schema is
+reader (src/wbg_portfolio/reader/) and the views are exactly the real ones. The schema is
 dropped and rebuilt on every run (never `wbg`); its store schema (<schema>_store) is created
 empty and never dropped. No model is called and nothing leaves the database.
 
@@ -705,19 +705,20 @@ def publish(conn, demo, log=print):
 def check(conn, log=print):
     """Every reader function against the demo schema: rows come back, in the columns promised."""
     import pandas as pd
-    from wbg_portfolio.reader import app
+    from wbg_portfolio.reader import downloads
+    from wbg_portfolio.reader import lists
 
     def q(sql, params=None):
         cur = conn.execute(sql, params)
         return pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
-    out = {"commitments": app.commitments(q), "projects": app.projects(q), "measures": app.measures(q),
-           "families": app.families(q), "commitment_detail": app.commitment_detail(q),
-           "packages_detail": app.packages_detail(q)}
-    out["commitment_sentences_detail"] = app.commitment_sentences_detail(
+    out = {"commitments": lists.commitments(q), "projects": lists.projects(q), "measures": lists.measures(q),
+           "families": lists.families(q), "commitment_detail": lists.commitment_detail(q),
+           "packages_detail": lists.packages_detail(q)}
+    out["commitment_sentences_detail"] = lists.commitment_sentences_detail(
         q, out["commitment_detail"]["commitment_id"].head(5))
-    for level in app.DOWNLOAD_LEVELS:
-        out[f"download:{level}"] = app.download(q, level, family="climate")
-    out["download_notes"] = app.download_notes(q, "commitment", "climate", {"instrument": "policy"})
+    for level in downloads.DOWNLOAD_LEVELS:
+        out[f"download:{level}"] = downloads.download(q, level, family="climate")
+    out["download_notes"] = downloads.download_notes(q, "commitment", "climate", {"instrument": "policy"})
     for name, df in out.items():
         log(f"  {name:<26} {len(df):>6} rows x {df.shape[1]:>2} columns")
     return out

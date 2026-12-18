@@ -1,6 +1,4 @@
-"""The views over everything: keys, comments, then every file of sql/views/ in order, each fatal
-when it fails (docs/method/postgres.md). A view reads its thresholds from the control panel at the
-moment it is built."""
+""""""
 import glob, hashlib, os, re
 
 from wbg_portfolio.publish import postgres, schema as S
@@ -80,7 +78,129 @@ def finish(conn, log=print):
             conn.execute(sql)
         except Exception as exc:                                      # noqa: BLE001
             raise SystemExit(f"{os.path.basename(path)}: {str(exc).splitlines()[0]}")
-    from wbg_portfolio.reader import app
-    app.store_about(conn, log=log)
+    store_about(conn, log=log)
     conn.execute(f"INSERT INTO {postgres.loads()} (table_name, source_sha256, row_count, loaded_at) VALUES "
                  f"('views', %s, 0, %s)", (views_key(), postgres.now()))
+
+
+# ---------------------------------------------------------------- the About page
+
+# The documents the dashboards count: those of an operation the dashboards
+# count (project_info.is_ipf while dashboard.ipf_only) that has a document read.
+_SCOPE = """
+    scope AS (SELECT i.project_id FROM wbg.project_info i
+              JOIN wbg.project_header h USING (project_id)
+              CROSS JOIN wbg.dashboard_settings s
+              WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only)),
+    docs AS (SELECT DISTINCT d.document_id FROM wbg.documents d
+             JOIN scope ON scope.project_id = ANY (d.project_ids)),
+    units AS (SELECT u.unit_id FROM wbg.search_units u JOIN docs USING (document_id))"""
+
+
+# The About page's groups that count every sentence, score or package of the store: they change only at
+# a publish, so the publish counts them once into wbg.about_counts (store_about) and the reader's about()
+# reads that row (counting them live took about 12 s on 2026-12-02). The cheap groups are the reader's
+# own and stay live (src/wbg_portfolio/reader/about.py).
+ABOUT_COUNTS = {
+    "projects": """
+        SELECT count(*) AS cohort,
+               count(*) FILTER (WHERE i.cohort_set = 'digital') AS set_digital,
+               count(*) FILTER (WHERE i.cohort_set = 'digital_contributor') AS set_digital_contributor,
+               count(*) FILTER (WHERE i.cohort_set = 'sectoral') AS set_sectoral,
+               count(*) FILTER (WHERE h.documents_read > 0) AS with_document,
+               count(*) FILTER (WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only)) AS in_scope,
+               count(*) FILTER (WHERE h.documents_read = 0 AND i.status = 'Pipeline') AS not_approved,
+               count(*) FILTER (WHERE h.documents_read = 0 AND i.status IS DISTINCT FROM 'Pipeline'
+                                AND i.lending_instrument IN ('Development Policy Lending',
+                                                             'Program-for-Results Financing')) AS other_instrument,
+               count(*) FILTER (WHERE h.documents_read > 0 AND NOT (i.is_ipf OR NOT s.ipf_only)) AS other_with_document
+        FROM wbg.project_info i JOIN wbg.project_header h USING (project_id)
+        CROSS JOIN wbg.dashboard_settings s""",
+    "text": "WITH" + _SCOPE + """
+        SELECT (SELECT count(*) FROM docs) AS documents, (SELECT count(*) FROM units) AS sentences""",
+    "measure_routes": "WITH" + _SCOPE + """,
+        sc AS (SELECT s.item_id, min(s.round) AS first_round,
+                      bool_or(s.route IN ('pattern', 'both')) AS pattern,
+                      bool_or(s.route IN ('embedding', 'both')) AS similarity
+               FROM wbg.scores s JOIN units ON units.unit_id = s.item_id
+               WHERE s.kind = 'measure' GROUP BY s.item_id)
+        SELECT count(*) AS graded, count(*) FILTER (WHERE first_round = 0) AS shortlisted,
+               count(*) FILTER (WHERE first_round > 0) AS feedback_added,
+               count(*) FILTER (WHERE similarity) AS by_similarity,
+               count(*) FILTER (WHERE pattern) AS by_pattern FROM sc""",
+    "asset_routes": "WITH" + _SCOPE + """,
+        sc AS (SELECT s.item_id, min(s.round) AS first_round,
+                      bool_or(s.route IN ('pattern', 'both')) AS pattern,
+                      bool_or(s.route IN ('embedding', 'both')) AS similarity
+               FROM wbg.scores s JOIN units ON units.unit_id = s.item_id
+               WHERE s.kind = 'asset' GROUP BY s.item_id)
+        SELECT count(*) AS graded, count(*) FILTER (WHERE first_round = 0) AS shortlisted,
+               count(*) FILTER (WHERE first_round > 0) AS feedback_added,
+               count(*) FILTER (WHERE similarity) AS by_similarity,
+               count(*) FILTER (WHERE pattern) AS by_pattern FROM sc""",
+    "measures": "WITH" + _SCOPE + """
+        -- at_threshold: the sentences that pass the measure rule (the band rule), before the digital rule;
+        -- kept: those that are also digital and count on the dashboards
+        SELECT (SELECT count(DISTINCT f.unit_id) FROM wbg.measure_findings f JOIN docs USING (document_id)
+                 WHERE f.was_sent_to_model AND f.passes_measure_rule) AS at_threshold,
+               (SELECT count(DISTINCT unit_id) FROM wbg.commitment_units) AS kept,
+               (SELECT count(DISTINCT u.unit_id) FROM wbg.commitment_units u
+                 JOIN wbg.measure_findings f ON f.label_set = u.label_set AND f.unit_id = u.unit_id
+                 WHERE cardinality(f.type_ids_above_threshold) > 0) AS with_type,
+               (SELECT count(*) FROM wbg.commitment_summary) AS commitments,
+               (SELECT count(DISTINCT project_id) FROM wbg.commitment_summary) AS commitment_projects""",
+    "assets": "WITH" + _SCOPE + """
+        SELECT count(DISTINCT a.unit_id) AS at_threshold
+        FROM wbg.unit_assets a JOIN units USING (unit_id) WHERE a.asset_level = 'unit'""",
+    "procurement": """
+        WITH scope AS (SELECT i.project_id FROM wbg.project_info i
+                       JOIN wbg.project_header h USING (project_id)
+                       CROSS JOIN wbg.dashboard_settings s
+                       WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only))
+        SELECT (SELECT count(*) FROM wbg.packages p JOIN scope USING (project_id)) AS packages,
+               (SELECT count(DISTINCT p.project_id) FROM wbg.packages p JOIN scope USING (project_id)) AS package_projects,
+               (SELECT count(DISTINCT p.plan_document_id) FROM wbg.packages p JOIN scope USING (project_id)) AS plans,
+               (SELECT count(*) FROM wbg.notices n JOIN scope USING (project_id)) AS notices,
+               (SELECT count(*) FROM wbg.awards a JOIN scope USING (project_id)) AS contracts,
+               (SELECT count(DISTINCT a.package_id) FROM wbg.package_assets a JOIN scope USING (project_id)) AS tested,
+               (SELECT count(DISTINCT a.package_id) FROM wbg.package_assets a JOIN scope USING (project_id)
+                 WHERE a.has_asset) AS with_asset,
+               (SELECT count(DISTINCT package_id) FROM wbg.commitment_package_status) AS linked_packages,
+               (SELECT count(*) FROM wbg.commitment_summary WHERE linked_packages > 0) AS linked_commitments""",
+}
+
+
+def _plain(v):
+    """A count as JSON can hold it."""
+    if v is None or (isinstance(v, float) and v != v):
+        return None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, int):
+        return v
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    return int(f) if f.is_integer() else f
+
+
+def store_about(conn, log=print):
+    """Count the stored About groups and write them to wbg.about_counts, one row a group, replacing what
+    was there. In the caller's transaction (the publish's, after the views)."""
+    import json
+    rows = []
+    for name, statement in ABOUT_COUNTS.items():
+        cur = conn.execute(db.in_schema(statement))
+        row = cur.fetchone()
+        cols = [d.name for d in cur.description]
+        rows.append((name, json.dumps({} if row is None else {c: _plain(v) for c, v in zip(cols, row)})))
+    t = db.in_schema("wbg.about_counts")
+    conn.execute(f"CREATE TABLE IF NOT EXISTS {t} (grp text PRIMARY KEY, counts jsonb NOT NULL, "
+                 "counted_at timestamptz NOT NULL DEFAULT now())")
+    conn.execute(f"DELETE FROM {t}")
+    with conn.cursor() as cur:
+        cur.executemany(f"INSERT INTO {t} (grp, counts) VALUES (%s, %s::jsonb)", rows)
+    conn.execute(f"COMMENT ON TABLE {t} IS 'The About page''s counts that read the whole store (views.ABOUT_COUNTS), "
+                 "counted once at each publish by views.store_about so the page reads one row a group.'")
+    log(f"  about counts: {len(rows)} groups stored")
