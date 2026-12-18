@@ -4,7 +4,7 @@ import pytest
 
 import demo_seed
 from wbg_portfolio.shared import db
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import tables
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def demo(pg):
 
 
 def _row(label_set, sheet, precision):
-    r = {c: "" for c in load_pg.QUALITY_COLS}
+    r = {c: "" for c in tables.QUALITY_COLS}
     r.update(label_set=label_set, sheet=sheet, version="1", question_sha256="q" + label_set,
              graded_units="40", precision=str(precision), recall="0.3", scope="measure",
              evaluated_at="2026-12-02T00:00:00+00:00")
@@ -26,9 +26,9 @@ def test_writing_quality_keeps_measure_summary_and_other_sheets(demo):
     s = db.SCHEMA
     sets = [r[0] for r in db.rows(demo, f"SELECT DISTINCT label_set FROM {s}.measure_summary")]
     assert sets
-    load_pg.replace_quality(demo, [_row(x, "evaluation", 0.7) for x in sets], {"evaluation"}, "test")
-    load_pg.replace_quality(demo, [_row(x, "holdout", 0.9) for x in sets], {"holdout"}, "test")
-    load_pg.replace_quality(demo, [_row(x, "holdout", 0.8) for x in sets], {"holdout"}, "test")
+    tables.replace_quality(demo, [_row(x, "evaluation", 0.7) for x in sets], {"evaluation"}, "test")
+    tables.replace_quality(demo, [_row(x, "holdout", 0.9) for x in sets], {"holdout"}, "test")
+    tables.replace_quality(demo, [_row(x, "holdout", 0.8) for x in sets], {"holdout"}, "test")
     demo.commit()
     got = db.rows(demo, f"SELECT sheet, count(*), min(precision) FROM {s}.measure_quality GROUP BY sheet ORDER BY 1")
     assert [(a, n, float(p)) for a, n, p in got] == [("evaluation", len(sets), 0.7), ("holdout", len(sets), 0.8)]

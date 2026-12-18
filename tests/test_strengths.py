@@ -10,7 +10,8 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.publish import tables
 from wbg_portfolio.shared import join_keys
 from wbg_portfolio.decide import funnel
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import corpus_tables
+from wbg_portfolio.publish import postgres
 from wbg_portfolio.decide import second_look
 
 NAMES = ["cra"]
@@ -153,8 +154,8 @@ def test_a_measure_with_no_committed_digital_sentence_in_the_project_is_not_aske
 
 
 def publish(pg, corpus, c):
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
 
 

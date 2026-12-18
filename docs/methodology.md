@@ -52,7 +52,7 @@ The method is split by stage so a change reads only its part. **When you change 
 | 1 | `docs/method/fetch.md` | what is pulled, the projects table (`fetch/documents.py`, `fetch/projects.py`, `prepare/projects.py`) |
 | 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components (`prepare/pdf_layout.py`, `prepare/text_rules.py`, `prepare/paragraphs.py`, `prepare/sentences.py`, `prepare/components.py`, `shared/join_keys.py`) |
 | 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links (`fetch/procurement.py`, `prepare/packages.py`, `fetch/plan_table.py`, `prepare/spacing.py`, `prepare/notice_links.py`, `procurement_vocab.json`) |
-| 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views (`shared/db.py`, `publish/load_pg.py`, `publish/schema.py`, `sql/views/`) |
+| 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views (`shared/db.py`, `publish/postgres.py`, `publish/corpus_tables.py`, `publish/tables.py`, `publish/views.py`, `publish/schema.py`, `sql/views/`) |
 | 5, 5a | `docs/method/search.md` | search units, embedding, label sets, scoring (`search/units.py`, `search/embed.py`, `search/score.py`, `shared/labels.py`) |
 | 5b | `docs/method/asset-map.md` | the asset map and how a sentence gets its asset |
 | 5c, 5d | `docs/method/measures.md` | a measure through the funnel, the band rule's second look, types (`decide/second_look.py`, `decide/types.py`) |

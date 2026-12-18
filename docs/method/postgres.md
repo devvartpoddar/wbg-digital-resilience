@@ -18,7 +18,7 @@ Database `work` on the box (`$WBG_PG` overrides; `$WBG_SCHEMA` names the present
 | `fits` | fitted layer or gate | kind, label set, label; holds the spec and the question it was fitted for |
 | `spend` | step that cost money | time; stage, label set, model, calls, US$, seconds |
 
-**`wbg`, the copy the dashboards read (`src/wbg_portfolio/publish/load_pg.py`, `src/wbg_portfolio/publish/tables.py`, `src/wbg_portfolio/publish/schema.py`), rebuilt on load and publish:**
+**`wbg`, the copy the dashboards read (`src/wbg_portfolio/publish/corpus_tables.py`, `src/wbg_portfolio/publish/tables.py`, `src/wbg_portfolio/publish/views.py`, written through `src/wbg_portfolio/publish/postgres.py` from the names in `src/wbg_portfolio/publish/schema.py`), rebuilt on load and publish:**
 
 - *Corpus* (`./wbg_portfolio prepare`, when a file's checksum changed): `projects`, `documents`, `paragraphs` (text resolved from offsets), `components`, `search_units`, `search_paragraphs`, `packages`, `notices`, `awards`, `paragraph_projects`, `sentence_vectors` (`halfvec` with an HNSW index where pgvector 0.7 is installed), `data_release`, `loads`.
 - *Scores* (the model stages; kinds asset, asset_second, asset_subtype, measure, measure_ctx, measure_second, digital, policy, type, package_asset, package_asset_second, package_asset_subtype, package_measure): `scores`, one row per kind, label set, label and item, with the score, the raw answer, route, round, cosine and rank.

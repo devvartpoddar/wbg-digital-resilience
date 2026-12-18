@@ -19,7 +19,7 @@ import numpy
 from wbg_portfolio.shared import files
 from wbg_portfolio.decide import kept
 from wbg_portfolio.evaluate import graders as G
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import tables
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.paths import where
@@ -537,5 +537,5 @@ def quality_rows(f, rows, cur, seed):
 def write_quality(conn, rows):
     """Replace the holdout rows of measure_quality, keeping every other sheet's."""
     with conn.transaction():
-        load_pg.replace_quality(conn, rows, {"holdout"}, "tune")
+        tables.replace_quality(conn, rows, {"holdout"}, "tune")
     conn.commit()

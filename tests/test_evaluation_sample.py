@@ -236,7 +236,8 @@ def _reply(prompt):
 def _publish(pg, data):
     from wbg_portfolio.shared import db
     from wbg_portfolio.shared import labels
-    from wbg_portfolio.publish import load_pg
+    from wbg_portfolio.publish import postgres
+    from wbg_portfolio.publish import tables
     lab = labels.LABEL_DIRS[0]
     with open(os.path.join(lab, "assets_patterns.csv"), "w", encoding="utf-8") as fh:
         fh.write("asset_id,pattern_id,pattern,flags,active\nfiber,backbone_01,\\broads?\\b,IGNORECASE,true\n")
@@ -267,12 +268,12 @@ def _publish(pg, data):
                     "commitment_key": "asset_type", "asset_id": "towers", "subtype_id": "mast", "sentences": 1}]
     members = [{"commitment_id": "c1", "project_id": "P1", "label_set": "cra", "unit_id": uids[0]}]
     with pg.transaction():
-        load_pg.prepare(pg)
-        load_pg.load_rows(pg, "measure_findings", load_pg.FINDING_COLS, mf, "t")
-        load_pg.load_rows(pg, "unit_assets", load_pg.UNIT_ASSET_COLS, ua, "t")
-        load_pg.load_rows(pg, "commitment_package_links", load_pg.STRENGTH_COLS, links, "t")
-        load_pg.load_rows(pg, "commitments", load_pg.COMMITMENT_COLS, commitments, "t")
-        load_pg.load_rows(pg, "commitment_members", load_pg.MEMBER_COLS, members, "t")
+        tables.prepare(pg)
+        postgres.load_rows(pg, "measure_findings", tables.FINDING_COLS, mf, "t")
+        postgres.load_rows(pg, "unit_assets", tables.UNIT_ASSET_COLS, ua, "t")
+        postgres.load_rows(pg, "commitment_package_links", tables.STRENGTH_COLS, links, "t")
+        postgres.load_rows(pg, "commitments", tables.COMMITMENT_COLS, commitments, "t")
+        postgres.load_rows(pg, "commitment_members", tables.MEMBER_COLS, members, "t")
         for kind, lset, lid, item, score, answer in (
                 ("package_measure", "cra", "cra", "P1-2", 0.8, {}),
                 ("package_asset_subtype", "assets", "towers", "P1-1", 1, {"labels": ["mast"]}),
@@ -377,15 +378,15 @@ def test_the_operating_points():
 
 def test_the_holdout_sheet_and_the_person_graded_sheets_keep_each_other(pg):
     from wbg_portfolio.shared import db
-    from wbg_portfolio.publish import load_pg
+    from wbg_portfolio.publish import tables
     row = lambda sheet, p: {"label_set": "cra", "question_sha256": "q", "sheet": sheet, "graded_units": 40,
                             "precision": p, "recall": 0.5, "evaluated_at": "2026-11-21T00:00:00Z", "scope": "measure"}
     with pg.transaction():
-        load_pg.replace_quality(pg, [row("evaluation", 0.8)], {"evaluation", "training"}, "evaluate")
+        tables.replace_quality(pg, [row("evaluation", 0.8)], {"evaluation", "training"}, "evaluate")
     with pg.transaction():
-        load_pg.replace_quality(pg, [row("holdout", 0.9)], {"holdout"}, "tune")
+        tables.replace_quality(pg, [row("holdout", 0.9)], {"holdout"}, "tune")
     with pg.transaction():
-        load_pg.replace_quality(pg, [row("evaluation", 0.7)], {"evaluation", "training"}, "evaluate")
+        tables.replace_quality(pg, [row("evaluation", 0.7)], {"evaluation", "training"}, "evaluate")
     got = db.rows(pg, f"SELECT sheet, precision FROM {db.SCHEMA}.measure_quality ORDER BY sheet")
     assert [(s, float(p)) for s, p in got] == [("evaluation", 0.7), ("holdout", 0.9)]
 

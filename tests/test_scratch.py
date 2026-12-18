@@ -44,11 +44,12 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     assert max(float(r[2]) for r in rows) > 0.85                               # the hazard sentence
     scratch.record(pg, slug, "E-waste", "Collection and recycling.", ["assess hazards"], [r"\bhazard assessment\b"], "test")
     # the publish does not read the scratch set
-    from wbg_portfolio.publish import load_pg
+    from wbg_portfolio.publish import corpus_tables
+    from wbg_portfolio.publish import postgres
     funnel.run(pg, corpus, "assets", corpus=c, api_key="k", log=log)
     funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=log)
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=log)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=log)
     tables.publish(pg, corpus, corpus=c, log=log)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE label_set = %s", (slug,))[0] == 0
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.labels WHERE label_set = %s", (slug,))[0] == 0

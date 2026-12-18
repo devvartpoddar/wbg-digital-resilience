@@ -5,7 +5,8 @@ from wbg_portfolio.decide import links
 from wbg_portfolio.decide import types
 from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import corpus_tables
+from wbg_portfolio.publish import postgres
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide import second_look
 
@@ -48,8 +49,8 @@ def test_packages_get_their_best_assets_and_commitments_their_packages(pg, corpu
 
 def test_publish_writes_the_decision_tables_and_the_views_build(pg, corpus, fake_model, fake_chat):
     c = run_all(pg, corpus)
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     f = db.rows(pg, f"SELECT unit_id, is_committed, posterior_probability, linked_asset_id, type_ids_above_threshold "
                     f"FROM {db.SCHEMA}.measure_findings ORDER BY unit_id")
@@ -74,8 +75,8 @@ def test_a_moved_threshold_is_a_publish_not_a_run(pg, corpus, fake_model, fake_c
     from wbg_portfolio.shared import control_panel
     live = control_panel.settings
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.second_grade": 4})
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None, views=False)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None, with_views=False)
     assert len(fake_model) == n
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed")[0] == 0

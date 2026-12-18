@@ -1,15 +1,180 @@
-"""The published decision tables: every decision read once from the scores and the control panel,
-into the tables the dashboards' views read (docs/method/decisions.md, docs/method/postgres.md).
+"""The published decision tables: their columns, the label tables beside them, and the publish that
+reads every decision once from the scores and the control panel into the tables the dashboards'
+views read (docs/method/decisions.md, docs/method/postgres.md).
 
+  prepare(conn)         create each decision table empty when it is missing, so every view builds
   publish(conn, data)   rewrite measure_findings, paragraph_grades, unit_assets,
                         package_assets, commitment_package_links, commitments and
                         commitment_members (the commitment rule, no model call), the
-                        label tables, then the views"""
+                        label tables, then the views
+  replace_quality       the quality rows an evaluation writes, replaced whole"""
 import contextlib, os, pickle, tempfile, time
 
 from wbg_portfolio.decide import asset_map, commitments, kept, links, questions as Q, scores, types
-from wbg_portfolio.publish import load_pg
-from wbg_portfolio.shared import control_panel, labels
+from wbg_portfolio.publish import postgres, schema as S, views
+from wbg_portfolio.shared import control_panel, db, labels
+from wbg_portfolio.shared.files import file_sha256
+from wbg_portfolio.shared.paths import where
+
+
+# The decision tables, by their CSV column names.
+FINDING_COLS = ["label_set", "label_id", "unit_id", "kind", "paragraph_id", "doc_id", "project_ids",
+                "component_number", "subcomponent_number", "component_key", "copies", "route", "round",
+                "score", "patterns", "firmness", "asset_unit", "asset_p_unit", "assets_yes", "asset_link",
+                "asset_link_level", "asset_link_p", "asset_links", "template_projects", "template_share",
+                "sent", "committed", "measure_rule", "confidence", "p0", "p1", "p2", "p3", "p_committed_calibrated",
+                "types_yes", "best_type", "best_p", "type_placed", "score_first", "score_context", "second_grade",
+                "is_digital", "digital_p", "instrument", "model_served", "text"]
+GRADE_COLS = ["label_set", "unit_id", "paragraph_id", "doc_id", "project_ids", "component_number",
+              "label_id", "asked", "route", "round", "best_cosine", "confidence", "p0", "p1", "p2", "p3",
+              "p_committed_calibrated", "model_served"]
+UNIT_ASSET_COLS = ["unit_id", "asset_rank", "paragraph_id", "project_ids", "asset_id", "subtype_id", "probability",
+                   "asset_level", "own_best_asset_id", "own_best_probability", "second_look_asset_id"]
+PACKAGE_ASSET_COLS = ["package_id", "project_id", "label_id", "cosine", "cosine_rank", "probability",
+                      "p_calibrated", "has_asset", "subtype_id", "model_served"]
+STRENGTH_COLS = ["project_id", "label_set", "unit_id", "package_id", "strength", "shared_asset_ids",
+                 "strong_p", "package_category", "level", "level_rank", "same_type", "component_relation",
+                 "sentence_component", "package_component", "package_cancelled", "package_generic"]
+COMMITMENT_COLS = ["commitment_id", "project_id", "label_set", "instrument", "commitment_key", "asset_id",
+                   "subtype_id", "type_id", "paragraph_id", "commitment_label", "type_ids", "sentences", "paragraphs",
+                   "documents", "components", "linked_packages", "strong_packages", "best_link_level",
+                   "best_link_rank"]
+MEMBER_COLS = ["commitment_id", "project_id", "label_set", "unit_id", "paragraph_id", "doc_id"]
+LABEL_COLS = ["label_set", "label_id", "name", "definition", "active", "version", "family", "folder"]
+TYPE_COLS = ["label_set", "label_id", "type_id", "type_name", "definition", "merged_from"]
+SUBTYPE_COLS = ["asset_id", "subtype_id", "subtype_name", "definition", "active", "version"]
+FLAG_COLS = ["flag_id", "flag_name", "definition", "version"]
+QUERY_COLS = ["label_set", "label_id", "query_id", "query", "active", "version", "file_sha256"]
+PATTERN_COLS = ["label_set", "label_id", "pattern_id", "pattern", "active", "version", "file_sha256"]
+SCALE_COLS = ["label_set", "label_id", "grade", "description", "version", "file_sha256"]
+QUALITY_COLS = ["label_set", "version", "question_sha256", "sheet", "graded_units", "precision",
+                "recall", "evaluated_at", "report_path", "scope"]
+DECISION_TABLES = {"measure_findings": FINDING_COLS, "paragraph_grades": GRADE_COLS,
+                   "unit_assets": UNIT_ASSET_COLS,
+                   "package_assets": PACKAGE_ASSET_COLS,
+                   "commitment_package_links": STRENGTH_COLS, "commitments": COMMITMENT_COLS,
+                   "commitment_members": MEMBER_COLS,
+                   "labels": LABEL_COLS, "measure_types": TYPE_COLS,
+                   "asset_subtypes": SUBTYPE_COLS, "flags": FLAG_COLS, "label_queries": QUERY_COLS,
+                   "label_patterns": PATTERN_COLS, "label_scale": SCALE_COLS,
+                   "measure_quality": QUALITY_COLS}
+
+
+def replace_quality(conn, rows, sheets, source):
+    """Replace the measure_quality rows of the named sheets with rows, keeping every other sheet's (the
+    evaluation of person-graded sheets writes evaluation and training; the sample's tuning writes holdout).
+    In the caller's transaction. The table is changed in place, never dropped: a DROP ... CASCADE here took
+    wbg.measure_summary (17_measure_pages.sql) with it on 2026-12-02 and the app's measure page failed."""
+    prepare(conn)
+    t = postgres.ident("measure_quality")
+    sheet, scope = S.rename("measure_quality", "sheet"), S.rename("measure_quality", "scope")
+    conn.execute(f'DELETE FROM {t} WHERE "{sheet}" = ANY(%s)', (sorted(sheets),))
+    conn.execute(f'UPDATE {t} SET "{scope}" = \'measure\' WHERE coalesce("{scope}", \'\') = \'\'')
+    return postgres.load_rows(conn, "measure_quality", QUALITY_COLS, list(rows), source, recreate=False)
+
+
+def prepare(conn):
+    """The schema, the loads table, and every decision table created empty
+    where missing, so the views always build."""
+    conn.execute(f"CREATE SCHEMA IF NOT EXISTS {db.SCHEMA}")
+    conn.execute(f"CREATE TABLE IF NOT EXISTS {postgres.loads()} (table_name text, source_sha256 text, "
+                 f"row_count integer, loaded_at timestamptz)")
+    for table, cols in DECISION_TABLES.items():
+        kind = conn.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            "WHERE n.nspname = %s AND c.relname = %s", (db.SCHEMA, table)).fetchone()
+        if kind and kind[0] in ("v", "m"):
+            # a view of the same name from an earlier publish (commitments was a view until 2026-11-21):
+            # the views are rebuilt after the tables
+            conn.execute(f"DROP {'MATERIALIZED VIEW' if kind[0] == 'm' else 'VIEW'} {postgres.ident(table)} CASCADE")
+        if not db.exists(conn, postgres.ident(table)):
+            postgres.create_table(conn, table, cols)
+        else:
+            # a table left by an earlier publish can lack columns added since (measure_quality.scope made
+            # the views fail on 2026-11-21): add them, so the views build; the owning load replaces the rows
+            have = {c for (c,) in conn.execute("SELECT column_name FROM information_schema.columns "
+                                               "WHERE table_schema = %s AND table_name = %s", (db.SCHEMA, table))}
+            for c in cols:
+                n = S.rename(table, c)
+                if n not in have:
+                    conn.execute(f'ALTER TABLE {postgres.ident(table)} ADD COLUMN "{n}" {S.col_type(n)}')
+    db.scores_table(conn)
+
+
+def label_rows():
+    return [{"label_set": name, "label_id": r["id"], "name": r["name"], "definition": r["definition"],
+             "active": r["active"], "version": r["version"], "family": r["family"], "folder": r["folder"]}
+            for name in labels.label_sets() for r in labels.load_set(name)]
+
+
+def subtype_rows():
+    """Every type of every asset (assets_subtypes.csv), inactive ones
+    too, marked."""
+    path = os.path.join(labels.folder("assets"), "assets_subtypes.csv")
+    if not os.path.exists(path):
+        return []
+    return [{"asset_id": r["asset_id"].strip(), "subtype_id": r["subtype_id"].strip(),
+             "subtype_name": " ".join(r["subtype_name"].split()),
+             "definition": " ".join(r["definition"].split()), "active": labels.is_active(r),
+             "version": (r.get("version") or "").strip()} for r in labels.rows(path)]
+
+
+def flag_rows():
+    """The yes/no flags of flags.csv (digital, policy) with their definitions."""
+    return [{"flag_id": f["id"], "flag_name": f["name"], "definition": f["definition"],
+             "version": f["version"]} for f in labels.load_flags().values()]
+
+
+def type_rows(data):
+    """Every type shown for every set: a merged type folded into its target,
+    display_name as the name; the OTH types proposed by the gap step after."""
+    out = []
+    for name in labels.label_sets():
+        seen = set()
+        for key, t in labels.type_resolution(name)[1].items():
+            seen.add((key[0], t["type_id"]))
+            out.append({"label_set": name, "label_id": key[0], "type_id": t["type_id"],
+                        "type_name": t["type_name"], "definition": t["definition"],
+                        "merged_from": "|".join(t["merged_from"])})
+        path = where(data, "types", f"{name}_oth_types.csv")
+        if os.path.exists(path):
+            for t in labels.rows(path):
+                if (t["label_id"], t["type_id"]) not in seen:
+                    out.append({"label_set": name, "label_id": t["label_id"], "type_id": t["type_id"],
+                                "type_name": t["type_name"], "definition": t["definition"], "merged_from": ""})
+    return out
+
+
+def definition_rows():
+    """(queries, patterns, scale): every set's phrases, patterns and grade
+    scale, with the file's checksum, so a page shows the wording a run used."""
+    from wbg_portfolio.decide import questions
+    queries, patterns, scale = [], [], []
+    for name in labels.label_sets():
+        d = labels.folder(name)
+        lab = {r["id"]: r for r in labels.load_set(name)}
+        for suffix, out, cols in (("_queries", queries, ("query_id", "query")),
+                                  ("_patterns", patterns, ("pattern_id", "pattern"))):
+            path = os.path.join(d, f"{name}{suffix}.csv")
+            if not os.path.exists(path):
+                continue
+            sha = file_sha256(path)
+            for r in labels.rows(path):
+                lid = r[next(c for c in r if c.endswith("_id") and c not in cols)].strip()
+                out.append({"label_set": name, "label_id": lid, cols[0]: r[cols[0]].strip(),
+                            cols[1]: r[cols[1]], "active": str(labels.is_active(r)).lower(),
+                            "version": (lab.get(lid) or {}).get("version", ""), "file_sha256": sha})
+        path = os.path.join(d, f"{name}_scale.csv")
+        if not os.path.exists(path):
+            path = os.path.join(questions.ROOT, "analysis", "labels", "scale.csv")
+        if os.path.exists(path):
+            sha = file_sha256(path)
+            grades = sorted(labels.rows(path), key=lambda r: int(r["grade"]))
+            for lid, r in lab.items():
+                for g in grades:
+                    scale.append({"label_set": name, "label_id": lid, "grade": g["grade"],
+                                  "description": " ".join(g["description"].split()).replace("{name}", r["name"]),
+                                  "version": r["version"], "file_sha256": sha})
+    return queries, patterns, scale
 
 
 # ---------------------------------------------------------------- the tables
@@ -165,7 +330,7 @@ def package_asset_rows(conn, packages):
     return assets
 
 
-def publish(conn, data, *, corpus=None, log=print, views=True):
+def publish(conn, data, *, corpus=None, log=print, with_views=True):
     """Rewrite every decision table from the scores as the panel reads them
     now, then the views. Returns {table: rows}."""
     t0 = time.time()
@@ -180,10 +345,10 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
         # the three tables with a row per sentence go through files, never lists (spooled)
         def spool_of(rows, cols, keep=None):
             return spooled(rows, cols, data, keep, files)
-        g_spool, n_grades, _ = spool_of(grade_rows(conn, corpus, amap), load_pg.GRADE_COLS)
-        a_spool, n_assets, _ = spool_of(unit_asset_rows(corpus, ua, type_of, second), load_pg.UNIT_ASSET_COLS)
+        g_spool, n_grades, _ = spool_of(grade_rows(conn, corpus, amap), GRADE_COLS)
+        a_spool, n_assets, _ = spool_of(unit_asset_rows(corpus, ua, type_of, second), UNIT_ASSET_COLS)
         counts = {}
-        spool, n_findings, findings = spool_of(measure_rows(conn, corpus, names, ua, counts), load_pg.FINDING_COLS,
+        spool, n_findings, findings = spool_of(measure_rows(conn, corpus, names, ua, counts), FINDING_COLS,
                                            keep=lambda f: f["committed"] == "true")
         if counts.get("waiting"):
             log(f"  {counts['waiting']:,} pair(s) in the band are waiting for a second look; not committed")
@@ -194,25 +359,25 @@ def publish(conn, data, *, corpus=None, log=print, views=True):
         strengths = links.link_strength_rows(conn, corpus, names, ua, packages, type_of)
         groups, members = commitments.commitment_rows(findings, commitments.commitment_assets(ua, type_of), strengths, commitments.commitment_names())
         written = {}
-        with load_pg.transaction(conn):
-            load_pg.prepare(conn)
-            for table, cols, rows in (("labels", load_pg.LABEL_COLS, load_pg.label_rows()),
-                                      ("measure_types", load_pg.TYPE_COLS, load_pg.type_rows(data)),
-                                      ("asset_subtypes", load_pg.SUBTYPE_COLS, load_pg.subtype_rows()),
-                                      ("flags", load_pg.FLAG_COLS, load_pg.flag_rows()),
+        with postgres.transaction(conn):
+            prepare(conn)
+            for table, cols, rows in (("labels", LABEL_COLS, label_rows()),
+                                      ("measure_types", TYPE_COLS, type_rows(data)),
+                                      ("asset_subtypes", SUBTYPE_COLS, subtype_rows()),
+                                      ("flags", FLAG_COLS, flag_rows()),
                                       *zip(("label_queries", "label_patterns", "label_scale"),
-                                           (load_pg.QUERY_COLS, load_pg.PATTERN_COLS, load_pg.SCALE_COLS),
-                                           load_pg.definition_rows()),
-                                      ("measure_findings", load_pg.FINDING_COLS, read_spool(spool, n_findings, load_pg.FINDING_COLS)),
-                                      ("paragraph_grades", load_pg.GRADE_COLS, read_spool(g_spool, n_grades, load_pg.GRADE_COLS)),
-                                      ("unit_assets", load_pg.UNIT_ASSET_COLS, read_spool(a_spool, n_assets, load_pg.UNIT_ASSET_COLS)),
-                                      ("package_assets", load_pg.PACKAGE_ASSET_COLS, pk_assets),
-                                      ("commitment_package_links", load_pg.STRENGTH_COLS, strengths),
-                                      ("commitments", load_pg.COMMITMENT_COLS, groups),
-                                      ("commitment_members", load_pg.MEMBER_COLS, members)):
-                written[table] = load_pg.load_rows(conn, table, cols, rows, "decide")[0]
-            if views:
-                load_pg.finish(conn, log=log)
+                                           (QUERY_COLS, PATTERN_COLS, SCALE_COLS),
+                                           definition_rows()),
+                                      ("measure_findings", FINDING_COLS, read_spool(spool, n_findings, FINDING_COLS)),
+                                      ("paragraph_grades", GRADE_COLS, read_spool(g_spool, n_grades, GRADE_COLS)),
+                                      ("unit_assets", UNIT_ASSET_COLS, read_spool(a_spool, n_assets, UNIT_ASSET_COLS)),
+                                      ("package_assets", PACKAGE_ASSET_COLS, pk_assets),
+                                      ("commitment_package_links", STRENGTH_COLS, strengths),
+                                      ("commitments", COMMITMENT_COLS, groups),
+                                      ("commitment_members", MEMBER_COLS, members)):
+                written[table] = postgres.load_rows(conn, table, cols, rows, "decide")[0]
+            if with_views:
+                views.finish(conn, log=log)
         # The reads above opened a transaction on this connection, so the block's
         # load_rows ran as savepoints inside it. Only this commit makes the publish
         # real: without it, ./wbg_portfolio run's publish stage prints its counts and the

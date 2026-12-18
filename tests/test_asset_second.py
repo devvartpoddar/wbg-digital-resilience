@@ -11,7 +11,8 @@ from wbg_portfolio.decide import asset_map
 from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import corpus_tables
+from wbg_portfolio.publish import postgres
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide import second_look
 
@@ -147,8 +148,8 @@ def test_the_levels_and_kinds_reach_unit_assets(pg, corpus, fake_chat, fake_mode
                                  '{"answer": "backbone"}' if "backbone" in p else '{"answer": "mast"}')
     second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
     second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     rows = {(u, a): (st, lvl, p) for u, a, st, lvl, p in db.rows(
         pg, f"SELECT unit_id, asset_id, subtype_id, asset_level, probability FROM {db.SCHEMA}.unit_assets "

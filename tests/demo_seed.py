@@ -9,7 +9,7 @@ rows), and no document text is used. The measures, their types, the assets and t
 the flags are the real label files, so the dashboard shows the real names and definitions.
 
 The tables the pipeline publishes are written directly with the pipeline's own loader
-(load_pg.load_rows) and the real views are then built over them (load_pg.finish), so the
+(postgres.load_rows) and the real views are then built over them (views.finish), so the
 reader (src/wbg_portfolio/reader/app.py) and the views are exactly the real ones. The schema is
 dropped and rebuilt on every run (never `wbg`); its store schema (<schema>_store) is created
 empty and never dropped. No model is called and nothing leaves the database.
@@ -28,7 +28,10 @@ from collections import defaultdict
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 from wbg_portfolio.shared import db  # noqa: E402
-from wbg_portfolio.publish import load_pg  # noqa: E402
+from wbg_portfolio.publish import corpus_tables  # noqa: E402
+from wbg_portfolio.publish import postgres  # noqa: E402
+from wbg_portfolio.publish import tables  # noqa: E402
+from wbg_portfolio.publish import views  # noqa: E402
 
 ANCHOR = datetime.date(2026, 11, 20)          # "today" of the invented data
 CLIMATE = "climate"
@@ -205,14 +208,14 @@ class Demo:
         self.rng = random.Random(seed)
         self.n_projects = n_projects
         self.t = defaultdict(list)
-        self.measures = [r for r in load_pg.label_rows() if r["label_set"] != "assets" and r["active"]]
-        self.assets = [r for r in load_pg.label_rows() if r["label_set"] == "assets"]
+        self.measures = [r for r in tables.label_rows() if r["label_set"] != "assets" and r["active"]]
+        self.assets = [r for r in tables.label_rows() if r["label_set"] == "assets"]
         self.subtypes = defaultdict(list)
-        for s in load_pg.subtype_rows():
+        for s in tables.subtype_rows():
             if s["active"]:
                 self.subtypes[s["asset_id"]].append(s["subtype_id"])
         self.types = defaultdict(list)                       # measure -> [(type_id, type_name)]
-        self.type_rows = load_pg.type_rows("/nonexistent")
+        self.type_rows = tables.type_rows("/nonexistent")
         for r in self.type_rows:
             self.types[r["label_set"]].append((r["type_id"], r["type_name"]))
         for m, (slug, name) in OTH_TYPES.items():
@@ -637,10 +640,10 @@ class Demo:
     def finish_tables(self):
         rng = self.rng
         t = self.t
-        t["labels"] = load_pg.label_rows()
+        t["labels"] = tables.label_rows()
         t["measure_types"] = self.type_rows
-        t["asset_subtypes"] = load_pg.subtype_rows()
-        t["flags"] = load_pg.flag_rows()
+        t["asset_subtypes"] = tables.subtype_rows()
+        t["flags"] = tables.flag_rows()
         for m in self.measures:
             ms = m["label_set"]
             t["measure_quality"].append({"label_set": ms, "version": m["version"], "question_sha256": sha("q" + ms),
@@ -674,11 +677,11 @@ def columns():
              "name_key", "cost_usd_m", "cost_before_usd_m", "action", "page"]
     return {"projects": projects.COLS, "documents": docs, "paragraphs": paras, "components": comps,
             "packages": cp.PACKAGE_COLS, "notices": cp.NOTICE_COLS, "awards": cp.AWARD_COLS,
-            "paragraph_projects": ["paragraph_id", "project_id", "doc_id"], "search_units": load_pg.SEARCH_UNIT_COLS,
-            "search_paragraphs": load_pg.ROLLUP_COLS, "data_release": ["release_id", "commit", "code_dirty", "loaded_at",
+            "paragraph_projects": ["paragraph_id", "project_id", "doc_id"], "search_units": corpus_tables.SEARCH_UNIT_COLS,
+            "search_paragraphs": corpus_tables.ROLLUP_COLS, "data_release": ["release_id", "commit", "code_dirty", "loaded_at",
                                                                         "appraisal_fetched_date", "procurement_fetched_date",
                                                                         "projects_fetched_date"],
-            **load_pg.DECISION_TABLES}
+            **tables.DECISION_TABLES}
 
 
 def publish(conn, demo, log=print):
@@ -688,15 +691,15 @@ def publish(conn, demo, log=print):
         raise SystemExit(f"refusing to rebuild schema {schema}: the demo writes only its own schema")
     cols = columns()
     db.ensure(conn)
-    with load_pg.transaction(conn):
+    with postgres.transaction(conn):
         conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-        load_pg.prepare(conn)
+        tables.prepare(conn)
         for table, names in cols.items():
-            n, bad = load_pg.load_rows(conn, table, names, demo.t.get(table, []), "demo")
+            n, bad = postgres.load_rows(conn, table, names, demo.t.get(table, []), "demo")
             if bad:
                 raise SystemExit(f"{table}: values that did not parse: {bad}")
             log(f"  {table:<26} {n:>7} rows")
-        load_pg.finish(conn, log=log)
+        views.finish(conn, log=log)
 
 
 def check(conn, log=print):

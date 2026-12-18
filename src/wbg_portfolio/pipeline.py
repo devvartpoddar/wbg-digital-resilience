@@ -363,7 +363,7 @@ def bring_up_to_date(sel=None, update=False, data=None, fetch=True, refresh_proj
     record["load_pending"] = True
     state.save(data, record)
     run_file("publish/release.py", data=data)
-    run_file("publish/load_pg.py", data=data)
+    run_file("publish/corpus_tables.py", data=data)
     record.pop("load_pending", None)
     state.save(data, record)
     return ran or ["load"]

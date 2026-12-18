@@ -48,8 +48,9 @@ def test_an_unscoped_run_asks_every_included_sentence_and_publishes(pg, corpus, 
     n = db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.scores WHERE label_set = 'cra' AND kind = 'measure'")[0]
     assert n >= 1
     assert c.scope_note().startswith("scope: 4 sentence(s) in scope") and "0 left out" in c.scope_note()
-    from wbg_portfolio.publish import load_pg
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    from wbg_portfolio.publish import corpus_tables
+    from wbg_portfolio.publish import postgres
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings")[0] > 0

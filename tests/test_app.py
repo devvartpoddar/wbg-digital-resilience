@@ -5,7 +5,8 @@ import pandas as pd
 from wbg_portfolio.reader import app
 from wbg_portfolio.shared import db
 from wbg_portfolio.publish import tables
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import corpus_tables
+from wbg_portfolio.publish import postgres
 
 from test_decide import run_all
 
@@ -19,8 +20,8 @@ def _q(pg):
 
 def _published(pg, corpus):
     c = run_all(pg, corpus)
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     return _q(pg)
 

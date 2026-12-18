@@ -56,7 +56,7 @@ def test_publish_after_a_stopped_step_does_not_mix_old_and_new_answers(pg, corpu
     c = first_pass(pg, corpus, 0.95, units=(0, 1))
     funnel.run(pg, corpus, "assets", corpus=c, api_key="k", **QUIET)
     looks(pg, corpus, c, ["cra"])
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None, views=False)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None, with_views=False)
     before = {u: d for u, d in db.rows(pg, f"SELECT unit_id, is_digital FROM {db.SCHEMA}.measure_findings")}
     assert any(before.values())
     stale = sorted(u for u, d in before.items() if d)[0]
@@ -65,7 +65,7 @@ def test_publish_after_a_stopped_step_does_not_mix_old_and_new_answers(pg, corpu
                (Q.sha(OLD_Q), stale))
     pg.commit()
     logged = []
-    tables.publish(pg, corpus, corpus=c, log=logged.append, views=False)
+    tables.publish(pg, corpus, corpus=c, log=logged.append, with_views=False)
     after = {u: (d, k) for u, d, k in db.rows(
         pg, f"SELECT unit_id, is_digital, is_committed FROM {db.SCHEMA}.measure_findings")}
     assert after[stale] == (False, False)

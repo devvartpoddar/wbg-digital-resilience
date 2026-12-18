@@ -1,7 +1,7 @@
 """What the Postgres copy looks like to a person or an app reading it.
 
 The CSV tables are the source and keep their column names; the loader
-(src/wbg_portfolio/publish/load_pg.py) renames and types columns on the way in, from this one
+(src/wbg_portfolio/publish/postgres.py) renames and types columns on the way in, from this one
 specification, and writes a comment on every table and column. The
 rules:
 

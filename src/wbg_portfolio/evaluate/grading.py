@@ -810,13 +810,13 @@ def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
                                     "sheet": "evaluation" if des == "eval" else "training", "graded_units": len(rs),
                                     "precision": p, "recall": r, "evaluated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                                     "report_path": "data/reports/evaluate.md", "scope": "measure"})
-    from wbg_portfolio.publish import load_pg
+    from wbg_portfolio.publish import tables
     if measures_failed:
         # Replacing with nothing would delete the published figures: keep them, and say so.
         log("evaluate: the measure evaluation failed (see the report); measure_quality is left as it was")
     else:
         with conn.transaction():
-            load_pg.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
+            tables.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
         conn.commit()
     out = where(data, "reports", "evaluate.md")
     os.makedirs(os.path.dirname(out), exist_ok=True)

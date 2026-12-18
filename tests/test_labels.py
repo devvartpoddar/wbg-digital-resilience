@@ -91,8 +91,8 @@ def test_a_merge_into_an_unknown_or_merged_type_is_refused(tmp_path):
 
 
 def test_definition_rows_copy_every_phrase_pattern_and_grade():
-    from wbg_portfolio.publish import load_pg
-    queries, patterns, scale = load_pg.definition_rows()
+    from wbg_portfolio.publish import tables
+    queries, patterns, scale = tables.definition_rows()
     sets = set(labels.label_sets())
     assert {r["label_set"] for r in scale} == sets
     assert all("{name}" not in r["description"] and len(r["file_sha256"]) == 64 for r in scale)

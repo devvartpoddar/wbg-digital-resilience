@@ -15,7 +15,8 @@ from wbg_portfolio.decide import asset_map
 from wbg_portfolio.decide import links
 from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import corpus_tables
+from wbg_portfolio.publish import postgres
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide import second_look
@@ -362,8 +363,8 @@ def test_loosening_band_context_counts_the_newly_committed_sentences_with_no_mod
     n_model, n_chat = len(fake_model), len(fake_chat.calls)
     assert committed(pg, c)[u0] == (True, False)
     assert kept.committed_digital_units(pg, c, ["cra"]) == [u0]
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed AND is_digital")[0] == 1
     assert second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1                      # all from the store
@@ -398,8 +399,8 @@ def test_publish_carries_the_new_columns_and_keeps_the_not_digital_out_of_the_co
     types.types(pg, corpus, c, "cra", api_key="k", **QUIET)
     second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     second_look.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET)
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     logged = []
     tables.publish(pg, corpus, corpus=c, log=logged.append)
     rows = {r[0]: r for r in db.rows(
@@ -422,8 +423,8 @@ def test_publish_carries_the_new_columns_and_keeps_the_not_digital_out_of_the_co
 def test_a_published_schema_that_still_has_the_old_column_publishes_again(pg, corpus, fake_chat, fake_model):
     c = first_pass(pg, corpus, 0.6)
     look(pg, corpus, c, "cra")
-    with load_pg.transaction(pg):
-        load_pg.load(pg, corpus, log=lambda *_: None)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     pg.execute(f"ALTER TABLE {db.SCHEMA}.measure_findings ADD COLUMN decided_by text")
     pg.commit()
@@ -437,7 +438,7 @@ def test_a_published_schema_that_still_has_the_old_column_publishes_again(pg, co
 def test_publish_says_how_many_pairs_wait_for_a_second_look(pg, corpus, fake_model):
     c = first_pass(pg, corpus, 0.6)
     logged = []
-    tables.publish(pg, corpus, corpus=c, log=logged.append, views=False)
+    tables.publish(pg, corpus, corpus=c, log=logged.append, with_views=False)
     assert any("waiting for a second look" in line for line in logged)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed")[0] == 0
 

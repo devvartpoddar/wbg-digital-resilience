@@ -12,7 +12,8 @@ from wbg_portfolio.shared import openrouter
 from wbg_portfolio import cli, pipeline
 from wbg_portfolio.shared import selection
 from wbg_portfolio.shared import db
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import corpus_tables
+from wbg_portfolio.publish import postgres
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.search import score
 
@@ -82,8 +83,8 @@ def test_a_full_run_from_classify_to_publish_fills_every_new_table_and_view(sche
     default = fake_chat.reply
     fake_chat.reply = lambda p: ('{"labels": ["fiber"]}'
                                  if "Which digital asset" in p and "fibre backbone" in p else default(p))
-    with load_pg.transaction(schema):
-        load_pg.load(schema, corpus, log=lambda *_: None)
+    with postgres.transaction(schema):
+        corpus_tables.load(schema, corpus, log=lambda *_: None)
     assert run(corpus, "--from", "classify", "--to", "publish", "--max-spend", "1") == 0
     out = capsys.readouterr().out
     for stage in ("classify", "measure", "link", "publish"):
@@ -146,8 +147,8 @@ def test_a_dry_run_asks_nothing_prints_estimates_and_writes_nothing(schema, wide
 
 def test_a_dry_run_after_a_run_still_asks_nothing(schema, wide, fake_model, fake_chat, capsys):
     corpus = wide
-    with load_pg.transaction(schema):
-        load_pg.load(schema, corpus, log=lambda *_: None)
+    with postgres.transaction(schema):
+        corpus_tables.load(schema, corpus, log=lambda *_: None)
     assert run(corpus, "--from", "classify", "--to", "link", "--max-spend", "1") == 0
     schema.commit()
     n_model, n_chat = len(fake_model), len(fake_chat.calls)
@@ -162,8 +163,8 @@ def test_a_run_for_one_project_asks_for_that_project_only_and_honours_the_cap(sc
     corpus = wide
     monkeypatch.setenv("WBG_PUBLISH_SCOPED", "1")
     monkeypatch.setattr(cli, "_sel", lambda args: selection.Selection([{"project_id": "P1"}], "test"))
-    with load_pg.transaction(schema):
-        load_pg.load(schema, corpus, log=lambda *_: None)
+    with postgres.transaction(schema):
+        corpus_tables.load(schema, corpus, log=lambda *_: None)
     assert run(corpus, "--from", "classify", "--to", "publish", "--project", "P1", "--max-spend", "1") == 0
     schema.commit()
     assert rows(schema, "SELECT count(*) FROM {S}.commitments")[0][0] > 0
@@ -221,8 +222,8 @@ def test_a_run_into_another_schema_over_the_live_store_leaves_the_live_schema_un
         db.ensure(conn)
         conn.execute(f"CREATE SCHEMA IF NOT EXISTS {a}")
         conn.commit()
-        with load_pg.transaction(conn):
-            load_pg.load(conn, corpus, log=lambda *_: None)
+        with postgres.transaction(conn):
+            corpus_tables.load(conn, corpus, log=lambda *_: None)
         assert run(corpus, "--from", "classify", "--to", "publish", "--max-spend", "1") == 0
         conn.commit()
         before = snapshot(conn, a)
@@ -238,8 +239,8 @@ def test_a_run_into_another_schema_over_the_live_store_leaves_the_live_schema_un
         monkeypatch.setenv("WBG_STORE", store_a)
         conn.execute(f"CREATE SCHEMA IF NOT EXISTS {b}")
         conn.commit()
-        with load_pg.transaction(conn):
-            load_pg.load(conn, corpus, log=lambda *_: None)
+        with postgres.transaction(conn):
+            corpus_tables.load(conn, corpus, log=lambda *_: None)
         assert run(corpus, "--from", "classify", "--to", "publish", "--max-spend", "1") == 0
         conn.commit()
         assert (len(fake_model), len(fake_chat.calls)) == (n_model, n_chat)     # every answer was in A's store
@@ -334,8 +335,8 @@ def _fresh(conn, monkeypatch, corpus):
     db.ensure(conn)
     conn.execute(f"CREATE SCHEMA IF NOT EXISTS {name}")
     conn.commit()
-    with load_pg.transaction(conn):
-        load_pg.load(conn, corpus, log=lambda *_: None)
+    with postgres.transaction(conn):
+        corpus_tables.load(conn, corpus, log=lambda *_: None)
     conn.commit()
     return name
 
@@ -383,19 +384,19 @@ def test_a_run_killed_in_any_stage_and_started_again_asks_nothing_twice_and_publ
         made.append(name)
         assert run(corpus, *args[:-2], "--to", "link", *args[-2:]) == 0
         conn.commit()
-        real, calls = load_pg.load_rows, []
+        real, calls = postgres.load_rows, []
 
         def dies_on_the_third_table(*a, **kw):
             calls.append(1)
             if len(calls) == 3:
                 raise KeyboardInterrupt("killed")
             return real(*a, **kw)
-        monkeypatch.setattr(load_pg, "load_rows", dies_on_the_third_table)
+        monkeypatch.setattr(postgres, "load_rows", dies_on_the_third_table)
         with pytest.raises(KeyboardInterrupt):
             run(corpus, *args)
         conn.rollback()
         k.restart()
-        monkeypatch.setattr(load_pg, "load_rows", real)
+        monkeypatch.setattr(postgres, "load_rows", real)
         k.answered.clear()
         assert run(corpus, *args) == 0 and k.answered == []
         conn.commit()

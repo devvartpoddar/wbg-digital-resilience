@@ -6,7 +6,7 @@ import pytest
 
 import demo_seed
 from wbg_portfolio.shared import db
-from wbg_portfolio.publish import load_pg
+from wbg_portfolio.publish import views
 
 STAND_IN = """
 CREATE FUNCTION {s}.cosdist(a float8[], b float8[]) RETURNS float8 LANGUAGE sql IMMUTABLE AS
@@ -20,7 +20,7 @@ CREATE OPERATOR {s}.<=> (LEFTARG = float8[], RIGHTARG = float8[], FUNCTION = {s}
 def demo(pg, monkeypatch):
     s = db.SCHEMA
     has_vector = db.one(pg, "SELECT count(*) FROM pg_extension WHERE extname = 'vector'")[0] > 0
-    finish = load_pg.finish
+    finish = views.finish
 
     def with_vectors(conn, log=print):
         typ = "vector(3)" if has_vector else "float8[]"
@@ -36,7 +36,7 @@ def demo(pg, monkeypatch):
                   FROM {s}.measure_findings f JOIN {s}.paragraph_projects pp USING (paragraph_id)
                   ORDER BY f.unit_id, f.label_set, pp.project_id) x""")
         return finish(conn, log=log)
-    monkeypatch.setattr(load_pg, "finish", with_vectors)
+    monkeypatch.setattr(views, "finish", with_vectors)
     logged = []
     demo_seed.publish(pg, demo_seed.Demo(seed=3, n_projects=14).build().finish_tables(), log=logged.append)
     pg.commit()
