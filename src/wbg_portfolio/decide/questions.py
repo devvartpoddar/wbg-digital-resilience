@@ -17,7 +17,7 @@ import os
 import numpy
 
 from wbg_portfolio.shared import labels
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.paths import where
 
 from wbg_portfolio.shared.paths import REPO as ROOT
@@ -438,7 +438,7 @@ def score(answer, fit=False):
     total = sum(probs.values()) or 1.0
     if fit:
         return probs.get(len(FIT_SCALE) - 1, 0.0) / total
-    return sum(probs.get(g, 0.0) for g in panel.grades()) / total
+    return sum(probs.get(g, 0.0) for g in control_panel.grades()) / total
 
 
 # ------------------------------------------------------------------- states
@@ -480,7 +480,7 @@ class Corpus:
         from wbg_portfolio.search import units
         self.data = data
         self.included = set(included) if included is not None else included_projects()
-        self.context = str(panel.require("ask.context"))
+        self.context = str(control_panel.require("ask.context"))
         with open(where(data, "embeddings", "sentence_index.csv"), newline="", encoding="utf-8") as fh:
             self.index = list(csv.DictReader(fh))
         self.row_of = {r["unit_id"]: i for i, r in enumerate(self.index)}
@@ -574,7 +574,7 @@ class Corpus:
         (in_context). state() is not changed: a first-pass answer already stored stays what it was."""
         state = self.state(unit_id)
         state.pop("paragraph", None)
-        state["context"] = self.paragraph_window(unit_id, int(panel.require("second.context_chars")))
+        state["context"] = self.paragraph_window(unit_id, int(control_panel.require("second.context_chars")))
         return state
 
     def chat_state(self, unit_id):

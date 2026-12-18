@@ -14,7 +14,7 @@ import numpy
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
-from wbg_portfolio.shared import openrouter as api  # noqa: E402
+from wbg_portfolio.shared import openrouter  # noqa: E402
 from wbg_portfolio.search import embed as E  # noqa: E402
 
 DIM = 8
@@ -49,8 +49,8 @@ class _NoNetwork:
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    monkeypatch.setattr(api, "requests", _NoNetwork())
-    monkeypatch.setenv(api.KEY_VAR, FAKE_KEY)
+    monkeypatch.setattr(openrouter, "requests", _NoNetwork())
+    monkeypatch.setenv(openrouter.KEY_VAR, FAKE_KEY)
 
 
 # ------------------------------------------------------------- the fixtures
@@ -363,12 +363,12 @@ def test_a_changed_clean_file_aborts_the_run(corpus, monkeypatch):
 
 
 def test_missing_key_aborts_before_any_request(corpus, monkeypatch):
-    monkeypatch.delenv(api.KEY_VAR, raising=False)
-    monkeypatch.setattr(api, "main_checkout", lambda: str(corpus))
+    monkeypatch.delenv(openrouter.KEY_VAR, raising=False)
+    monkeypatch.setattr(openrouter, "main_checkout", lambda: str(corpus))
     stub = Stub()
     with pytest.raises(SystemExit) as exc:
         run(corpus, stub, monkeypatch)
-    assert api.KEY_VAR in str(exc.value)
+    assert openrouter.KEY_VAR in str(exc.value)
     assert stub.calls == []
 
 
@@ -484,9 +484,9 @@ def test_a_partly_stored_chunk_is_not_paid_for_twice(corpus, monkeypatch):
 
 def test_a_world_readable_key_file_is_refused(corpus, monkeypatch, tmp_path):
     """A credential left readable by others stops the run before it is used."""
-    monkeypatch.delenv(api.KEY_VAR, raising=False)
-    monkeypatch.setattr(api, "main_checkout", lambda: str(tmp_path))
-    path = tmp_path / api.KEY_FILE
+    monkeypatch.delenv(openrouter.KEY_VAR, raising=False)
+    monkeypatch.setattr(openrouter, "main_checkout", lambda: str(tmp_path))
+    path = tmp_path / openrouter.KEY_FILE
     path.parent.mkdir()
     path.write_text(FAKE_KEY)
     os.chmod(path, 0o644)
@@ -518,8 +518,8 @@ def test_the_embeddings_request_pins_the_provider_and_retries_by_status(monkeypa
         def request(self, method, url, **kw):
             sent.append((method, url, kw["json"]))
             return answers.pop(0)
-    monkeypatch.setattr(api, "requests", Net())
-    monkeypatch.setattr(api.time, "sleep", lambda s: None)
+    monkeypatch.setattr(openrouter, "requests", Net())
+    monkeypatch.setattr(openrouter.time, "sleep", lambda s: None)
     vecs, meta = E.embed_texts(["a"], model=MODEL, api_key=FAKE_KEY, dimensions=DIM)
     assert vecs == [[1.0]] and meta["tokens"] == 3 and len(sent) == 2
     assert sent[0][1] == E.DEFAULT_BASE + "/embeddings"
@@ -563,16 +563,16 @@ def test_only_paragraphs_marked_for_the_model_are_embedded(tmp_path, monkeypatch
 
 def test_the_key_is_read_from_the_project_key_file_when_the_variable_is_unset(
         tmp_path, monkeypatch):
-    monkeypatch.delenv(api.KEY_VAR, raising=False)
-    monkeypatch.setattr(api, "main_checkout", lambda: str(tmp_path))
-    path = tmp_path / api.KEY_FILE
+    monkeypatch.delenv(openrouter.KEY_VAR, raising=False)
+    monkeypatch.setattr(openrouter, "main_checkout", lambda: str(tmp_path))
+    path = tmp_path / openrouter.KEY_FILE
     path.parent.mkdir()
     path.write_text("sk-test\n")
     os.chmod(path, 0o600)
-    assert api.key() == "sk-test"
+    assert openrouter.key() == "sk-test"
     os.chmod(path, 0o644)
     with pytest.raises(SystemExit):
-        api.key()          # readable beyond its owner: refused
+        openrouter.key()          # readable beyond its owner: refused
 
 
 def test_a_list_item_is_embedded_with_its_lead_in(tmp_path):
@@ -596,7 +596,7 @@ def test_the_cap_stops_embedding_before_a_request_and_the_ledger_holds_what_was_
     monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000000001")
     stub = Stub()
-    with pytest.raises(api.CapReached):
+    with pytest.raises(openrouter.CapReached):
         run(corpus, stub, monkeypatch)
     assert stub.calls == []
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "1")

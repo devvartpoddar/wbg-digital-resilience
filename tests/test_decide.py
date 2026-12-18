@@ -6,20 +6,20 @@ from wbg_portfolio.decide import decide
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import load_pg
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.decide import second_look as second
+from wbg_portfolio.decide import second_look
 
 
 def run_all(pg, corpus, log=lambda *_: None):
     c = Q.Corpus(corpus)
     funnel.run(pg, corpus, "assets", corpus=c, api_key="k", log=log)
     funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=log)
-    second.digital(pg, corpus, c, ["cra"], api_key="k", log=log)
-    second.measure_second(pg, corpus, c, "cra", api_key="k", log=log)
-    for step in (second.policy, second.asset_second, second.asset_subtype):
+    second_look.digital(pg, corpus, c, ["cra"], api_key="k", log=log)
+    second_look.measure_second(pg, corpus, c, "cra", api_key="k", log=log)
+    for step in (second_look.policy, second_look.asset_second, second_look.asset_subtype):
         step(pg, corpus, c, ["cra"], api_key="k", log=log)
     checks.types(pg, corpus, c, "cra", api_key="k", log=log)
     checks.package_assets(pg, corpus, c, api_key="k", log=log)
-    second.package_asset_second(pg, corpus, c, ["cra"], api_key="k", log=log)
+    second_look.package_asset_second(pg, corpus, c, ["cra"], api_key="k", log=log)
     checks.package_measure(pg, corpus, c, ["cra"], api_key="k", log=log)
     return c
 
@@ -70,9 +70,9 @@ def test_publish_writes_the_decision_tables_and_the_views_build(pg, corpus, fake
 def test_a_moved_threshold_is_a_publish_not_a_run(pg, corpus, fake_model, fake_chat, monkeypatch):
     c = run_all(pg, corpus)
     n = len(fake_model)
-    from wbg_portfolio.shared import control_panel as panel
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "band.second_grade": 4})
+    from wbg_portfolio.shared import control_panel
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.second_grade": 4})
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
     decide.publish(pg, corpus, corpus=c, log=lambda *_: None, views=False)

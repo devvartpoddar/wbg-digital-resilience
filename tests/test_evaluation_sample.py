@@ -10,8 +10,8 @@ import pytest
 
 from wbg_portfolio.decide import chat
 from wbg_portfolio.decide import decide
-from wbg_portfolio.evaluate import sample as sampling
-from wbg_portfolio.evaluate import tune as tuning
+from wbg_portfolio.evaluate import sample
+from wbg_portfolio.evaluate import tune
 from wbg_portfolio.evaluate import graders as G
 from wbg_portfolio.decide import questions as Q
 
@@ -32,41 +32,41 @@ def population(n_projects=60, seed=0):
         dig = rng.random() if first >= 0.5 else None
         proj = "BIG" if i % 7 == 0 else f"P{rng.randrange(n_projects)}"
         out.append({"key": f"{m}|u{i}", "group": m, "project": proj,
-                    "region": sampling.measure_region(first, ctx, grade, dig), "first": first})
+                    "region": sample.measure_region(first, ctx, grade, dig), "first": first})
     return out
 
 
 def test_pi_is_between_zero_and_one_the_minimum_and_the_cap_hold():
     units = population()
-    short = sampling.chances(units, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN, group="group")
+    short = sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
     assert all(0 < u["pi"] <= 1 for u in units)
     total = sum(u["pi"] for u in units)
     by_p = Counter()
     for u in units:
         by_p[u["project"]] += u["pi"]
-    assert max(by_p.values()) <= sampling.PROJECT_CAP * total * 1.0001
+    assert max(by_p.values()) <= sample.PROJECT_CAP * total * 1.0001
     by_m = Counter()
     n_m = Counter()
     for u in units:
-        if u["region"] not in sampling.NOT_RAISED:
+        if u["region"] not in sample.NOT_RAISED:
             by_m[u["group"]] += u["pi"]
             n_m[u["group"]] += 1
     for m, e in by_m.items():
-        assert e >= sampling.MEASURE_MIN - 0.5 or m in short or n_m[m] < sampling.MEASURE_MIN
+        assert e >= sample.MEASURE_MIN - 0.5 or m in short or n_m[m] < sample.MEASURE_MIN
     assert "rare" in by_m and by_m["rare"] == pytest.approx(min(n_m["rare"], 25), abs=1)
 
 
 def test_the_draw_is_deterministic_and_matches_the_expected_count():
     units = population()
-    sampling.chances(units, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN, group="group")
-    a = sampling.drawn(units, 7, "measure")
-    b = sampling.drawn(units, 7, "measure")
+    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    a = sample.drawn(units, 7, "measure")
+    b = sample.drawn(units, 7, "measure")
     assert [u["key"] for u in a] == [u["key"] for u in b]
-    assert [u["key"] for u in sampling.drawn(units, 8, "measure")] != [u["key"] for u in a]
+    assert [u["key"] for u in sample.drawn(units, 8, "measure")] != [u["key"] for u in a]
     e = sum(u["pi"] for u in units)
     sd = sum(u["pi"] * (1 - u["pi"]) for u in units) ** 0.5
     for seed in range(5):
-        assert abs(len(sampling.drawn(units, seed, "measure")) - e) < 4 * sd
+        assert abs(len(sample.drawn(units, seed, "measure")) - e) < 4 * sd
     # per region too
     by = Counter(u["region"] for u in a)
     for r in set(u["region"] for u in units):
@@ -77,10 +77,10 @@ def test_the_draw_is_deterministic_and_matches_the_expected_count():
 
 def test_the_tuning_split_is_independent_of_inclusion():
     units = population()
-    sampling.chances(units, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN, group="group")
-    got = [u for s in range(6) for u in sampling.drawn(units, s, "measure")]
+    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    got = [u for s in range(6) for u in sample.drawn(units, s, "measure")]
     share = sum(u["set"] == "tuning" for u in got) / len(got)
-    assert abs(share - sampling.TUNING) < 0.03
+    assert abs(share - sample.TUNING) < 0.03
     hi = [u for u in got if u["pi"] >= 0.05]
     lo = [u for u in got if u["pi"] < 0.05]
     assert abs(sum(u["set"] == "tuning" for u in hi) / len(hi) - sum(u["set"] == "tuning" for u in lo) / len(lo)) < 0.06
@@ -88,7 +88,7 @@ def test_the_tuning_split_is_independent_of_inclusion():
 
 def test_horvitz_thompson_recovers_known_rates_over_many_seeds():
     units = population()
-    sampling.chances(units, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN, group="group")
+    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
     rng = random.Random(3)
     for u in units:                                  # the truth: right more often at higher first scores
         u["right"] = rng.random() < (0.05 + 0.9 * u["first"])
@@ -97,17 +97,17 @@ def test_horvitz_thompson_recovers_known_rates_over_many_seeds():
     true_total = sum(u["right"] for u in units)
     est_p, est_total = [], []
     for s in range(150):
-        d = sampling.drawn(units, s, "measure")
-        f = tuning.Frame(d)
+        d = sample.drawn(units, s, "measure")
+        f = tune.Frame(d)
         kept = f.col(lambda r: r["kept"])
         right = f.col(lambda r: r["right"])
         est_p.append(f.ratio(kept * right, kept))
         est_total.append(float(f.w @ right))
     assert numpy.mean(est_p) == pytest.approx(true_p, abs=0.01)
     assert numpy.mean(est_total) == pytest.approx(true_total, rel=0.03)
-    lo, hi = tuning.Frame(sampling.drawn(units, 1, "measure")).boot(
+    lo, hi = tune.Frame(sample.drawn(units, 1, "measure")).boot(
         *(lambda f: (f.col(lambda r: r["kept"]) * f.col(lambda r: r["right"]), f.col(lambda r: r["kept"])))(
-            tuning.Frame(sampling.drawn(units, 1, "measure"))))
+            tune.Frame(sample.drawn(units, 1, "measure"))))
     assert lo <= hi
 
 
@@ -115,21 +115,21 @@ def test_tuning_reads_the_published_rule(monkeypatch):
     calls = []
     real = decide.band_rule
     monkeypatch.setattr(decide, "band_rule", lambda *a: calls.append(a) or real(*a))
-    f = tuning.measure_frame([{"score_first": 0.7, "score_context": 0.8, "second_grade": 3, "digital_p": 0.9,
+    f = tune.measure_frame([{"score_first": 0.7, "score_context": 0.8, "second_grade": 3, "digital_p": 0.9,
                                "weight": 1, "project": "P", "truth": {"lenient": True, "strict": True, "digital": True}}])
-    assert list(tuning.measure_kept(f, {"low": 0.5, "context": 0.7, "second_grade": 2, "digital": 0.5})) == [1.0]
+    assert list(tune.measure_kept(f, {"low": 0.5, "context": 0.7, "second_grade": 2, "digital": 0.5})) == [1.0]
     assert calls and calls[0][3]["context"] == 0.7
 
 
 def test_the_sweep_is_the_one_published_rule_and_nothing_else():
-    grid = tuning._grid()
+    grid = tune._grid()
     assert len(grid) == 3 * 9 * 4 * 4 and all(set(r) == {"low", "context", "second_grade", "digital"} for r in grid)
     assert {r["low"] for r in grid} == {0.5, 0.6, 0.7} and {r["second_grade"] for r in grid} == {0, 1, 2, 3}
     assert {r["context"] for r in grid} == {0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9}
     assert {r["digital"] for r in grid} == {0.3, 0.4, 0.5, 0.6}
-    assert tuning.describe({"low": 0.5, "context": 0.6, "second_grade": 2, "digital": 0.5}) == \
+    assert tune.describe({"low": 0.5, "context": 0.6, "second_grade": 2, "digital": 0.5}) == \
         "low 0.5, mean(first, context) 0.6, grade 2, digital 0.5"
-    assert "band.keep" not in tuning.SETTING_KEYS
+    assert "band.keep" not in tune.SETTING_KEYS
 
 
 def test_the_tuned_rule_is_the_band_rule():
@@ -142,11 +142,11 @@ def test_the_tuned_rule_is_the_band_rule():
         dig = rng.choice([None, rng.random()])
         rows.append({"score_first": first, "score_context": ctx, "second_grade": g, "digital_p": dig, "weight": 1,
                      "project": "P", "truth": {"lenient": True, "strict": False, "digital": True}})
-    f = tuning.measure_frame(rows)
+    f = tune.measure_frame(rows)
     for rule in ({"low": 0.5, "context": 0.6, "second_grade": 2, "digital": 0.5},
                  {"low": 0.6, "context": 0.8, "second_grade": 1, "digital": 0.3}):
         b = dict(rule)
-        got = tuning.measure_kept(f, rule)
+        got = tune.measure_kept(f, rule)
         for r, k in zip(rows, got):
             want = decide.band_rule(r["score_first"], r["score_context"], r["second_grade"], b)[0] and \
                 decide.is_digital(r["digital_p"], rule["digital"])
@@ -198,9 +198,9 @@ def test_component_numbers_are_compared_at_the_top_level_and_the_link_regions_fo
     assert decide.top_component("II. Platforms") == "2"
     assert decide.top_component("IV") == "4"
     assert decide.top_component("") == ""
-    assert sampling.link_region("type_and_component", "same") == "2 same type, same component"
-    assert sampling.link_region("asset", "unknown") == "5 same asset, component unknown"
-    assert sampling.link_region("asset", "different") == "6 same asset, component differs"
+    assert sample.link_region("type_and_component", "same") == "2 same type, same component"
+    assert sample.link_region("asset", "unknown") == "5 same asset, component unknown"
+    assert sample.link_region("asset", "different") == "6 same asset, component differs"
 
 
 def test_the_measure_grade_is_asked_alone_in_the_rulers_words_and_the_rest_in_a_second_request():
@@ -288,13 +288,13 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     from wbg_portfolio.shared import db
     data = corpus
     uids = _publish(pg, data)
-    assert sampling.draw(pg, data, 1, dry_run=True) == {}
-    assert not os.path.exists(sampling.folder(data, 1))
-    rows = sampling.draw(pg, data, 1, log=lambda *_: None)
+    assert sample.draw(pg, data, 1, dry_run=True) == {}
+    assert not os.path.exists(sample.folder(data, 1))
+    rows = sample.draw(pg, data, 1, log=lambda *_: None)
     assert {r["unit_id"] for r in rows["measure"]} == set(uids)            # a tiny population: every pi is 1
     assert all(r["pi"] == 1 and r["set"] in ("tuning", "holdout") for k in rows for r in rows[k])
     with pytest.raises(SystemExit):
-        sampling.draw(pg, data, 1, log=lambda *_: None)                  # a drawn seed is never drawn over
+        sample.draw(pg, data, 1, log=lambda *_: None)                  # a drawn seed is never drawn over
     links = {r["package_id"]: r for r in rows["link"]}
     assert links["P1-1"]["same_type"] and links["P1-1"]["region"] == "2 same type, same component"
     assert links["P1-1"]["commitment_ids"] == ["c1"] and links["P1-1"]["commitment_keys"] == ["asset_type"]
@@ -331,9 +331,9 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     spent = db.one(pg, f"SELECT sum(cost_usd), sum(calls) FROM {db.STORE}.spend")
     assert int(spent[1]) == n
 
-    out, no_truth, _ = tuning.load(pg, data, 1, G.GRADERS)
+    out, no_truth, _ = tune.load(pg, data, 1, G.GRADERS)
     assert not no_truth and all(r["truth"]["lenient"] for r in out["measure"])
-    report = tuning.tune(pg, data, 1, log=lambda *_: None, settings=["band.context=0.65"])
+    report = tune.tune(pg, data, 1, log=lambda *_: None, settings=["band.context=0.65"])
     text = open(report, encoding="utf-8").read() + open(os.path.join(os.path.dirname(report), "holdout_s1.json")).read()
     for uid in uids:
         assert Q.Corpus(data, vectors=False).texts[uid].split("\n")[-1] not in text
@@ -342,7 +342,7 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     if any(r["set"] == "holdout" for r in rows["measure"]):
         assert q == [("cra", "holdout", "overall")]
     calls = len(fake_chat.calls)
-    tuning.tune(pg, data, 1, log=lambda *_: None)                      # tuning asks nothing, any time
+    tune.tune(pg, data, 1, log=lambda *_: None)                      # tuning asks nothing, any time
     assert len(fake_chat.calls) == calls
 
     path = G.export_for_person(data, 1, n=3, log=lambda *_: None)
@@ -369,7 +369,7 @@ def test_the_operating_points():
     pts = [({"t": 0.9}, base), ({"t": 0.85}, {"lenient_precision": 0.91, "lenient_recall_asked": 0.50}),
            ({"t": 0.8}, {"lenient_precision": 0.88, "lenient_recall_asked": 0.60}),
            ({"t": 0.7}, {"lenient_precision": 0.80, "lenient_recall_asked": 0.70})]
-    pf, bal = tuning.operating_points(pts, base, near={"t": 0.9})
+    pf, bal = tune.operating_points(pts, base, near={"t": 0.9})
     assert pf[0] == {"t": 0.85} and bal[0] == {"t": 0.8}
 
 
@@ -393,10 +393,10 @@ def test_a_pair_with_no_digital_truth_is_left_out_of_the_digital_figures():
                              "weight": 1, "project": "P",
                              "truth": {"lenient": True, "strict": True, "digital": dig_truth}}
     rule = {"low": 0.5, "context": 0.6, "second_grade": 2, "digital": 0.5}
-    known = tuning.measure_figures(tuning.measure_frame([row(True), row(False)]), rule)
-    with_unknown = tuning.measure_figures(tuning.measure_frame([row(True), row(False), row(None), row(None)]), rule)
+    known = tune.measure_figures(tune.measure_frame([row(True), row(False)]), rule)
+    with_unknown = tune.measure_figures(tune.measure_frame([row(True), row(False), row(None), row(None)]), rule)
     assert with_unknown["lenient_recall_digital"] == known["lenient_recall_digital"] == 1.0
-    f = tuning.measure_frame([row(True), row(None)])
+    f = tune.measure_frame([row(True), row(None)])
     assert list(f.dig_known) == [1.0, 0.0] and list(f.dig_t) == [1.0, 0.0]
 
 
@@ -409,9 +409,9 @@ def test_a_unit_that_cannot_be_shown_is_left_out_before_the_draw_and_reported(pg
                (uids[0],))
     pg.commit()
     logged = []
-    rows = sampling.draw(pg, corpus, 2, log=logged.append)
+    rows = sample.draw(pg, corpus, 2, log=logged.append)
     assert "X:not-in-this-corpus" not in {r["unit_id"] for r in rows["measure"]}
     assert {r["unit_id"] for r in rows["measure"]} == set(uids)          # every pi still 1: nothing biased low
-    manifest = json.load(open(os.path.join(sampling.folder(corpus, 2), "sample.json")))
+    manifest = json.load(open(os.path.join(sample.folder(corpus, 2), "sample.json")))
     assert manifest["left_out_before_draw"]["measure"] == 1
     assert any("left out of the population before the draw" in line for line in logged)

@@ -4,7 +4,7 @@ skip gates, one row per kind, label set and label in the store
 import json
 
 from wbg_portfolio.shared import db
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 
 
 def write(conn, kind, label_set, specs):
@@ -37,7 +37,7 @@ def gates(conn, label_set, question_shas, search_run, start):
 
 def layers(conn, kind, label_set, question_shas, vector_of):
     """{label_id: posterior.Layer} while posterior.on, else {}."""
-    if not panel.flag("posterior.on"):
+    if not control_panel.flag("posterior.on"):
         return {}
     from wbg_portfolio.decide import posterior
     return {lid: posterior.Layer(spec, vector_of)

@@ -31,10 +31,10 @@ def looks(pg, corpus, c, names):
     """The digital question, then each measure's two second looks: what the band rule needs before a
     first-pass score commits a sentence."""
     import conftest
-    from wbg_portfolio.decide import second_look as second
+    from wbg_portfolio.decide import second_look
     model = conftest.LIVE["model"]       # the fibre sentence and the road read as the measure with the paragraph
     model.also_yes = tuple(model.also_yes) + ("fibre backbone", "road will be widened")
-    second.digital(pg, corpus, c, list(names), api_key="k", **QUIET)
+    second_look.digital(pg, corpus, c, list(names), api_key="k", **QUIET)
     for n in names:
-        second.measure_second(pg, corpus, c, n, api_key="k", **QUIET)
+        second_look.measure_second(pg, corpus, c, n, api_key="k", **QUIET)
     del model[:], conftest.LIVE["chat"].calls[:]      # the setup's own requests are not what a test counts

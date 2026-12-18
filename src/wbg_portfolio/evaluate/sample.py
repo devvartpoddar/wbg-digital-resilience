@@ -30,7 +30,7 @@ import re
 from array import array
 from collections import Counter, defaultdict
 
-from wbg_portfolio.shared import files as common
+from wbg_portfolio.shared import files
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import decide
 from wbg_portfolio.shared import labels
@@ -577,7 +577,7 @@ def load_packages(data):
     of included projects with a description."""
     included = Q.included_projects()
     out = {}
-    for r in common.read_csv(where(data, "procurement", "packages.csv")):
+    for r in files.read_csv(where(data, "procurement", "packages.csv")):
         text = " ".join((r.get("description_clean") or r.get("description") or "").split())
         if r["project_id"] not in included or (r.get("is_placeholder") or "").lower() == "true" or not text:
             continue
@@ -717,7 +717,7 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
             got.append(u)
         rows[kind] = got
     for kind in KINDS:
-        common.write_atomic(path_of(data, seed, kind),
+        files.write_atomic(path_of(data, seed, kind),
                             "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows[kind]))
         sets = Counter(r["set"] for r in rows[kind])
         log(f"check sample: {kind}: {len(rows[kind]):,} drawn ({sets['tuning']:,} tuning, {sets['holdout']:,} "
@@ -730,5 +730,5 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
                 "left_out_before_draw": left_out,
                 "types_chance": q_types,
                 "short_of_minimum": short["measure"]}
-    common.write_atomic(os.path.join(out_dir, "sample.json"), json.dumps(manifest, indent=1, sort_keys=True))
+    files.write_atomic(os.path.join(out_dir, "sample.json"), json.dumps(manifest, indent=1, sort_keys=True))
     return rows

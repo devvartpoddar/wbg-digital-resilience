@@ -1,5 +1,5 @@
 """A translated document is not read when the English version of the same kind is on file (clean.translations)."""
-from wbg_portfolio.prepare import paragraphs as clean
+from wbg_portfolio.prepare import paragraphs
 
 
 def doc(i, projects, kind, lang):
@@ -11,4 +11,4 @@ def test_only_a_translation_with_an_english_twin_of_the_same_kind_is_left_out():
             doc("3", "P2", "pad", "Arabic"),                                   # no English version: read
             doc("4", "P1", "restructuring", "French"),                         # another kind: read
             doc("5", "P3|P1", "pad", "Russian"), doc("6", "P4", "pad", "")]
-    assert clean.translations(docs) == {"2": "1", "5": "1"}
+    assert paragraphs.translations(docs) == {"2": "1", "5": "1"}

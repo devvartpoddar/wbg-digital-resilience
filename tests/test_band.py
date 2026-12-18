@@ -12,16 +12,16 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.decide import decide
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import load_pg
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.decide import second_look as second
+from wbg_portfolio.decide import second_look
 
 
 def look(pg, corpus, c, name, **kw):
     """The measure's second look, after the digital question (which decides which sentences are asked)."""
     if not kw.get("dry_run"):
-        second.digital(pg, corpus, c, [name], api_key="k", **QUIET)
-    return second.measure_second(pg, corpus, c, name, **{"api_key": "k", **QUIET, **kw})
+        second_look.digital(pg, corpus, c, [name], api_key="k", **QUIET)
+    return second_look.measure_second(pg, corpus, c, name, **{"api_key": "k", **QUIET, **kw})
 
 GRADE = Q.chat_question("Grade it.", "grade", maximum=3)
 CHOICE = Q.chat_question("Which?", "choice", ["investment", "policy"])
@@ -82,13 +82,13 @@ def test_prose_before_or_after_one_json_object_is_read_from_the_object(text, rep
 def test_reasoning_is_switched_off_in_the_request(pg, fake_chat):
     chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
     assert fake_chat.calls[-1]["reasoning"] == {"enabled": False}
-    assert panel.require("second.reasoning") is False or panel.require("second.reasoning") == False  # noqa: E712
+    assert control_panel.require("second.reasoning") is False or control_panel.require("second.reasoning") == False  # noqa: E712
     assert "reasoning" not in GRADE and "reasoning" not in GRADE["reply"]
 
 
 def test_the_reasoning_setting_decides(pg, fake_chat, monkeypatch):
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "second.reasoning": True})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "second.reasoning": True})
     chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
     assert "reasoning" not in fake_chat.calls[-1]
 
@@ -163,19 +163,19 @@ def test_the_chat_asker_never_updates_or_deletes_an_answer_row(pg, fake_chat):
 
 
 def test_a_request_that_fails_is_counted_and_nothing_is_invented(pg, fake_chat, monkeypatch):
-    from wbg_portfolio.shared import openrouter as api
+    from wbg_portfolio.shared import openrouter
 
     def down(path, b, key, **kw):
-        raise api.Transport("HTTP 503")
-    monkeypatch.setattr(api, "post", down)
+        raise openrouter.Transport("HTTP 503")
+    monkeypatch.setattr(openrouter, "post", down)
     got, st = chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
     assert got == {} and len(st["failures"]) == 1
 
 
 def test_the_spend_cap_stops_a_chat_step_before_it_asks(pg, fake_chat, monkeypatch):
-    from wbg_portfolio.shared import openrouter as api
+    from wbg_portfolio.shared import openrouter
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0000001")
-    with pytest.raises(api.CapReached):
+    with pytest.raises(openrouter.CapReached):
         chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
     assert not fake_chat.calls
 
@@ -191,8 +191,8 @@ def test_the_context_state_adds_the_paragraph_and_the_plain_state_is_unchanged(c
     assert {k: v for k, v in ctx.items() if k != "context"} == plain
     assert ctx["context"].startswith("The project will finance a hazard assessment") and "Floods" in ctx["context"]
     assert c.chat_state(u) == plain
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "second.context_chars": 10})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "second.context_chars": 10})
     # a window shorter than the sentence shows the sentence whole, never its first characters only
     assert c.context_state(u)["context"] == "The project will finance a hazard assessment of tower sites."
 
@@ -215,8 +215,8 @@ B = {"low": 0.5, "context": 0.6, "second_grade": 2}
 def _band_of_these_tests(monkeypatch):
     """These tests are written for a band.context of 0.6; the control panel's value is a setting of
     the live run and moves (0.8 since 1 December 2026)."""
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "band.context": 0.6})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.context": 0.6})
 
 
 @pytest.mark.parametrize("post,ctx,second,expect", [
@@ -300,7 +300,7 @@ def test_a_rerun_with_everything_stored_asks_nothing(pg, corpus, fake_chat, fake
 
 def test_a_dry_run_and_a_scope_with_no_such_project_ask_nothing(pg, corpus, fake_chat, fake_model):
     c = first_pass(pg, corpus, 0.6)
-    second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
+    second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     n = len(fake_model)
     assert look(pg, corpus, c, "cra", dry_run=True) is None
     assert look(pg, corpus, c, "cra", projects=["P9"]) == 0
@@ -311,7 +311,7 @@ def test_a_dry_run_and_a_scope_with_no_such_project_ask_nothing(pg, corpus, fake
 def test_later_stages_ask_about_the_sentences_committed_under_the_band_rule(pg, corpus, fake_chat, fake_model):
     c = first_pass(pg, corpus, 0.6)
     assert checks.committed_at_ask(pg, c, "cra") == []                # in the band, no second look: not asked
-    assert second.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET) == 0   # no digital answer yet: waiting
+    assert second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET) == 0   # no digital answer yet: waiting
     assert checks.committed_at_ask(pg, c, "cra") == []                # nothing asked, nothing committed
     look(pg, corpus, c, "cra")
     assert checks.committed_at_ask(pg, c, "cra") == [c.index[0]["unit_id"]]
@@ -327,7 +327,7 @@ def test_later_stages_ask_about_the_sentences_committed_under_the_band_rule(pg, 
 def test_digital_is_asked_once_per_committed_sentence_and_a_rerun_asks_nothing(pg, corpus, fake_chat, fake_model):
     c = first_pass(pg, corpus, 0.95, units=(0, 2))
     u0, u1 = c.index[0]["unit_id"], c.index[2]["unit_id"]
-    assert second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 2
+    assert second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 2
     asked = [b for b in fake_model if "digital" in json.dumps(b["questions"]).lower()]
     assert len(asked) == 2 and "context" in asked[0]["state"]
     q = list(asked[0]["questions"].values())[0]
@@ -340,7 +340,7 @@ def test_digital_is_asked_once_per_committed_sentence_and_a_rerun_asks_nothing(p
     look(pg, corpus, c, "cra")
     assert decide.committed_digital_units(pg, c, ["cra"]) == [u0]
     n = len(fake_model)
-    second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
+    second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     assert len(fake_model) == n
 
 
@@ -348,13 +348,13 @@ def test_loosening_band_context_counts_the_newly_committed_sentences_with_no_mod
         pg, corpus, fake_chat, fake_model, monkeypatch):
     c = first_pass(pg, corpus, 0.6, units=(0,))
     u0 = c.index[0]["unit_id"]
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "band.context": 1.01})   # nothing passes the look
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.context": 1.01})   # nothing passes the look
     look(pg, corpus, c, "cra")
-    assert second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1           # asked though not committed
+    assert second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1           # asked though not committed
     assert committed(pg, c)[u0] == (False, False)
     assert decide.committed_digital_units(pg, c, ["cra"]) == []
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "band.context": 0.6})    # loosened at publish
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.context": 0.6})    # loosened at publish
     n_model, n_chat = len(fake_model), len(fake_chat.calls)
     assert committed(pg, c)[u0] == (True, False)
     assert decide.committed_digital_units(pg, c, ["cra"]) == [u0]
@@ -362,7 +362,7 @@ def test_loosening_band_context_counts_the_newly_committed_sentences_with_no_mod
         load_pg.load(pg, corpus, log=lambda *_: None)
     decide.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed AND is_digital")[0] == 1
-    assert second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1                      # all from the store
+    assert second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1                      # all from the store
     assert (len(fake_model), len(fake_chat.calls)) == (n_model, n_chat)
 
 
@@ -372,10 +372,10 @@ def test_policy_is_asked_of_committed_digital_sentences_only_and_a_rerun_asks_no
     look(pg, corpus, c, "cra")
     fake_chat.reply = lambda prompt: ('{"answer": "policy"}' if "road" in prompt else '{"answer": "investment"}')
     n = len(fake_chat.calls)
-    assert second.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1
+    assert second_look.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1
     assert len(fake_chat.calls) - n == 1 and decide.instruments(pg) == {u0: "investment"}
     assert "[context]" in fake_chat.prompts()[-1] and "technical assistance to draft a regulation" in fake_chat.prompts()[-1]
-    second.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET)
+    second_look.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     assert len(fake_chat.calls) - n == 1
 
 
@@ -392,8 +392,8 @@ def test_publish_carries_the_new_columns_and_keeps_the_not_digital_out_of_the_co
     assert funnel_assets is not None
     look(pg, corpus, c, "cra")
     checks.types(pg, corpus, c, "cra", api_key="k", **QUIET)
-    second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
-    second.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET)
+    second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
+    second_look.policy(pg, corpus, c, ["cra"], api_key="k", **QUIET)
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
     logged = []
@@ -443,7 +443,7 @@ def test_a_run_of_some_measures_keeps_the_rows_of_the_other_measures_sentences(
         pg, corpus, fake_chat, fake_model, step, kind):
     c = first_pass(pg, corpus, 0.95, units=(0, 2))
     other = "X:other-measures-sentence"
-    run = getattr(second, step)
+    run = getattr(second_look, step)
     look(pg, corpus, c, "cra")           # policy asks only committed, digital sentences
     q = Q.digital_question() if kind == "digital" else Q.policy_question()
     checks.write_scores(pg, kind, kind, [checks._row(kind, kind, kind, other, {"s": 1}, q,
@@ -461,19 +461,19 @@ def test_a_run_of_some_measures_keeps_the_rows_of_the_other_measures_sentences(
 
 def test_every_chat_request_carries_max_tokens(pg, fake_chat):
     chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", **QUIET)
-    assert fake_chat.calls[-1]["max_tokens"] == panel.require("second.max_tokens") == 1000
+    assert fake_chat.calls[-1]["max_tokens"] == control_panel.require("second.max_tokens") == 1000
 
 
 def test_a_response_without_a_cost_is_priced_from_its_tokens_or_the_estimate(pg, fake_chat, monkeypatch):
-    from wbg_portfolio.shared import openrouter as api
-    inner = api.post
+    from wbg_portfolio.shared import openrouter
+    inner = openrouter.post
     seen = {}
 
     def post(path, b, key, **kw):
         r = inner(path, b, key, **kw)
         r["usage"] = seen["usage"]
         return r
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     q, state = GRADE, {"sentence": "one"}
     seen["usage"] = {"prompt_tokens": 1_000_000, "completion_tokens": 2_000_000}      # no cost field
     got, st = chat.ask(pg, [("a", state, q)], stage="t", api_key="k", workers=1, log=lambda *_: None)
@@ -504,8 +504,8 @@ def test_the_estimate_uses_the_prompt_length_and_the_panels_prices(pg, fake_chat
 # ------------------------------------------------ what is asked and what decides
 
 def pin(monkeypatch, **kw):
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), **kw})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), **kw})
 
 
 def test_moving_the_mean_threshold_changes_the_decision_with_no_model_call(pg, corpus, fake_chat, fake_model,
@@ -561,13 +561,13 @@ def test_the_second_look_is_asked_only_for_sentences_the_digital_question_does_n
     u0, u1 = c.index[0]["unit_id"], c.index[2]["unit_id"]
     lines = []
     # no digital answer yet: both wait, nothing is asked, and a dry run says it cannot estimate
-    assert second.measure_second(pg, corpus, c, "cra", api_key="k", log=lines.append) == 0
+    assert second_look.measure_second(pg, corpus, c, "cra", api_key="k", log=lines.append) == 0
     assert "2 waiting for the digital question" in lines[0] and not fake_chat.calls
-    assert second.measure_second(pg, corpus, c, "cra", dry_run=True, log=lines.append) is None
+    assert second_look.measure_second(pg, corpus, c, "cra", dry_run=True, log=lines.append) is None
     assert any("cannot estimate until digital has run" in x for x in lines)
-    second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)       # tower 0.9, road 0.1 (under 0.2)
+    second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)       # tower 0.9, road 0.1 (under 0.2)
     lines.clear()
-    assert second.measure_second(pg, corpus, c, "cra", api_key="k", log=lines.append) == 1
+    assert second_look.measure_second(pg, corpus, c, "cra", api_key="k", log=lines.append) == 1
     assert "1 left out as not digital" in lines[0] and "0 waiting" in lines[0]
     asked = {r[0] for r in db.rows(pg, f"SELECT item_id FROM {db.SCHEMA}.scores WHERE kind = 'measure_ctx'")}
     assert asked == {u0}
@@ -577,13 +577,13 @@ def test_the_second_look_is_asked_only_for_sentences_the_digital_question_does_n
 
 def test_lowering_ask_low_asks_the_newly_included_and_an_ask_low_above_the_floor_fails_loudly(pg, corpus, fake_chat, fake_model,
                                                                              monkeypatch):
-    live = panel.settings
+    live = control_panel.settings
     c = first_pass(pg, corpus, 0.6, units=(0, 2))
-    second.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "digital.ask_low": 0.0})
-    assert second.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET) == 2     # the road is asked too
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "digital.ask_low": 0.3, "digital.floor": 0.2})
+    second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET)
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "digital.ask_low": 0.0})
+    assert second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET) == 2     # the road is asked too
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "digital.ask_low": 0.3, "digital.floor": 0.2})
     with pytest.raises(SystemExit, match="digital.ask_low"):
         decide.digital_floor()
     with pytest.raises(SystemExit, match="digital.ask_low"):
-        second.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET)
+        second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET)

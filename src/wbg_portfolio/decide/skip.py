@@ -6,12 +6,12 @@ then the panel's starting gate applies.
 """
 import math
 
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 
 
 def settings():
-    return {"max_loss": float(panel.require("skip.max_loss")),
-            "min_positives": int(panel.require("skip.min_positives"))}
+    return {"max_loss": float(control_panel.require("skip.max_loss")),
+            "min_positives": int(control_panel.require("skip.min_positives"))}
 
 
 def fit(positives, s=None):

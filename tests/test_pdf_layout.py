@@ -324,12 +324,12 @@ def test_footnotes_read_as_body_text_are_one_unit_each():
 
 
 def test_the_parser_version_follows_the_reading_constants(monkeypatch):
-    from wbg_portfolio.prepare import paragraphs as clean
-    v = clean.parser_version()
-    assert v == clean.parser_version() and v.startswith(clean.PARSER + "-")
+    from wbg_portfolio.prepare import paragraphs
+    v = paragraphs.parser_version()
+    assert v == paragraphs.parser_version() and v.startswith(paragraphs.PARSER + "-")
     assert "/pdfplumber-" in v and "/pdfminer-" in v
     monkeypatch.setattr(PL, "LINE_GAP", PL.LINE_GAP + 0.01)
-    assert clean.parser_version() != v
+    assert paragraphs.parser_version() != v
 
 
 # ------------------------------------------------- text rules (src/wbg_portfolio/text_rules.py)

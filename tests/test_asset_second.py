@@ -12,7 +12,7 @@ from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
 from wbg_portfolio.publish import load_pg
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.decide import second_look as second
+from wbg_portfolio.decide import second_look
 
 NAMES = ["cra"]
 
@@ -20,9 +20,9 @@ NAMES = ["cra"]
 @pytest.fixture
 def only_where_none(monkeypatch):
     """asset.ask_high at asset.floor: the second look is asked only of a sentence with no first-pass asset."""
-    from wbg_portfolio.shared import control_panel as panel
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "asset.ask_high": live()["asset.floor"]})
+    from wbg_portfolio.shared import control_panel
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "asset.ask_high": live()["asset.floor"]})
 
 
 def ready(pg, corpus, fake_chat):
@@ -58,7 +58,7 @@ FIBRE = '{"labels": ["fiber"]}'
 def test_the_second_look_asks_only_sentences_with_no_first_pass_asset(pg, corpus, fake_chat, only_where_none):
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: FIBRE
-    assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
+    assert second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
     assert len(fake_chat.calls) == 1
     prompt = fake_chat.prompts()[0]
     assert "fibre backbone" in prompt and "[context]" in prompt and "[section]" in prompt
@@ -67,17 +67,17 @@ def test_the_second_look_asks_only_sentences_with_no_first_pass_asset(pg, corpus
     row = db.one(pg, f"SELECT item_id, label_id, score, answer FROM {db.SCHEMA}.scores WHERE kind = 'asset_second'")
     assert row[0] == u1 and row[1] == "second" and float(row[2]) == 1 and row[3]["labels"] == ["fiber"]
     # a rerun asks nothing
-    assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1 and len(fake_chat.calls) == 1
+    assert second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1 and len(fake_chat.calls) == 1
 
 
 def test_it_asks_again_only_for_what_is_missing(pg, corpus, fake_chat, only_where_none):
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: '{"labels": []}'
-    second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert len(fake_chat.calls) == 1
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind = 'asset' AND item_id = %s", (u0,))
     pg.commit()
-    second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert len(fake_chat.calls) == 2 and u0 in fake_chat.prompts()[1] or "tower" in fake_chat.prompts()[1]
     assert count(pg, "asset_second") == 2
 
@@ -85,14 +85,14 @@ def test_it_asks_again_only_for_what_is_missing(pg, corpus, fake_chat, only_wher
 def test_an_asset_the_files_do_not_have_is_unreadable_and_never_stored(pg, corpus, fake_chat, only_where_none):
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: json.dumps({"labels": ["cybersecurity", "fiber"]})
-    assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 0
+    assert second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 0
     assert count(pg, "asset_second") == 0 and decide.asset_second_looks(pg) == {}
 
 
 def test_none_is_a_valid_answer_and_an_old_asset_type_answer_reads_as_its_asset(pg, corpus, fake_chat, only_where_none):
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: '{"labels": []}'
-    assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
+    assert second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
     assert decide.asset_second_looks(pg) == {}
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET answer = %s WHERE kind = 'asset_second'",
                (json.dumps({"labels": ["fiber/backbone", "fiber/unspecified"]}),))
@@ -103,40 +103,40 @@ def test_none_is_a_valid_answer_and_an_old_asset_type_answer_reads_as_its_asset(
 def test_a_malformed_reply_is_never_a_yes_and_a_repeated_id_is_read_once(pg, corpus, fake_chat):
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: "fiber"
-    second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert count(pg, "asset_second") == 0 and decide.asset_second_looks(pg) == {}
     fake_chat.reply = lambda p: json.dumps({"labels": ["Fiber", "towers", "fiber"]})
-    assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
+    assert second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
     assert set(map(tuple, decide.asset_second_looks(pg).values())) == {("fiber", "towers")}
 
 
 def test_the_type_is_asked_for_every_asset_that_counts_whichever_look_found_it(pg, corpus, fake_chat, only_where_none):
     c, u0, u1 = ready(pg, corpus, fake_chat)
-    assert second.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # the first pass's asset
+    assert second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # the first pass's asset
     prompt = fake_chat.prompts()[0]
     assert "Which type of Mobile networks is the sentence in the 'sentence' field about?" in prompt
     assert "- mast: Masts: tall masts\n- unspecified: not stated" in prompt          # each type with its definition
     assert decide.asset_types(pg) == {(u0, "towers"): "mast"}
-    second.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert len(fake_chat.calls) == 1
     # the second look finds fibre for the other sentence: its type is asked too
     fake_chat.reply = lambda p: FIBRE if '"labels"' in p else '{"answer": "backbone"}'
-    second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
-    assert second.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
+    second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    assert second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
     assert decide.asset_types(pg) == {(u0, "towers"): "mast", (u1, "fiber"): "backbone"}
     # a type that is not one of the asset's is not stored
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind = 'asset_subtype'")
     pg.execute(f"DELETE FROM {db.STORE}.answers WHERE model = 'anthropic/claude-haiku-5.5'")
     pg.commit()
     fake_chat.reply = lambda p: FIBRE if '"labels"' in p else '{"answer": "mast"}'
-    second.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert decide.asset_types(pg) == {(u0, "towers"): "mast"}
 
 
 def test_nothing_is_asked_on_a_dry_run(pg, corpus, fake_chat):
     c, u0, u1 = ready(pg, corpus, fake_chat)
-    assert second.asset_second(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
-    assert second.asset_subtype(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.asset_second(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.asset_subtype(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
     assert not fake_chat.calls
 
 
@@ -144,8 +144,8 @@ def test_the_levels_and_kinds_reach_unit_assets(pg, corpus, fake_chat, fake_mode
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: (FIBRE if '"labels"' in p else
                                  '{"answer": "backbone"}' if "backbone" in p else '{"answer": "mast"}')
-    second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
-    second.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
     with load_pg.transaction(pg):
         load_pg.load(pg, corpus, log=lambda *_: None)
     decide.publish(pg, corpus, corpus=c, log=lambda *_: None)
@@ -177,17 +177,17 @@ def test_the_asset_second_look_is_asked_also_under_asset_ask_high_and_never_chan
         pg, corpus, fake_chat, fake_model, monkeypatch):
     c, u0, u1 = ready(pg, corpus, fake_chat)
     fake_chat.reply = lambda p: FIBRE
-    from wbg_portfolio.shared import control_panel as panel
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "asset.ask_high": 0.8})   # only where none at the floor
-    assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "asset.ask_high": 1.01})  # every committed digital one
-    assert second.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
+    from wbg_portfolio.shared import control_panel
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "asset.ask_high": 0.8})   # only where none at the floor
+    assert second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "asset.ask_high": 1.01})  # every committed digital one
+    assert second_look.asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
     assert len(fake_chat.calls) == 2                                                    # u1 was not asked again
     own = decide.asset_map(pg, c)
     assert decide.unit_assets(c, own, decide.asset_second_looks(pg))[u0][1][0][0] == "towers"   # first pass wins
     # moving asset.floor up at publish asks nothing: the chat model's opinion is already there
     n = len(fake_chat.calls)
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "asset.floor": 0.99})
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "asset.floor": 0.99})
     lvl = decide.unit_assets(c, own, decide.asset_second_looks(pg))
     assert lvl[u0][1] == [("fiber", None)] and lvl[u0][2] == "second_look" and len(fake_chat.calls) == n

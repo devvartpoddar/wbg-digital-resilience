@@ -16,11 +16,11 @@ from collections import Counter
 
 import numpy
 
-from wbg_portfolio.shared import files as common
+from wbg_portfolio.shared import files
 from wbg_portfolio.decide import decide
 from wbg_portfolio.evaluate import graders as G
 from wbg_portfolio.publish import load_pg
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.paths import where
 
@@ -47,9 +47,9 @@ def current():
     """The settings as the panel reads them now."""
     b = decide.band()
     return {"low": b["low"], "context": b["context"], "second_grade": b["second_grade"],
-            "digital": decide.digital_floor(), "strong_yes": float(panel.require("link.strong_yes")),
-            "types": float(panel.require("floor.types")), "asset": float(panel.require("asset.floor")),
-            "asset_multiple": panel.flag("asset.multiple")}
+            "digital": decide.digital_floor(), "strong_yes": float(control_panel.require("link.strong_yes")),
+            "types": float(control_panel.require("floor.types")), "asset": float(control_panel.require("asset.floor")),
+            "asset_multiple": control_panel.flag("asset.multiple")}
 
 
 SETTING_KEYS = {"band.low": "low", "band.context": "context",
@@ -488,8 +488,8 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
                           f"({int(sl.sum())} graded).", ""]
 
     report = where(data, "reports", f"evaluation_s{seed}.md")
-    common.write_atomic(report, "\n".join(lines) + "\n")
-    common.write_atomic(where(data, "reports", f"holdout_s{seed}.json"),
+    files.write_atomic(report, "\n".join(lines) + "\n")
+    files.write_atomic(where(data, "reports", f"holdout_s{seed}.json"),
                         json.dumps(holdout, indent=1, sort_keys=True, default=str))
     if holdout.get("quality"):
         write_quality(conn, holdout["quality"])

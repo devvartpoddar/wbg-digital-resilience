@@ -6,11 +6,11 @@ import json
 import pytest
 
 from helpers import QUIET, first_pass, looks
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio.decide import checks
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import decide
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 
 GAP = json.dumps({"types": [{"type_id": "audits", "type_name": "Gap audits", "definition": "Audits.", "examples": [1]}]})
@@ -25,10 +25,10 @@ def loop(monkeypatch, fake_chat, corpus):
     """No type reaches the floor on its own. The data folder is the test's, as on the box, so publish
     reads the same OTH file the loop wrote."""
     monkeypatch.setenv("WBG_DATA", corpus)
-    live = panel.settings
+    live = control_panel.settings
     extra = {"types.gaps": True, "types.gap_min_units": 1, "floor.types": 1.01, "floor.ask": 0.99,
              "types.place_rounds": 3, "types.place_use": False}
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), **extra})
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), **extra})
     return fake_chat
 
 
@@ -111,7 +111,7 @@ def test_a_failed_request_leaves_the_file_and_the_rows_as_the_last_run_left_them
 
     def failing(p):
         if PLACE in p and "OTH.drills" in p:
-            raise api.Transport("the provider is down")
+            raise openrouter.Transport("the provider is down")
         return answer(p)
     loop.reply = failing
     assert checks.place_types(pg, corpus, c, "cra", api_key="k", **QUIET) is None
@@ -127,8 +127,8 @@ def test_a_placement_is_published_beside_the_types_and_counts_only_when_switched
     ua = decide.unit_assets(c, decide.asset_map(pg, c), decide.asset_second_looks(pg))
     rows = [r for r in decide.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
     assert rows and all(r["type_placed"] == "OTH.drills" and r["types_yes"] == "" for r in rows)
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "types.place_use": True})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "types.place_use": True})
     rows = [r for r in decide.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
     assert all(r["types_yes"] == "OTH.drills" and r["best_type"] == "OTH.drills" for r in rows)
 
@@ -136,8 +136,8 @@ def test_a_placement_is_published_beside_the_types_and_counts_only_when_switched
 def test_switching_the_loop_off_removes_its_placements_and_its_types(pg, corpus, loop, fake_model, monkeypatch):
     c = ready(pg, corpus, loop)
     assert checks.place_types(pg, corpus, c, "cra", api_key="k", **QUIET) is not None and placements(pg)
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "types.place_rounds": 0})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "types.place_rounds": 0})
     n = len(loop.calls)
     assert checks.place_types(pg, corpus, c, "cra", api_key="k", **QUIET) == 0 and len(loop.calls) == n
     assert placements(pg) == {} and decide.type_places(pg, "cra") == {}

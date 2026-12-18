@@ -15,7 +15,7 @@ import argparse, hashlib, os, re, sys
 from collections import Counter
 
 from wbg_portfolio.shared.paths import data_root, file_sha256, where  # noqa: E402
-from wbg_portfolio.shared import files as common  # noqa: E402
+from wbg_portfolio.shared import files  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_csv  # noqa: E402
 from wbg_portfolio.prepare.pdf_layout import SECTION_TITLE_MAX_CHARS  # noqa: E402
 from wbg_portfolio.prepare.text_rules import TOKEN, ROMAN, annex_match  # noqa: E402
@@ -159,10 +159,10 @@ def layout_cached(data, docs, workers):
                 continue
         todo.append((doc["doc_id"], pdf, sha, cache))
     if todo:
-        common.say(f"  reading {len(todo)} PDFs with {workers} workers ({len(out)} cached)")
-        progress = common.Progress("  clean: PDFs read", len(todo))
-        for (did, pdf, sha, cache), got, err in common.limited(
-                lambda t: _layout_job(t[1]), todo, lambda t: common.pdf_seconds(t[1]), workers):
+        files.say(f"  reading {len(todo)} PDFs with {workers} workers ({len(out)} cached)")
+        progress = files.Progress("  clean: PDFs read", len(todo))
+        for (did, pdf, sha, cache), got, err in files.limited(
+                lambda t: _layout_job(t[1]), todo, lambda t: files.pdf_seconds(t[1]), workers):
             if err:
                 # Not cached: a failed read may be the box, not the PDF (memory, a half-
                 # written file), and is tried again.
@@ -171,7 +171,7 @@ def layout_cached(data, docs, workers):
                 continue
             text, spans, stats, raw = got
             out[did] = (text, spans, stats, "", raw)
-            common.write_atomic(cache, json.dumps({"pdf_sha256": sha, "parser": version, "text": text,
+            files.write_atomic(cache, json.dumps({"pdf_sha256": sha, "parser": version, "text": text,
                                                    "spans": spans, "stats": stats, "raw": raw}))
             progress.step(did)
         progress.end()
@@ -409,4 +409,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(common.exit_status(main()))
+    sys.exit(files.exit_status(main()))

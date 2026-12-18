@@ -22,7 +22,7 @@ import argparse, csv, datetime, glob, hashlib, json, os, re, subprocess, sys
 from collections import Counter, defaultdict
 
 from wbg_portfolio.shared.paths import REPO as ROOT, cohort_path, data_root, where
-from wbg_portfolio.shared import files as common
+from wbg_portfolio.shared import files
 
 SRC = os.path.dirname(os.path.abspath(__file__))
 
@@ -254,12 +254,12 @@ def _run(script, *args, data, tail=0):
     print(f"== {script} {' '.join(args)}".rstrip(), flush=True)
     if not tail:
         code = subprocess.run(cmd, env=env, cwd=ROOT).returncode
-        if code not in (0, common.PARTIAL):
+        if code not in (0, files.PARTIAL):
             raise subprocess.CalledProcessError(code, cmd)
         return code
     done = subprocess.run(cmd, env=env, cwd=ROOT, capture_output=True, text=True)
     print("\n".join(done.stdout.rstrip().splitlines()[-tail:]), flush=True)
-    if done.returncode not in (0, common.PARTIAL):
+    if done.returncode not in (0, files.PARTIAL):
         sys.stderr.write(done.stderr)
         raise subprocess.CalledProcessError(done.returncode, cmd)
     return done.returncode
@@ -276,8 +276,8 @@ def _fingerprint(data, code, inputs):
             h.update(name.encode() + fh.read())
     if "prepare/plan_pdf.py" in code:
         # The one setting that decides what this stage reads: switching it on reads the plans left out.
-        from wbg_portfolio.shared import control_panel as panel
-        h.update(f"plan_pdf.read_new={panel.flag('plan_pdf.read_new')}".encode())
+        from wbg_portfolio.shared import control_panel
+        h.update(f"plan_pdf.read_new={control_panel.flag('plan_pdf.read_new')}".encode())
     for spec in inputs:
         # ("cohort",) is the hand-kept cohort file, outside the data folder.
         path = cohort_path() if spec == ("cohort",) else where(data, *spec)
@@ -469,7 +469,7 @@ def prepare(sel=None, update=False, data=None, fetch=True, refresh_projects=Fals
                     state["stages"][name] = {"in": fp, "out": out}
                     _save_state(data, state)
                 continue
-            if _run(script, data=data) == common.PARTIAL:
+            if _run(script, data=data) == files.PARTIAL:
                 # Finished, but left items out (each named in its output): the next run runs it
                 # again, which reads only those items (the rest come from its caches).
                 print(f"-- {name}: some items were left out; this stage runs again next time", flush=True)
@@ -747,7 +747,7 @@ def run(args, data):
 
 def _run_stages(args, data, opened):
     import time
-    from wbg_portfolio.shared import openrouter as api
+    from wbg_portfolio.shared import openrouter
     from wbg_portfolio.shared import db
     from wbg_portfolio.shared import labels as labels_mod
     from wbg_portfolio.decide import questions as Q
@@ -764,9 +764,9 @@ def _run_stages(args, data, opened):
         if getattr(args, "max_spend", None) is None:
             raise SystemExit(f"run: {', '.join(paid)} can call a paid model; give --max-spend <US$> "
                              f"(what you expect it to cost), or --dry-run for the estimate")
-        print(api.open_window(data, command, args.max_spend), flush=True)
+        print(openrouter.open_window(data, command, args.max_spend), flush=True)
     dry = ["--dry-run"] if args.dry_run else []
-    key = "" if args.dry_run else api.key()
+    key = "" if args.dry_run else openrouter.key()
     kw = dict(api_key=key, dry_run=args.dry_run, workers=args.workers, projects=projects)
     conn = corpus = None
     checked = False
@@ -802,7 +802,7 @@ def _run_stages(args, data, opened):
             from wbg_portfolio.decide import checks
             from wbg_portfolio.decide import decide
             from wbg_portfolio.decide import funnel
-            from wbg_portfolio.decide import second_look as second
+            from wbg_portfolio.decide import second_look
             if stage in ("classify", "measure", "link"):
                 print(corpus.scope_note())
             if stage in ("classify", "measure", "link") and not checked:
@@ -818,14 +818,14 @@ def _run_stages(args, data, opened):
                 for name in sets:
                     if funnel.run(conn, data, name, corpus=corpus, **kw) is None and not args.dry_run:
                         ok = False
-                if ok and second.digital(conn, data, corpus, sets, every=every, **kw) is None and not args.dry_run:
+                if ok and second_look.digital(conn, data, corpus, sets, every=every, **kw) is None and not args.dry_run:
                     ok = False
                 if ok:
                     for name in sets:
-                        if second.measure_second(conn, data, corpus, name, **kw) is None and not args.dry_run:
+                        if second_look.measure_second(conn, data, corpus, name, **kw) is None and not args.dry_run:
                             ok = False
                 if ok:
-                    for step in (second.policy, second.asset_second, second.asset_subtype):
+                    for step in (second_look.policy, second_look.asset_second, second_look.asset_subtype):
                         if step(conn, data, corpus, sets, every=every, **kw) is None and not args.dry_run:
                             ok = False
                 if ok:
@@ -839,7 +839,7 @@ def _run_stages(args, data, opened):
             elif stage == "link":
                 ok = checks.package_assets(conn, data, corpus, **kw) is not None or args.dry_run
                 if ok:
-                    for step in (second.package_asset_second, second.package_asset_subtype, checks.package_measure):
+                    for step in (second_look.package_asset_second, second_look.package_asset_subtype, checks.package_measure):
                         if step(conn, data, corpus, every, **kw) is None and not args.dry_run:
                             ok = False
             elif stage == "publish" and not args.dry_run:
@@ -860,7 +860,7 @@ def _run_stages(args, data, opened):
     if not args.dry_run:
         stage_times(data, t_all, timings)
         if paid:
-            api.close_window(data, command)
+            openrouter.close_window(data, command)
     return 0
 
 
@@ -906,14 +906,14 @@ def _check(args, data, conn):
     if args.what in ("grade", "tune") and len(set(args.graders)) != 3:
         raise SystemExit("check: --graders takes three different models")
     if args.what == "sample":
-        from wbg_portfolio.evaluate import sample as sampling
-        sampling.draw(conn, data, args.seed, dry_run=args.dry_run)
+        from wbg_portfolio.evaluate import sample
+        sample.draw(conn, data, args.seed, dry_run=args.dry_run)
         return 0
     if args.what == "grade":
         return grade(args, data, conn)
     if args.what == "tune":
-        from wbg_portfolio.evaluate import tune as tuning
-        tuning.tune(conn, data, args.seed, graders=args.graders, settings=args.setting)
+        from wbg_portfolio.evaluate import tune
+        tune.tune(conn, data, args.seed, graders=args.graders, settings=args.setting)
         return 0
     corpus = Q.Corpus(data)
     if args.what == "draw":
@@ -925,7 +925,7 @@ def _check(args, data, conn):
 
 def grade(args, data, conn):
     """check grade: the graders' answers for a drawn sample (paid: --max-spend), or the person's file."""
-    from wbg_portfolio.shared import openrouter as api
+    from wbg_portfolio.shared import openrouter
     from wbg_portfolio.shared import db
     from wbg_portfolio.evaluate import graders
     if args.export_for_person is not None:
@@ -940,12 +940,12 @@ def grade(args, data, conn):
         if args.max_spend is None:
             raise SystemExit("check grade: the graders are paid; give --max-spend <US$> (what you expect it to "
                              "cost), or --dry-run for the estimate")
-        print(api.open_window(data, command, args.max_spend), flush=True)
-    ok = graders.grade(conn, data, args.seed, args.graders, api_key="" if args.dry_run else api.key(),
+        print(openrouter.open_window(data, command, args.max_spend), flush=True)
+    ok = graders.grade(conn, data, args.seed, args.graders, api_key="" if args.dry_run else openrouter.key(),
                        dry_run=args.dry_run, workers=args.workers)
     _refused_report()
     if ok and not args.dry_run:
-        api.close_window(data, command)
+        openrouter.close_window(data, command)
     return 0 if ok or args.dry_run else 1
 
 
@@ -1053,9 +1053,9 @@ def main(argv=None):
         return scratch.run(args, data)
     if args.cmd == "status":
         from wbg_portfolio.publish import release
-        from wbg_portfolio.publish import brief as status
+        from wbg_portfolio.publish import brief
         print("\n".join(release.status(data)))
-        print("\n".join(status.brief(data)))
+        print("\n".join(brief.brief(data)))
         return 0
     if args.cmd == "release":
         _run("publish/release.py", data=data)

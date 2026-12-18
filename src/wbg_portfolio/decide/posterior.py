@@ -11,7 +11,7 @@ import math, zlib
 
 import numpy
 
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 
 
 def _logit(p):
@@ -43,15 +43,15 @@ def _near(v):
 
 
 def settings():
-    return {"sharpness": float(panel.get("posterior.sharpness", 20)),
-            "centroid": panel.flag("posterior.centroid"),
-            "ridge": float(panel.get("posterior.ridge", 1.0)),
-            "min_graded": int(panel.get("posterior.min_graded", 20)),
-            "min_each": int(panel.get("posterior.min_each", 5)),
-            "near_copy": _near(panel.get("posterior.near_copy", "off")),
-            "pool": panel.flag("posterior.pool"),
-            "folds": int(panel.get("posterior.folds", 5)),
-            "fit_weight_power": float(panel.get("posterior.fit_weight_power", 0.0))}
+    return {"sharpness": float(control_panel.get("posterior.sharpness", 20)),
+            "centroid": control_panel.flag("posterior.centroid"),
+            "ridge": float(control_panel.get("posterior.ridge", 1.0)),
+            "min_graded": int(control_panel.get("posterior.min_graded", 20)),
+            "min_each": int(control_panel.get("posterior.min_each", 5)),
+            "near_copy": _near(control_panel.get("posterior.near_copy", "off")),
+            "pool": control_panel.flag("posterior.pool"),
+            "folds": int(control_panel.get("posterior.folds", 5)),
+            "fit_weight_power": float(control_panel.get("posterior.fit_weight_power", 0.0))}
 
 
 class _Graded:

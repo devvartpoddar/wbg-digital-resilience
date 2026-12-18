@@ -24,9 +24,9 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.decide import feedback
 from wbg_portfolio.decide import fits
 from wbg_portfolio.shared import labels
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.search import score as search
+from wbg_portfolio.search import score
 
 SCORE_COLS = ["kind", "label_set", "label_id", "item_id", "state_sha", "question_sha", "score",
               "answer", "served", "route", "round", "cosine", "rank"]
@@ -49,15 +49,15 @@ def settings(name):
     map's where the panel writes one."""
     asset = name == Q.ASSETS
     fb = feedback.settings(feedback.ASSET if asset else "feedback.")
-    return {"gate": float(panel.require("asset.gate_cosine" if asset else "measure.gate_cosine")),
-            "ask_floor": float(panel.require("asset.ask_floor" if asset else "floor.ask")),
-            "top": 0 if asset else int(panel.require("measure.top")), **fb}
+    return {"gate": float(control_panel.require("asset.gate_cosine" if asset else "measure.gate_cosine")),
+            "ask_floor": float(control_panel.require("asset.ask_floor" if asset else "floor.ask")),
+            "top": 0 if asset else int(control_panel.require("measure.top")), **fb}
 
 
 def best_cosines(name, data, corpus):
     """(search run name, {label_id: best cosine per index row})."""
-    folder, _ = search.run_folder(name, data)
-    queries, scores, index = search.load_run(folder, data)
+    folder, _ = score.run_folder(name, data)
+    queries, scores, index = score.load_run(folder, data)
     if len(index) != len(corpus.index):
         raise SystemExit(f"{name}: the search run and the corpus disagree on rows")
     cols = {}

@@ -10,7 +10,7 @@ import demo_seed
 from test_app import _q
 from wbg_portfolio.reader import app
 from wbg_portfolio.shared import db
-from wbg_portfolio.evaluate import sample as sampling
+from wbg_portfolio.evaluate import sample
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
                                             f"WHERE passes_measure_rule")[0]
     assert at["kept"] < at["at_threshold"]
     # the evaluation sampler: kept is committed and digital, and the not-digital pairs are never kept
-    mf, ua, _ = sampling.published(pg)
-    m = {(x["label_set"], x["unit_id"]): x for x in sampling.measure_units(mf, {})}
+    mf, ua, _ = sample.published(pg)
+    m = {(x["label_set"], x["unit_id"]): x for x in sample.measure_units(mf, {})}
     assert all(not m[k]["kept"] for k in nd)
-    assert not {x["unit_id"] for x in sampling.asset_units(mf, ua, {})} & units
+    assert not {x["unit_id"] for x in sample.asset_units(mf, ua, {})} & units

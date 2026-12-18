@@ -5,7 +5,7 @@ import argparse
 
 import pytest
 
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio import cli
 
 # how each paid command is started for the test (a dry run: nothing is asked either way)
@@ -40,7 +40,7 @@ def test_the_paid_commands_are_the_ones_listed():
 
 @pytest.mark.parametrize("name", sorted(START))
 def test_each_paid_command_refuses_an_empty_store(name, pg, corpus, fake_model, monkeypatch, capsys):
-    monkeypatch.setattr(api, "key", lambda required=False: "k")
+    monkeypatch.setattr(openrouter, "key", lambda required=False: "k")
     with pytest.raises(SystemExit) as e:
         cli.main(["--data", corpus, *START[name]])
     assert "holds no answers" in str(e.value) and "--fresh-store" in str(e.value), (name, str(e.value))

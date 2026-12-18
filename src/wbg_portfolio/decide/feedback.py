@@ -7,7 +7,7 @@ reached. A yield rule for depth, not a recall guarantee.
 """
 import numpy
 
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 
 BLOCK = 20_000
 
@@ -16,8 +16,8 @@ def settings(prefix="feedback."):
     """feedback.* for the measures; asset_feedback.<k> overrides a line for
     the asset map where the panel writes one."""
     def get(k):
-        v = panel.get(prefix + k)                   # an override the panel may write; no default
-        return panel.require("feedback." + k) if v is None else v
+        v = control_panel.get(prefix + k)                   # an override the panel may write; no default
+        return control_panel.require("feedback." + k) if v is None else v
     return {"batch": int(get("batch")),
             "min_yield": int(get("min_yield")),
             "max_rounds": int(get("max_rounds")),

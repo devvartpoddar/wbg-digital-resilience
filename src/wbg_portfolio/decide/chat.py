@@ -41,10 +41,10 @@ import json
 import time
 from threading import Lock
 
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio.decide import ask as asker
 from wbg_portfolio.shared import db
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 
 PATH = "/v1/chat/completions"
@@ -57,7 +57,7 @@ GENERATE_REQUEST = {"max_tokens": 4000, "reasoning": False}
 
 def model():
     """The pinned chat model (second.model)."""
-    return str(panel.require("second.model"))
+    return str(control_panel.require("second.model"))
 
 
 def max_tokens(q, request=None):
@@ -65,7 +65,7 @@ def max_tokens(q, request=None):
     own request, {"max_tokens", "reasoning"}) overrides it."""
     if request:
         return int(request["max_tokens"])
-    return int(panel.require("second.max_tokens"))
+    return int(control_panel.require("second.max_tokens"))
 
 
 def reasoning(q, request=None):
@@ -73,7 +73,7 @@ def reasoning(q, request=None):
     through panel.require); `request` overrides it."""
     if request:
         return bool(request["reasoning"])
-    return panel.flag("second.reasoning")
+    return control_panel.flag("second.reasoning")
 
 
 def request_body(mdl, q, content, request=None):
@@ -91,8 +91,8 @@ def estimate(prompt_text, q, request=None):
     """US$ an item may cost: its prompt (characters / 4 tokens) at second.price_in_per_mtok plus a
     reply of up to max_tokens at second.price_out_per_mtok. An upper bound, so a cap is not passed
     by an estimate that is too low."""
-    return (len(prompt_text) / 4 * float(panel.require("second.price_in_per_mtok"))
-            + max_tokens(q, request) * float(panel.require("second.price_out_per_mtok"))) / 1e6
+    return (len(prompt_text) / 4 * float(control_panel.require("second.price_in_per_mtok"))
+            + max_tokens(q, request) * float(control_panel.require("second.price_out_per_mtok"))) / 1e6
 
 
 def cost_of(response, prompt_text, text, q, request=None):
@@ -108,7 +108,7 @@ def cost_of(response, prompt_text, text, q, request=None):
                 return float(reported)
         except (TypeError, ValueError):
             pass
-    p_in, p_out = float(panel.require("second.price_in_per_mtok")), float(panel.require("second.price_out_per_mtok"))
+    p_in, p_out = float(control_panel.require("second.price_in_per_mtok")), float(control_panel.require("second.price_out_per_mtok"))
     t_in, t_out = usage.get("prompt_tokens"), usage.get("completion_tokens")
     if t_in is None and t_out is None:
         return estimate(prompt_text, q, request)
@@ -274,7 +274,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
     # an answer an older version stored as a failure is not an answer: it counts as one attempt
     legacy = {k for k, v in have.items() if v.get("failed")}
     attempts = failure_counts(conn, mdl, keys)
-    limit = int(panel.require("second.max_attempts"))
+    limit = int(control_panel.require("second.max_attempts"))
     todo, gave_up = {}, set()
     known = asker.refused_stored(conn, mdl, [k for k in keys if k not in have or k in legacy])
     for item, state, s_sha, q, q_sha in keyed:
@@ -294,7 +294,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
     if price is not None:
         basis = f"measured: US${price:.6f} an item"
     elif todo:
-        price, basis = api.measured_cost(conn, stage, mdl)
+        price, basis = openrouter.measured_cost(conn, stage, mdl)
     else:
         basis = "nothing to ask"
     stats = {"stored": sum(1 for k, v in have.items() if k not in legacy), "to_ask": len(todo),
@@ -312,14 +312,14 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
             cost = 0.0
             for _ in range(EMPTY_TRIES):
                 try:
-                    r = api.post(PATH, body, api_key, timeout=120)
-                except api.Refused as exc:
+                    r = openrouter.post(PATH, body, api_key, timeout=120)
+                except openrouter.Refused as exc:
                     exc.items = [key]
                     raise
                 try:
                     text = r["choices"][0]["message"]["content"]
                 except (KeyError, IndexError, TypeError):
-                    raise api.Transport(f"reply has no message: {str(r)[:200]}")
+                    raise openrouter.Transport(f"reply has no message: {str(r)[:200]}")
                 cost += cost_of(r, sent[key], text, q, request)
                 if isinstance(text, str) and text.strip():
                     break

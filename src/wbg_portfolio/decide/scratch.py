@@ -24,7 +24,7 @@ import json
 import os
 import re
 
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
@@ -64,7 +64,7 @@ def expand(conn, ask, api_key, dry_run=False):
     except ValueError:
         d = None
     if not d or not all(k in d for k in ("name", "definition", "phrases")):
-        raise api.Transport(f"expansion is not the expected JSON: {text[:200]}")
+        raise openrouter.Transport(f"expansion is not the expected JSON: {text[:200]}")
     pats = []
     for pt in d.get("patterns") or []:
         try:
@@ -100,7 +100,7 @@ def write_files(data, slug, name, definition, phrases, patterns):
 
 
 def record(conn, slug, name, definition, phrases, patterns, asked_by, note=""):
-    from wbg_portfolio.shared import control_panel as panel
+    from wbg_portfolio.shared import control_panel
     db.scores_table(conn)
     conn.execute(f"""INSERT INTO {db.SCHEMA}.scratch_sets
         (label_set, label_name, definition, phrases, patterns, asked_by, written_at, floor, note)
@@ -108,7 +108,7 @@ def record(conn, slug, name, definition, phrases, patterns, asked_by, note=""):
         ON CONFLICT (label_set) DO UPDATE SET label_name = EXCLUDED.label_name,
           definition = EXCLUDED.definition, phrases = EXCLUDED.phrases, patterns = EXCLUDED.patterns,
           asked_by = EXCLUDED.asked_by, written_at = now(), floor = EXCLUDED.floor, note = EXCLUDED.note""",
-                 (slug, name, definition, phrases, patterns, asked_by, float(panel.require("floor.default")), note))
+                 (slug, name, definition, phrases, patterns, asked_by, float(control_panel.require("floor.default")), note))
     conn.commit()
 
 
@@ -162,7 +162,7 @@ def run(args, data):
 
 def _run(args, data, conn):
     from wbg_portfolio.decide import funnel
-    from wbg_portfolio.search import score as search
+    from wbg_portfolio.search import score
     db.ensure(conn)
     if args.list:
         for r in listing(conn):
@@ -172,10 +172,10 @@ def _run(args, data, conn):
         raise SystemExit("try: a name is needed (./wbg_portfolio try e_waste ...), or --list")
     slug = slug_of(args.slug)
     db.check_store(conn, fresh=getattr(args, "fresh_store", False))
-    key = "" if args.dry_run else api.key()
+    key = "" if args.dry_run else openrouter.key()
     command = {"try": slug, "projects": sorted(args.projects) if args.projects else None}
     if not args.dry_run:
-        print(api.open_window(data, command, args.max_spend), flush=True)
+        print(openrouter.open_window(data, command, args.max_spend), flush=True)
     name, definition, phrases, patterns = args.name or slug.replace("_", " "), args.definition, list(args.phrase or []), list(args.pattern or [])
     if args.expand:
         got = expand(conn, args.expand, key, dry_run=args.dry_run)
@@ -197,9 +197,9 @@ def _run(args, data, conn):
             raise SystemExit(f"try: {slug} is a real label set; scratch names must differ")
         write_files(data, slug, name, definition, phrases, patterns)
         record(conn, slug, name, definition, phrases, patterns, os.environ.get("USER", ""), args.note or "")
-    from wbg_portfolio.shared import control_panel as panel
-    fl = float(panel.require("floor.default"))
-    if search.search(slug, data, api_key=key, dry_run=args.dry_run, log=print) is None and not args.dry_run:
+    from wbg_portfolio.shared import control_panel
+    fl = float(control_panel.require("floor.default"))
+    if score.search(slug, data, api_key=key, dry_run=args.dry_run, log=print) is None and not args.dry_run:
         return 1
     corpus = Q.Corpus(data)
     projects = sorted(args.projects) if args.projects else None
@@ -211,5 +211,5 @@ def _run(args, data, conn):
     if not args.dry_run:
         for line in summary(conn, corpus, slug, fl):
             print(line)
-        api.close_window(data, command)
+        openrouter.close_window(data, command)
     return 0

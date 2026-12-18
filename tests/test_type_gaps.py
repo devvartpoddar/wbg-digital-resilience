@@ -7,11 +7,11 @@ import os
 import pytest
 
 from helpers import QUIET, first_pass, looks
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio.decide import chat
 from wbg_portfolio.decide import checks
 from wbg_portfolio.shared import db
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 
 PROPOSAL = json.dumps({"types": [{"type_id": "backup", "type_name": "Off-site backup", "definition": "Copies kept elsewhere.",
@@ -20,8 +20,8 @@ PROPOSAL = json.dumps({"types": [{"type_id": "backup", "type_name": "Off-site ba
 
 @pytest.fixture
 def gaps(monkeypatch, fake_chat):
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "types.gaps": True, "types.gap_min_units": 1,
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "types.gaps": True, "types.gap_min_units": 1,
                                                     "floor.types": 1.01, "floor.ask": 0.99})
     fake_chat.reply = lambda p: PROPOSAL if "None of these types fits" in p else '{"answer": "yes", "grade": 3}'
     return fake_chat
@@ -73,7 +73,7 @@ def test_the_spend_cap_stops_the_proposal_before_it_is_asked(pg, corpus, gaps, f
     c = ready(pg, corpus)
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.000001")
     monkeypatch.setenv("WBG_SPEND_SINCE", "2999-01-01")
-    with pytest.raises(api.CapReached):
+    with pytest.raises(openrouter.CapReached):
         checks.types(pg, corpus, c, "cra", api_key="k", **QUIET)
     assert not gen_calls(gaps)
 

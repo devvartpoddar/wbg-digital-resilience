@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 from wbg_portfolio.prepare import packages as P  # noqa: E402
 from wbg_portfolio import cli  # noqa: E402
 from wbg_portfolio.fetch import procurement as FP  # noqa: E402
-from wbg_portfolio.shared import control_panel as panel  # noqa: E402
+from wbg_portfolio.shared import control_panel  # noqa: E402
 from wbg_portfolio.prepare import plan_pdf  # noqa: E402
 from wbg_portfolio.shared.paths import LAYOUT  # noqa: E402
 
@@ -221,7 +221,7 @@ def test_with_no_pdf_the_cache_file_is_still_written_so_the_stage_is_not_always_
 def test_the_panel_line_is_written():
     with open(os.path.join(ROOT, "inputs", "config", "control_panel.csv"), newline="", encoding="utf-8") as fh:
         assert {r["setting"]: r["value"] for r in csv.DictReader(fh)}["plan_pdf.min_match_share"] == "0.5"
-    assert panel.require("plan_pdf.min_match_share") == 0.5
+    assert control_panel.require("plan_pdf.min_match_share") == 0.5
 
 
 def test_the_stage_reruns_when_a_pdf_arrives_and_its_outputs_include_the_cache():
@@ -386,7 +386,7 @@ def test_a_plan_that_never_finishes_is_skipped_and_the_rest_are_read(tmp_path, m
             _time.sleep(60)
         return [{"ref_printed": "A"}], 0
     monkeypatch.setattr(plan_pdf, "read_pdf", fake_read_pdf)
-    monkeypatch.setattr(plan_pdf.common, "pdf_seconds", lambda p: 1)
+    monkeypatch.setattr(plan_pdf.files, "pdf_seconds", lambda p: 1)
     lines = []
     started = _time.time()
     out = plan_pdf.read_all(str(tmp_path), log=lines.append)

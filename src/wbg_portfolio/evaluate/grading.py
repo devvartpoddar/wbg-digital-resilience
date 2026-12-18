@@ -28,7 +28,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.decide import decide
 from wbg_portfolio.decide import fits
 from wbg_portfolio.shared import labels
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import posterior
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide import skip
@@ -50,7 +50,7 @@ FLOOR_OF = {"measure": None, "asset": "asset.floor", "type": "floor.types", "pac
 def measure_floor():
     """The cut the evaluation reads a measure's first-pass score at, and the draw's "near" strata
     are measured from (floor.default); the pipeline's own commitment is the band rule."""
-    return float(panel.require("floor.default"))
+    return float(control_panel.require("floor.default"))
 
 
 def sha(text):
@@ -101,7 +101,7 @@ def frames(conn, data, corpus, names):
     amap = decide.asset_map(conn, corpus)
     assets = Q.load(Q.ASSETS)[0]
     f["assets"] = {"amap": amap, "ua": decide.unit_assets(corpus, amap), "defs": {a["id"]: a for a in assets},
-                   "floor": float(panel.require("asset.floor"))}
+                   "floor": float(control_panel.require("asset.floor"))}
     from wbg_portfolio.decide import checks
     f["packages"] = {p["package_id"]: p for p in checks.load_packages(data)}
     f["package_assets"] = [(lset, aid, pid, float(score)) for lset, aid, pid, score, *_ in
@@ -389,7 +389,7 @@ def grade_rows(tasks, fills, source, grader_default=""):
         by_block[t["block"]].append(t)
     rows = []
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    lo = min(panel.grades())
+    lo = min(control_panel.grades())
     qsha = {}
 
     def q_of(kind, label_set, label_id):
@@ -499,7 +499,7 @@ def import_legacy(conn, data, log=print):
     import glob
     rows = []
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    lo = min(panel.grades())
+    lo = min(control_panel.grades())
     for path in sorted(glob.glob(where(data, "labels", "*_units.csv"))):
         name = os.path.basename(path)[:-len("_units.csv")]
         types = {t["type_id"] for t in labels.load_types(name)} if name != Q.ASSETS else set()
@@ -568,7 +568,7 @@ def grades_of(conn, kind, label_set=None):
 
 
 def yes_of(kind, grade):
-    return grade in ("yes",) if kind in FIT_KINDS else int(grade) >= min(panel.grades())
+    return grade in ("yes",) if kind in FIT_KINDS else int(grade) >= min(control_panel.grades())
 
 
 def blocks(conn, corpus, kind, names):
@@ -667,8 +667,8 @@ def evaluate_kind(conn, corpus, kind, names, log, grid=False):
         fits.write(conn, "layer", lset, {k[1]: dict(sp, question_sha=sp["question_sha256"])
                                          for k, sp in specs.items() if k[0] == lset})
     oof = posterior.out_of_fold_all(train, s) if train else {}
-    layer_on = panel.flag("posterior.on")
-    target = float(panel.require("floor.target_precision"))
+    layer_on = control_panel.flag("posterior.on")
+    target = float(control_panel.require("floor.target_precision"))
     lines.append(f"- {sum(len(b[0]) for b in bl.values())} graded rows over {len(bl)} labels; layer "
                  f"{'fitted for ' + str(len(specs)) + ' labels' if specs else 'not fitted (too few grades)'}; "
                  f"posterior.on is {'on: the layer decides' if layer_on else 'off: the raw score decides'}; "
@@ -681,7 +681,7 @@ def evaluate_kind(conn, corpus, kind, names, log, grid=False):
             oof_all.append(o.get(item, score[item]))
             ys.append(y)
             ws.append(w)
-    fl = float(panel.require(FLOOR_OF[kind])) if FLOOR_OF.get(kind) else measure_floor()
+    fl = float(control_panel.require(FLOOR_OF[kind])) if FLOOR_OF.get(kind) else measure_floor()
     all_rows = [(i, y, w, None) for i, (y, w) in enumerate(zip(ys, ws))]
     lines += ["", "Raw score:"] + pr_table(all_rows, dict(enumerate(raw_all)), fl, kind)
     if oof:

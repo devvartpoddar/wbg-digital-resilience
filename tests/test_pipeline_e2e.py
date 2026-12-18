@@ -8,12 +8,12 @@ import uuid
 import numpy
 import pytest
 
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio import cli
 from wbg_portfolio.shared import db
 from wbg_portfolio.publish import load_pg
-from wbg_portfolio.shared import control_panel as panel
-from wbg_portfolio.search import score as search
+from wbg_portfolio.shared import control_panel
+from wbg_portfolio.search import score
 
 TABLES = ("commitment_package_links", "commitments", "commitment_members")
 VIEWS = ("not_digital_findings", "commitment_package_links_in_context", "commitment_summary", "commitment_units")
@@ -49,11 +49,11 @@ def wide_corpus(corpus, fake_model, monkeypatch):
     fake_model.also_yes = ("fibre backbone", "road will be widened")
     fake_model.no_fibre = ("fibre backbone",)
     fake_model.strong_too = ("consulting on roads",)       # a package with no asset that names the measure
-    folder, _ = search.run_folder("cra", corpus)
+    folder, _ = score.run_folder("cra", corpus)
     scores = numpy.load(os.path.join(folder, "scores.npy"))
     scores[:3, :] = 0.9
     numpy.save(os.path.join(folder, "scores.npy"), scores)
-    monkeypatch.setattr(api, "key", lambda required=False: "k")
+    monkeypatch.setattr(openrouter, "key", lambda required=False: "k")
     for var in ("WBG_SPEND_CAP_USD", "WBG_SPEND_SINCE"):
         monkeypatch.setenv(var, "")
     return corpus
@@ -75,9 +75,9 @@ def rows(conn, sql):
 def test_a_full_run_from_classify_to_publish_fills_every_new_table_and_view(schema, wide, fake_model, fake_chat, capsys,
                                                                              monkeypatch):
     corpus = wide
-    live = panel.settings
+    live = control_panel.settings
     # the road is not digital; asked its second looks all the same, it passes the rule and fills not_digital_findings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "digital.ask_low": 0.0})
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "digital.ask_low": 0.0})
     default = fake_chat.reply
     fake_chat.reply = lambda p: ('{"labels": ["fiber"]}'
                                  if "Which digital asset" in p and "fibre backbone" in p else default(p))
@@ -306,8 +306,8 @@ def killable(wide, fake_model, fake_chat, monkeypatch):
     """The wide corpus with a Killer in front of both fake models, told the stage by the run's
     '#### <stage>' line."""
     import builtins
-    k = Killer(api.post)
-    monkeypatch.setattr(api, "post", k)
+    k = Killer(openrouter.post)
+    monkeypatch.setattr(openrouter, "post", k)
     connect = db.connect
 
     def tracked(*a, **kw):

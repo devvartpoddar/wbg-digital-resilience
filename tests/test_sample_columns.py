@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from wbg_portfolio.evaluate import sample as sampling
+from wbg_portfolio.evaluate import sample
 
 
 def findings(n=20000, seed=4):
@@ -26,8 +26,8 @@ def findings(n=20000, seed=4):
 
 def both():
     mf = findings()
-    units = sampling.measure_units(mf, {})
-    pop = sampling.Population()
+    units = sample.measure_units(mf, {})
+    pop = sample.Population()
     for r in mf:
         pop.add(*r[:10])
     return units, pop
@@ -35,19 +35,19 @@ def both():
 
 def test_columns_give_the_same_chances():
     units, pop = both()
-    short = sampling.chances(units, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN, group="group")
-    short_c = sampling.chances_columns(pop, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN)
+    short = sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    short_c = sample.chances_columns(pop, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN)
     assert short == short_c
     assert [u["pi"] for u in units] == pytest.approx(list(pop.pi), rel=1e-9, abs=1e-12)
 
 
 def test_columns_give_the_same_draw_and_rows():
     units, pop = both()
-    sampling.chances(units, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN, group="group")
-    sampling.chances_columns(pop, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN)
+    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    sample.chances_columns(pop, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN)
     for seed in (1, 5):
-        a = sampling.drawn(units, seed, "measure")
-        b = sampling.drawn_columns(pop, seed)
+        a = sample.drawn(units, seed, "measure")
+        b = sample.drawn_columns(pop, seed)
         assert [u["key"] for u in a] == [u["key"] for u in b]
         for x, y in zip(a, b):
             assert set(x) == set(y)
@@ -63,6 +63,6 @@ def test_keep_drops_pairs_and_the_lines_add_up():
     n = len(pop)
     pop.keep([i % 3 != 0 for i in range(n)])
     assert len(pop) == n - len(range(0, n, 3))
-    sampling.chances_columns(pop, sampling.TARGETS["measure"], minimum=sampling.MEASURE_MIN)
-    lines = sampling.expected_lines_columns("measure", pop)
+    sample.chances_columns(pop, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN)
+    lines = sample.expected_lines_columns("measure", pop)
     assert lines[0].startswith(f"measure: {len(pop):,} unit(s)")

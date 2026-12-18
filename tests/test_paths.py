@@ -18,8 +18,8 @@ def test_the_fetch_report_reads_only_columns_the_fetch_writes():
     `has_markers`, and the box run stopped on it. Every r['...'] the report
     reads must be a column fetch.py writes."""
     import re
-    from wbg_portfolio.fetch import documents as fetch
+    from wbg_portfolio.fetch import documents
     src = open(os.path.join(ROOT, "src", "wbg_portfolio", "fetch", "documents.py"), encoding="utf-8").read()
     report = src[src.index("with open(report"):]
     read = set(re.findall(r"""r\[["'](\w+)["']\]""", report))
-    assert read <= set(fetch.DOC_COLS), read - set(fetch.DOC_COLS)
+    assert read <= set(documents.DOC_COLS), read - set(documents.DOC_COLS)

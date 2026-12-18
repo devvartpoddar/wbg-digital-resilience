@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio.decide import ask
 from wbg_portfolio.decide import chat
 from wbg_portfolio.shared import db
@@ -42,7 +42,7 @@ def test_each_decision_answer_is_committed_when_it_arrives(pg, monkeypatch):
             at_crash.append(seen_by_another_connection(f"SELECT count(*) FROM {db.STORE}.answers"))
             raise KeyboardInterrupt
         return {"model": "m", "usage": {"cost": 0.01}, "answers": good(b)}
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     with pytest.raises(KeyboardInterrupt):
         ask.ask(pg, "m", items(8), stage="t", api_key="k", batch=0, workers=1, **QUIET)
     assert at_crash == [3]
@@ -52,13 +52,13 @@ def test_each_chat_answer_and_each_unreadable_reply_is_committed_when_it_arrives
     q = Q.policy_question()
     its = [(f"u{i}", {"sentence": f"s{i}"}, q) for i in range(6)]
     seen = []
-    inner = api.post
+    inner = openrouter.post
 
     def post(path, b, key, **kw):
         seen.append((seen_by_another_connection(f"SELECT count(*) FROM {db.STORE}.answers"),
                      seen_by_another_connection(f"SELECT count(*) FROM {db.STORE}.chat_failures")))
         return inner(path, b, key, **kw)
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     fake_chat.reply = lambda p: "not json" if "s1" in p else '{"answer": "investment"}'
     chat.ask(pg, its, stage="t", api_key="k", workers=1, **QUIET)
     assert seen[-1] == (4, 1)             # before the last request, five were already committed
@@ -72,7 +72,7 @@ def test_a_batch_with_one_incomplete_answer_keeps_the_good_ones_and_records_the_
         if len(b["questions"]) > 1:
             out[sorted(out)[2]] = {"type": "score", "probabilities": {"0": 1}}      # one malformed
         return {"model": "m", "usage": {"cost": 0.05}, "answers": out}
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     got, st = ask.ask(pg, "m", items(5), stage="t", api_key="k", batch=10, **QUIET)
     assert len(got) == 4 and len(st["failures"]) == 1
     assert db.one(pg, f"SELECT count(*) FROM {db.STORE}.answers")[0] == 4
@@ -80,7 +80,7 @@ def test_a_batch_with_one_incomplete_answer_keeps_the_good_ones_and_records_the_
     assert calls == 1 and float(cost) == pytest.approx(0.05)
     # the next run asks only the bad one
     sent = []
-    monkeypatch.setattr(api, "post", lambda p, b, k, **kw: sent.append(b) or
+    monkeypatch.setattr(openrouter, "post", lambda p, b, k, **kw: sent.append(b) or
                         {"model": "m", "usage": {"cost": 0.01}, "answers": good(b)})
     got, st = ask.ask(pg, "m", items(5), stage="t", api_key="k", batch=10, **QUIET)
     assert len(got) == 5 and len(sent) == 1 and len(sent[0]["questions"]) == 1
@@ -95,9 +95,9 @@ def refuse_poison(monkeypatch, poison, status=400):
         sent.append(b)
         text = json.dumps(b["state"])
         if poison in text:
-            raise api.Refused(f"HTTP {status} flagged", status=status)
+            raise openrouter.Refused(f"HTTP {status} flagged", status=status)
         return {"model": "m", "usage": {"cost": 0.01}, "answers": good(b)}
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     return sent
 
 
@@ -124,32 +124,32 @@ def test_a_lone_refused_item_among_other_requests_is_skipped(pg, monkeypatch):
 @pytest.mark.parametrize("status", [401, 402])
 def test_a_bad_key_or_no_credit_stops_the_run(pg, monkeypatch, status):
     refuse_poison(monkeypatch, "", status=status)
-    with pytest.raises(api.Refused):
+    with pytest.raises(openrouter.Refused):
         ask.ask(pg, "m", items(4), stage="t", api_key="k", batch=10, **QUIET)
 
 
 def test_a_refusal_of_everything_is_a_refusal_of_the_request_and_stops_the_run(pg, monkeypatch):
     refuse_poison(monkeypatch, "", status=400)             # a bad model: nothing is ever answered
-    with pytest.raises(api.Refused):
+    with pytest.raises(openrouter.Refused):
         ask.ask(pg, "m", items(6), stage="t", api_key="k", batch=0, workers=1, **QUIET)
-    with pytest.raises(api.Refused):
+    with pytest.raises(openrouter.Refused):
         ask.ask(pg, "m", items(6), stage="t", api_key="k", batch=10, **QUIET)
 
 
 def test_a_refused_chat_item_is_skipped_and_one_refused_everywhere_stops(pg, fake_chat, monkeypatch):
     q = Q.policy_question()
     its = [(f"u{i}", {"sentence": f"s{i}"}, q) for i in range(5)]
-    inner = api.post
+    inner = openrouter.post
 
     def post(path, b, key, **kw):
         if "s2" in b["messages"][0]["content"]:
-            raise api.Refused("HTTP 400 flagged", status=400)
+            raise openrouter.Refused("HTTP 400 flagged", status=400)
         return inner(path, b, key, **kw)
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     got, st = chat.ask(pg, its, stage="t", api_key="k", workers=1, **QUIET)
     assert sorted(got) == ["u0", "u1", "u3", "u4"] and st["refused"] == ["u2"]
-    monkeypatch.setattr(api, "post", lambda *a, **k: (_ for _ in ()).throw(api.Refused("HTTP 404", status=404)))
-    with pytest.raises(api.Refused):
+    monkeypatch.setattr(openrouter, "post", lambda *a, **k: (_ for _ in ()).throw(openrouter.Refused("HTTP 404", status=404)))
+    with pytest.raises(openrouter.Refused):
         chat.ask(pg, [(f"v{i}", {"sentence": f"x{i}"}, q) for i in range(5)], stage="t", api_key="k",
                  workers=1, **QUIET)
 
@@ -199,16 +199,16 @@ def test_identical_states_in_one_call_are_asked_once_and_each_item_still_answere
 
 def test_a_refused_sentence_does_not_stop_the_funnel_and_is_left_unscored(pg, corpus, fake_model, monkeypatch):
     from wbg_portfolio.decide import funnel
-    from wbg_portfolio.shared import control_panel as panel
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "floor.ask": 0.5})
-    inner = api.post
+    from wbg_portfolio.shared import control_panel
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "floor.ask": 0.5})
+    inner = openrouter.post
 
     def post(path, b, key, **kw):
         if "The road will be widened" in json.dumps(b["state"]):
-            raise api.Refused("HTTP 403 flagged", status=403)
+            raise openrouter.Refused("HTTP 403 flagged", status=403)
         return inner(path, b, key, **kw)
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     out = funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None)
     assert out is not None
     c = Q.Corpus(corpus)
@@ -222,7 +222,7 @@ def test_a_refused_sentence_does_not_stop_the_funnel_and_is_left_unscored(pg, co
 def test_a_paid_stage_prints_the_store_and_refuses_an_empty_one_under_a_new_schema(pg, corpus, fake_model,
                                                                                     monkeypatch, capsys):
     from wbg_portfolio import cli
-    monkeypatch.setattr(api, "key", lambda required=False: "k")
+    monkeypatch.setattr(openrouter, "key", lambda required=False: "k")
     with pytest.raises(SystemExit) as e:                     # the test schema is not the default pair
         cli.main(["--data", corpus, "run", "--only", "classify", "--dry-run"])
     assert "holds no answers" in str(e.value) and "--fresh-store" in str(e.value)

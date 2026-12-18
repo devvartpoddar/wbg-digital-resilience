@@ -22,7 +22,7 @@ import re
 import sys
 import unicodedata
 
-from wbg_portfolio.shared import files as common
+from wbg_portfolio.shared import files
 from wbg_portfolio.shared.paths import data_root, file_sha256, where
 from wbg_portfolio.fetch.plan_table import VOCAB
 
@@ -165,7 +165,7 @@ def cache_kept(out, cache):
     return write
 
 
-def read_all(data, log=common.say, only=None, read_new=True):
+def read_all(data, log=files.say, only=None, read_new=True):
     """Rows of every plan PDF in the data folder, read once per PDF checksum.
 
     `only`, a set of plan document ids, restricts the read to those PDFs: a plan document no
@@ -186,7 +186,7 @@ def read_all(data, log=common.say, only=None, read_new=True):
     cache = {}
     path = _cache_path(data)
     if os.path.exists(path):
-        for r in common.read_csv(path):
+        for r in files.read_csv(path):
             d = cache.setdefault(r["doc_id"], {"sha": r["pdf_sha256"], "rows": [], "unread": 0})
             if r["row_index"] == "-1":
                 d["unread"] = int(r["ref_printed"] or 0)
@@ -209,9 +209,9 @@ def read_all(data, log=common.say, only=None, read_new=True):
         log(f"plan_pdf: {len(todo):,} plans NOT read (plan_pdf.read_new is off): their packages keep "
             f"what the text rendition gives; set it on and run again to read them")
         todo = []
-    progress = common.Progress("plan_pdf", len(todo), log)
-    for (doc, p, sha), got, error in common.limited(lambda t: read_pdf(t[1]), todo,
-                                                    lambda t: common.pdf_seconds(t[1])):
+    progress = files.Progress("plan_pdf", len(todo), log)
+    for (doc, p, sha), got, error in files.limited(lambda t: read_pdf(t[1]), todo,
+                                                    lambda t: files.pdf_seconds(t[1])):
         if error:
             progress.skip(doc, f"could not be read: {error[:100]}")
             continue
@@ -220,13 +220,13 @@ def read_all(data, log=common.say, only=None, read_new=True):
             r.update(doc_id=doc, pdf_sha256=sha, row_index=i)
         out[doc] = {"sha": sha, "rows": rows, "unread": unread}
         changed = True
-        common.write_csv(path, ROW_COLS, cache_rows(cache_kept(out, cache)))
+        files.write_csv(path, ROW_COLS, cache_rows(cache_kept(out, cache)))
         progress.step(f"{doc} read, {len(rows)} rows")
     progress.end()
     # The rows the cache keeps: what this run read, plus the documents it was not asked for.
     write = cache_kept(out, cache)
     if changed or set(cache) != set(write) or not os.path.exists(path):
-        common.write_csv(path, ROW_COLS, cache_rows(write))
+        files.write_csv(path, ROW_COLS, cache_rows(write))
     return out
 
 

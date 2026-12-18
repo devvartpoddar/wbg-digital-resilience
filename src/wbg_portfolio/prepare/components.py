@@ -15,7 +15,7 @@ import argparse, csv, hashlib, json, os, re, sys
 from collections import Counter, defaultdict
 
 from wbg_portfolio.shared.paths import data_root, file_sha256, where  # noqa: E402
-from wbg_portfolio.shared import files as common  # noqa: E402
+from wbg_portfolio.shared import files  # noqa: E402
 from wbg_portfolio.shared.files import write_csv  # noqa: E402
 from wbg_portfolio.shared.join_keys import (name_key, project_parts, project_at, number_key,  # noqa: E402
                                 normal_number, uses_roman, COMPONENT_PREFIX, ROMAN, same_component)
@@ -726,14 +726,14 @@ def main():
     for did, *_, pages, key, pdf_path in _documents(args.data, docs, paras):
         if pages and os.path.exists(pdf_path) and key not in cache:
             todo.setdefault(key, (pdf_path, pages, did))
-    progress = common.Progress("components: PDF tables read", len(todo))
-    for key, found, err in common.limited(lambda k: read_table_pages(*todo[k][:2]), sorted(todo),
-                                          lambda k: common.pdf_seconds(todo[k][0])):
+    progress = files.Progress("components: PDF tables read", len(todo))
+    for key, found, err in files.limited(lambda k: read_table_pages(*todo[k][:2]), sorted(todo),
+                                          lambda k: files.pdf_seconds(todo[k][0])):
         if err:
             progress.skip(todo[key][2], err[:120])
             continue
         cache[key] = found
-        common.write_atomic(cache_path, json.dumps(cache, sort_keys=True))
+        files.write_atomic(cache_path, json.dumps(cache, sort_keys=True))
         progress.step()
     progress.end()
 
@@ -760,7 +760,7 @@ def main():
             stats["docs_heading"] += 1
 
     # The cache keeps what this corpus uses, as before.
-    common.write_atomic(cache_path, json.dumps(used, sort_keys=True))
+    files.write_atomic(cache_path, json.dumps(used, sort_keys=True))
 
     for r in out:
         r["name_key"] = name_key(r["name"])
@@ -797,4 +797,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(common.exit_status(main()))
+    sys.exit(files.exit_status(main()))

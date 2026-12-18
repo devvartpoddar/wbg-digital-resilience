@@ -24,10 +24,10 @@ from collections import defaultdict
 
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import fits
-from wbg_portfolio.shared import join_keys as keys
+from wbg_portfolio.shared import join_keys
 from wbg_portfolio.shared import labels
 from wbg_portfolio.publish import load_pg
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 
 OTH = Q.OTH
@@ -157,9 +157,9 @@ def posterior(conn, kind, label_set, qshas, vector_of):
 
 def band():
     """The band rule's settings (band.*)."""
-    b = {"low": float(panel.require("band.low")),
-         "context": float(panel.require("band.context")), "second_grade": float(panel.require("band.second_grade")),
-         "ask_low": float(panel.require("band.ask_low"))}
+    b = {"low": float(control_panel.require("band.low")),
+         "context": float(control_panel.require("band.context")), "second_grade": float(control_panel.require("band.second_grade")),
+         "ask_low": float(control_panel.require("band.ask_low"))}
     check_ask_low("band.", b["ask_low"], b["low"])
     return b
 
@@ -252,7 +252,7 @@ def digital_asked_units(conn, corpus, names):
 
 def digital_floor():
     """The score (P(2)+P(3)) the digital question needs for a sentence to count as digital (digital.floor)."""
-    fl = float(panel.require("digital.floor"))
+    fl = float(control_panel.require("digital.floor"))
     digital_ask_low(fl)
     return fl
 
@@ -260,8 +260,8 @@ def digital_floor():
 def digital_ask_low(floor=None):
     """The digital score (P(2)+P(3)) from which a sentence is asked its measure second looks (digital.ask_low); fails loudly when
     it is above digital.floor, because a sentence counted as digital would then have no second look."""
-    low = float(panel.require("digital.ask_low"))
-    fl = float(panel.require("digital.floor")) if floor is None else floor
+    low = float(control_panel.require("digital.ask_low"))
+    fl = float(control_panel.require("digital.floor")) if floor is None else floor
     if low > fl:
         raise SystemExit(f"panel: digital.ask_low ({low}) is above digital.floor ({fl}); lower digital.ask_low "
                          f"to {fl} or less, else sentences counted as digital would never be asked their "
@@ -345,15 +345,15 @@ def sentence_assets(own, earlier, s=None, second=None):
 
 
 def asset_settings():
-    return {"floor": float(panel.require("asset.floor")), "decay": float(panel.require("asset.decay")),
-            "paragraph_floor": float(panel.require("asset.paragraph_floor")),
-            "multiple": panel.flag("asset.multiple")}
+    return {"floor": float(control_panel.require("asset.floor")), "decay": float(control_panel.require("asset.decay")),
+            "paragraph_floor": float(control_panel.require("asset.paragraph_floor")),
+            "multiple": control_panel.flag("asset.multiple")}
 
 
 def asset_ask_high():
     """The best first-pass asset score under which a committed, digital sentence also gets the
     chat model's asset opinion (asset.ask_high); never below asset.floor, which decides."""
-    high, fl = float(panel.require("asset.ask_high")), float(panel.require("asset.floor"))
+    high, fl = float(control_panel.require("asset.ask_high")), float(control_panel.require("asset.floor"))
     if high < fl:
         raise SystemExit(f"panel: asset.ask_high ({high}) is below asset.floor ({fl}); raise asset.ask_high "
                          f"to {fl} or more, else sentences the first pass gave no asset would not be asked")
@@ -419,7 +419,7 @@ def package_band():
     """(low, yes): the first-pass score (P(2)+P(3)) of a package x asset pair from which a chat yes counts
     (link.asset_band_low) and at which it counts without one (link.asset_yes). What the chat model
     is asked about is wider: package_ask()."""
-    low, yes = float(panel.require("link.asset_band_low")), float(panel.require("link.asset_yes"))
+    low, yes = float(control_panel.require("link.asset_band_low")), float(control_panel.require("link.asset_yes"))
     package_ask(low, yes)
     return low, yes
 
@@ -428,9 +428,9 @@ def package_ask(low=None, yes=None):
     """(ask_low, ask_high): the first-pass score (P(2)+P(3)) of a package x asset pair that gets the chat
     model's second look (link.asset_ask_low up to link.asset_ask_high); checked against the
     decision band."""
-    low = float(panel.require("link.asset_band_low")) if low is None else low
-    yes = float(panel.require("link.asset_yes")) if yes is None else yes
-    a, b = float(panel.require("link.asset_ask_low")), float(panel.require("link.asset_ask_high"))
+    low = float(control_panel.require("link.asset_band_low")) if low is None else low
+    yes = float(control_panel.require("link.asset_yes")) if yes is None else yes
+    a, b = float(control_panel.require("link.asset_ask_low")), float(control_panel.require("link.asset_ask_high"))
     check_asked("link.asset_", a, low, b, yes)
     return a, b
 
@@ -506,7 +506,7 @@ def is_cancelled(status):
 
 
 # The one reading of a component number (src/wbg_portfolio/keys.py), shared with the component reader.
-top_component, component_relation = keys.top_component, keys.component_relation
+top_component, component_relation = join_keys.top_component, join_keys.component_relation
 
 
 def link_level(strong, same_type, relation):
@@ -526,7 +526,7 @@ def link_strength_rows(conn, corpus, names, ua, packages, asset_types_=None):
     asset type (`asset_types_` is asset_types(); the package's from package_asset_types(); unspecified never
     counts) and a top-level component (both known and equal). The levels only order the links: none
     is added or removed by them. The package's cancelled and generic flags ride along."""
-    strong_yes = float(panel.require("link.strong_yes"))
+    strong_yes = float(control_panel.require("link.strong_yes"))
     has = package_asset_sets(conn)
     asked = package_measure_scores(conn)
     stype_of = asset_types(conn) if asset_types_ is None else asset_types_
@@ -700,7 +700,7 @@ def type_winners(probs):
     """The types that count, likeliest first: the listed types at
     floor.types (every one with types.multiple, else the best); the OTH
     types only where no listed type counts."""
-    fl, multiple = float(panel.require("floor.types")), panel.flag("types.multiple")
+    fl, multiple = float(control_panel.require("floor.types")), control_panel.flag("types.multiple")
     pick = lambda d: sorted((t for t, q in d.items() if q >= fl), key=lambda t: (-d[t], t))
     win = pick({t: q for t, q in probs.items() if not t.startswith(OTH)})
     if not win:
@@ -725,7 +725,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
     for name in names:
         units = measure_units(conn, corpus, name)
         tps = types_of(conn, corpus, name)
-        placed, use_placed = type_places(conn, name), panel.flag("types.place_use")
+        placed, use_placed = type_places(conn, name), control_panel.flag("types.place_use")
         pats = labels.load_patterns(name)
         mapping = labels.type_resolution(name)[0]
         for uid, u in units.items():

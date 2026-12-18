@@ -10,7 +10,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.decide import decide
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import load_pg
-from wbg_portfolio.decide import second_look as second
+from wbg_portfolio.decide import second_look
 
 NAMES = ["cra"]
 
@@ -18,9 +18,9 @@ NAMES = ["cra"]
 @pytest.fixture
 def asked_where_it_decides(monkeypatch):
     """The package asset second look asked only for first-pass P(yes) in [link.asset_band_low, link.asset_yes)."""
-    from wbg_portfolio.shared import control_panel as panel
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.asset_ask_low": live()["link.asset_band_low"],
+    from wbg_portfolio.shared import control_panel
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.asset_ask_low": live()["link.asset_band_low"],
                                                     "link.asset_ask_high": live()["link.asset_yes"]})
 
 
@@ -49,12 +49,12 @@ def test_a_package_asset_in_the_band_needs_the_chat_models_yes(pg, corpus, fake_
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.4)
     assert decide.package_asset_sets(pg) == {"P1-1": {"towers"}}
-    assert second.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
+    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
     assert len(fake_chat.calls) == 1                                    # only the pair in the band
     prompt = fake_chat.prompts()[0]
     assert "Supply of towers" in prompt and "[category]\nGoods" in prompt and "Fibre networks" in prompt
     assert decide.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}
-    second.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert len(fake_chat.calls) == 1                                    # a rerun asks nothing
     # a no, an unreadable reply and a missing look are never a yes
     for reply in ('{"answer": "no"}', "yes please"):
@@ -62,40 +62,40 @@ def test_a_package_asset_in_the_band_needs_the_chat_models_yes(pg, corpus, fake_
         pg.execute(f"DELETE FROM {db.STORE}.answers WHERE model = 'anthropic/claude-haiku-5.5'")
         pg.commit()
         fake_chat.reply = lambda p, r=reply: r
-        second.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+        second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
         assert decide.package_asset_sets(pg) == {"P1-1": {"towers"}}
 
 
 def test_the_package_pair_above_the_yes_line_is_asked_and_moving_the_line_up_asks_nothing(
         pg, corpus, fake_chat, monkeypatch):
-    from wbg_portfolio.shared import control_panel as panel
+    from wbg_portfolio.shared import control_panel
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.8)                            # above link.asset_yes (0.67)
     fake_chat.reply = lambda p: '{"answer": "no"}'
-    assert second.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
+    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
     assert decide.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}      # a stored no changes nothing at 0.8
     n = len(fake_chat.calls)
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.asset_yes": 0.9})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.asset_yes": 0.9})
     assert decide.package_asset_sets(pg) == {"P1-1": {"towers"}}               # now in the band: the chat no counts
     fake_chat.reply = lambda p: '{"answer": "yes"}'
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind = 'package_asset_second' AND label_id = 'fiber'")
     pg.execute(f"DELETE FROM {db.STORE}.answers WHERE model = 'anthropic/claude-haiku-5.5'")
     pg.commit()
-    second.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert decide.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}
     assert len(fake_chat.calls) > n                                     # (that last run re-asked: the answers were deleted)
     n = len(fake_chat.calls)
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.asset_yes": 0.95})
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.asset_yes": 0.95})
     decide.package_asset_sets(pg)
-    assert second.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) is not None
+    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) is not None
     assert len(fake_chat.calls) == n                                    # a decision line moved: nothing asked
 
 
 def test_a_dry_run_asks_nothing(pg, corpus, fake_chat):
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.4)
-    assert second.package_asset_second(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.package_asset_second(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
     assert not fake_chat.calls and decide.package_asset_sets(pg) == {"P1-1": {"towers"}}
 
 
@@ -117,16 +117,16 @@ def test_the_strong_question_is_asked_of_every_package_with_or_without_an_asset(
 
 
 def test_a_package_is_asked_only_its_likeliest_measures_and_what_is_stored_stays(pg, corpus, fake_model, monkeypatch, fake_chat):
-    from wbg_portfolio.shared import control_panel as panel
+    from wbg_portfolio.shared import control_panel
     c = ready(pg, corpus)
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.package_measure_top": 0})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.package_measure_top": 0})
     n = len(fake_model)
     assert checks.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET) == 0 and len(fake_model) == n
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.package_measure_top": 1})
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.package_measure_top": 1})
     assert checks.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
     n = len(fake_model)
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "link.package_measure_top": 0})
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.package_measure_top": 0})
     assert checks.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2      # kept from the store
     assert len(fake_model) == n
 
@@ -166,7 +166,7 @@ def test_strong_and_asset_links_are_one_row_per_pair(pg, corpus, fake_chat):
     c = ready(pg, corpus)
     u0, u1 = c.index[0]["unit_id"], c.index[1]["unit_id"]
     set_first_pass(pg, "P1-1", "fiber", 0.4)
-    second.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
     checks.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET)
     publish(pg, corpus, c)
     got = links(pg)
@@ -213,24 +213,24 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
 
 
 def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fake_chat):
-    from wbg_portfolio.evaluate import sample as sampling
+    from wbg_portfolio.evaluate import sample
     c = ready(pg, corpus)
-    assert second.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # P1-1 towers only
+    assert second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # P1-1 towers only
     prompt = fake_chat.prompts()[-1]
     assert prompt.startswith("Which type of Mobile networks is the procurement package in the 'package' field about?")
     assert "- mast: Masts: tall masts\n- unspecified: not stated" in prompt and "[package]\nSupply of towers" in prompt
     assert decide.package_asset_types(pg) == {("P1-1", "towers"): "mast"}
     n = len(fake_chat.calls)
-    second.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
     assert len(fake_chat.calls) == n                                        # a rerun asks nothing
-    assert second.package_asset_subtype(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.package_asset_subtype(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
     publish(pg, corpus, c)
     got = {(p, a): (h, st) for p, a, h, st in db.rows(
         pg, f"SELECT package_id, label_id, has_asset, subtype_id FROM {db.SCHEMA}.package_assets")}
     assert got[("P1-1", "towers")] == (True, "mast") and got[("P1-1", "fiber")] == (False, None)
     # the evaluation sampler reads the published link levels, which use the published type
-    mf, ua, lk = sampling.published(pg)
-    units = sampling.link_units(lk, sampling.load_packages(corpus), sampling.commitments_of(pg))
+    mf, ua, lk = sample.published(pg)
+    units = sample.link_units(lk, sample.load_packages(corpus), sample.commitments_of(pg))
     assert units and all(u["region"] and u["level"] for u in units)
 
 
@@ -253,8 +253,8 @@ def test_generic_and_component_rules():
     assert decide.component_relation("2", "2") == "same" and decide.component_relation("2", "") == "unknown"
     assert decide.component_relation("1", "2") == "different"
     # the forms the reviewer found unread, and roman numerals, read by the one function (keys.top_component)
-    from wbg_portfolio.shared import join_keys as keys
-    assert decide.top_component is keys.top_component
+    from wbg_portfolio.shared import join_keys
+    assert decide.top_component is join_keys.top_component
     for x, want in (("C1", "C"), ("A1", "A"), ("B2", "B"), ("(a)", "A"), ("Component (b)", "B"),
                     ("Component IIa", "2"), ("Part A", "A"), ("iii)", "3"), ("IV.2", "4"), ("ix", "9"),
                     ("Annex", ""), ("Component One", "")):
@@ -263,8 +263,8 @@ def test_generic_and_component_rules():
     assert decide.component_relation("A", "1") == "unknown" == decide.component_relation("2", "B")
     assert decide.component_relation("A", "B") == "different" and decide.component_relation("B", "B") == "same"
     # one rule for two names of one component, in Python and in the views
-    assert keys.same_component("projectmanagement", "projectmanagementandinstitutions")
-    assert not keys.same_component("roads", "roadsandbridges") and not keys.same_component("", "")
+    assert join_keys.same_component("projectmanagement", "projectmanagementandinstitutions")
+    assert not join_keys.same_component("roads", "roadsandbridges") and not join_keys.same_component("", "")
 
 
 def level_of(pg, u, pkg):
@@ -275,8 +275,8 @@ def level_of(pg, u, pkg):
 def test_each_link_has_a_level_from_its_type_and_component_and_no_link_is_added_or_removed(pg, corpus, fake_chat):
     c = ready(pg, corpus)
     u0 = c.index[0]["unit_id"]
-    second.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)            # the tower sentence: mast
-    second.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)    # the tower package: mast
+    second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)            # the tower sentence: mast
+    second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)    # the tower package: mast
     checks.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET)
     publish(pg, corpus, c)
     assert level_of(pg, u0, "P1-1") == ("strong", 1, True, "same", False, False)

@@ -1251,14 +1251,14 @@ def about(q):
     so the page still draws and leaves that count out. Every count is of the
     operations the dashboards count (dashboard.ipf_only) and their documents.
     The thresholds the page quotes come from the control panel."""
-    from wbg_portfolio.shared import control_panel as panel
+    from wbg_portfolio.shared import control_panel
     out = {}
     # floor.default is only the cut the evaluation reads a first-pass score at; the commitment is the
     # band rule, so band.low and band.context are given too.
     floors = {}
     for key in ("floor.default", "floor.types", "asset.floor", "link.asset_yes", "band.low",
                 "band.context", "band.second_grade", "digital.floor"):
-        floors[key] = float(panel.require(key))
+        floors[key] = float(control_panel.require(key))
     out["floors"] = floors
     stored = {}
     # a store published before the table existed counts every group live; asked without an error, so a

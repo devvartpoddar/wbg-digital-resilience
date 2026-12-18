@@ -26,16 +26,16 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 
-from wbg_portfolio.shared import openrouter as api
-from wbg_portfolio.shared import files as common
+from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared import files
 from wbg_portfolio.shared import db
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.paths import where
 
-BATCH = int(os.environ.get("WBG_ASK_BATCH") or panel.require("ask.batch_items"))
-BATCH_MAX_CHARS = int(panel.require("ask.batch_max_chars"))
-MAX_REQUEST_CHARS = int(panel.require("ask.max_request_chars"))
+BATCH = int(os.environ.get("WBG_ASK_BATCH") or control_panel.require("ask.batch_items"))
+BATCH_MAX_CHARS = int(control_panel.require("ask.batch_max_chars"))
+MAX_REQUEST_CHARS = int(control_panel.require("ask.max_request_chars"))
 WORKERS = 10
 REFUSED = []                    # (stage, item, qid) the provider refused and the run skipped, this process
 HOW = ("Items i01, i02, ... are each one record. Field 'q <id>' states a question in full. "
@@ -132,10 +132,10 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
     the model, which shows the key and the model work; with none (three such refusals so far, or the
     end of the run) the run stops with the refusal."""
     if not api_key:
-        raise SystemExit(f"{stage}: no credential: set ${api.KEY_VAR}")
+        raise SystemExit(f"{stage}: no credential: set ${openrouter.KEY_VAR}")
     t0 = time.time()
-    progress = common.Progress(f"  {stage}: requests", len(jobs), log)
-    with api.Spend(conn, stage, label_set, model, lock=lock) as spend:
+    progress = files.Progress(f"  {stage}: requests", len(jobs), log)
+    with openrouter.Spend(conn, stage, label_set, model, lock=lock) as spend:
         spend.check(stats["estimate_usd"], stats.get("estimate_basis", ""))
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(one, *job) for job in jobs]
@@ -159,9 +159,9 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                     if paid:                     # part of a refused batch was answered and paid before it stopped
                         spend.add(paid, check=False)
                     spend.add(f.result())
-                except api.Transport as exc:
+                except openrouter.Transport as exc:
                     stats["failures"].append(str(exc)[:200])
-                except api.Refused as exc:
+                except openrouter.Refused as exc:
                     if not exc.fatal:
                         skipped.append(exc)
                         stats.setdefault("refused", []).extend(exc.items)
@@ -169,7 +169,7 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                     if exc.fatal or (spend.calls == 0 and len(skipped) >= 3):
                         stop()
                         raise
-                except api.CapReached:
+                except openrouter.CapReached:
                     stop()
                     raise
                 except BaseException:
@@ -278,7 +278,7 @@ def split(response, b):
     """({batch qid: answer} for the complete answers, [batch qid] for the others) from one response;
     api.Transport when the response is not an object at all."""
     if not isinstance(response, dict):
-        raise api.Transport(f"response is not an object: {str(response)[:200]}")
+        raise openrouter.Transport(f"response is not an object: {str(response)[:200]}")
     answers = response.get("answers") or {}
     ok = {qid: answers[qid] for qid, q in b["questions"].items() if complete(answers.get(qid), q)}
     return ok, [qid for qid in b["questions"] if qid not in ok]
@@ -377,7 +377,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
             """One request. Its complete answers are stored and committed at once (and its cost counts
             once) whatever the rest of the response holds; an incomplete answer is a failure of that
             question alone, asked again next run."""
-            response = api.post("/alpha/decisions", b, api_key)
+            response = openrouter.post("/alpha/decisions", b, api_key)
             answers, bad = split(response, b)
             cost = float((response.get("usage") or {}).get("cost") or 0)
             served = response.get("model", "")
@@ -404,7 +404,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
         def one(b, plan):
             try:
                 return send(b, plan)
-            except api.Refused as exc:
+            except openrouter.Refused as exc:
                 states_ = list(dict.fromkeys(p[0] for p in plan))
                 if exc.hard:
                     raise
@@ -426,7 +426,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                         try:
                             cost += send(sb, sub)
                             taken += 1
-                        except api.Refused as e:
+                        except openrouter.Refused as e:
                             if e.hard:
                                 raise
                             refused += [(p[0], p[2]) for p in sub]

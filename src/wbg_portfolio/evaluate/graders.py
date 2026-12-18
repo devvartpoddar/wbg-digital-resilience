@@ -20,13 +20,13 @@ editing a file people keep.
 import os
 from collections import Counter, defaultdict
 
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio.decide import chat
-from wbg_portfolio.shared import files as common
+from wbg_portfolio.shared import files
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.evaluate import sample as sampling
+from wbg_portfolio.evaluate import sample
 from wbg_portfolio.evaluate.grading import uniform
 
 GRADERS = ("openai/gpt-5.6-luna", "openai/gpt-5.4-mini", "anthropic/claude-haiku-5.5")
@@ -94,8 +94,8 @@ def items(data, seed):
     """{item kind: [(item_id, state, question, row)]} of a drawn sample, as the graders are asked them;
     an item whose measure is no longer in the label files is left out (counted under None)."""
     qs, out, gone = _Questions(), defaultdict(list), 0
-    for kind in sampling.KINDS:
-        for r in sampling.read(data, seed, kind):
+    for kind in sample.KINDS:
+        for r in sample.read(data, seed, kind):
             todo = [(kind, _sentence_state(r) if kind in ("measure", "asset") else
                      _package_state(r) if kind == "package_measure" else _link_state(r))]
             if kind == "measure":
@@ -156,7 +156,7 @@ def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, worke
     log(f"  estimate: about US${total:.2f} in all")
     if dry_run:
         return False
-    left = api.cap_left(conn)
+    left = openrouter.cap_left(conn)
     if left is not None and total > left and all(p is not None for _, p, _ in plan):
         raise SystemExit(f"check grade: the estimate (US${total:.2f}) is more than --max-spend leaves "
                          f"(US${max(left, 0):.2f}); nothing asked")
@@ -173,7 +173,7 @@ def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, worke
             ok = ok and not s1["failures"]
             price = measured_price(conn, g)
             _, st = _ask(conn, its, g, api_key="", dry_run=True, workers=workers, log=quiet, price=price, seed=seed)
-            left = api.cap_left(conn)
+            left = openrouter.cap_left(conn)
             log(f"  {g}: measured " + (f"US${price:.5f} an item" if price is not None else "no price (too few answers)")
                 + f"; {st['to_ask']:,} left to ask, about US${st['estimate_usd']:.2f}")
             if left is not None and st["estimate_usd"] > left:
@@ -267,7 +267,7 @@ PERSON_COLS = ["item_id", "region", "measure", "definition", "scale", "section",
 
 
 def person_path(data, seed):
-    return os.path.join(sampling.folder(data, seed), "person.csv")
+    return os.path.join(sample.folder(data, seed), "person.csv")
 
 
 def export_for_person(data, seed, n=100, log=print):
@@ -276,7 +276,7 @@ def export_for_person(data, seed, n=100, log=print):
     path = person_path(data, seed)
     if os.path.exists(path):
         raise SystemExit(f"check grade: {path} exists and may hold grades; read it back with --read-person")
-    rows = sampling.read(data, seed, "measure")
+    rows = sample.read(data, seed, "measure")
     by = defaultdict(list)
     for r in sorted(rows, key=lambda r: uniform(seed, "person\t" + r["key"])):
         by[r["region"]].append(r)
@@ -294,7 +294,7 @@ def export_for_person(data, seed, n=100, log=print):
                     "scale": " / ".join(f"{i}: {g.replace('{name}', lab['name'])}" for i, g in enumerate(scale)),
                     "section": r.get("section", ""), "component": r.get("component", ""),
                     "lead_in": r.get("lead_in", ""), "paragraph": r.get("paragraph", "")})
-    common.write_csv(path, PERSON_COLS, out)
+    files.write_csv(path, PERSON_COLS, out)
     log(f"check grade: {len(out)} item(s) for a person to grade -> {path} (fill grade 0-3, digital yes/no, "
         f"general_aim yes/no; leave a row blank to skip it)")
     return path
@@ -302,7 +302,7 @@ def export_for_person(data, seed, n=100, log=print):
 
 def read_person(conn, data, seed, path, graders=GRADERS, log=print):
     """How the graders agree with a person's grades in the export file. Returns the figures."""
-    person = {r["item_id"]: r for r in common.read_csv(path) if (r.get("grade") or "").strip() != ""}
+    person = {r["item_id"]: r for r in files.read_csv(path) if (r.get("grade") or "").strip() != ""}
     got, _ = answers(conn, data, seed, graders)
     model = {i: by for i, _, by in got["measure"]}
     res = {"items": 0, "graders": {}, "truth": Counter()}

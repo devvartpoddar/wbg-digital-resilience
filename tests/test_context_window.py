@@ -3,7 +3,7 @@
 import pytest
 
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.evaluate import sample as sampling
+from wbg_portfolio.evaluate import sample
 
 
 @pytest.mark.parametrize("length,start,end,chars", [
@@ -25,7 +25,7 @@ def test_the_context_field_of_a_long_paragraph_holds_its_last_sentence(corpus, m
     c = Q.Corpus(corpus)
     u = next(r["unit_id"] for r in c.index if c.texts[r["unit_id"]].endswith("The road will be widened."))
     text = c.paragraph_text(c.row(u)["paragraph_id"])
-    monkeypatch.setattr(Q.panel, "require", lambda key: 20 if key == "second.context_chars" else None)
+    monkeypatch.setattr(Q.control_panel, "require", lambda key: 20 if key == "second.context_chars" else None)
     ctx = c.context_state(u)["context"]
     assert "The road will be widened." in ctx and len(ctx) == 25      # the paragraph's last sentence
     assert not text.startswith(ctx)                   # not the paragraph's first characters
@@ -33,5 +33,5 @@ def test_the_context_field_of_a_long_paragraph_holds_its_last_sentence(corpus, m
 
 def test_the_graders_mark_uses_the_same_window():
     p = "x" * 6000 + " The sentence. " + "y" * 100
-    out = sampling.mark(p, "The sentence.")
-    assert ">>> The sentence. <<<" in out and len(out) <= sampling.PARAGRAPH_CHARS + 8
+    out = sample.mark(p, "The sentence.")
+    assert ">>> The sentence. <<<" in out and len(out) <= sample.PARAGRAPH_CHARS + 8

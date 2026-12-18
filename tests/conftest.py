@@ -248,13 +248,13 @@ def corpus(tmp_path, monkeypatch):
     os.replace(str(lab / "scale.csv"), str(tmp_path / "analysis" / "labels" / "scale.csv"))
     # scored search runs: cosine 0.9 for the sentences each label is about
     from wbg_portfolio.search import embed
-    from wbg_portfolio.search import score as search
+    from wbg_portfolio.search import score
     monkeypatch.setattr(embed, "DEFAULT_DIM", 4)
     for name, hits in (("cra", {0: 0.9}), ("assets", {0: 0.9, 1: 0.9})):
-        queries = search.load_queries(name)
-        folder, _ = search.run_folder(name, str(data))
+        queries = score.load_queries(name)
+        folder, _ = score.run_folder(name, str(data))
         os.makedirs(folder)
-        search._write(os.path.join(folder, "queries.csv"), search.QUERY_COLS, queries)
+        score._write(os.path.join(folder, "queries.csv"), score.QUERY_COLS, queries)
         scores = numpy.zeros((len(us), len(queries)), dtype="float32")
         for j, q in enumerate(queries):
             for i, c in hits.items():
@@ -262,12 +262,12 @@ def corpus(tmp_path, monkeypatch):
                     scores[i, j] = c
         numpy.save(os.path.join(folder, "scores.npy"), scores)
         with open(os.path.join(folder, "manifest.json"), "w") as fh:
-            json.dump({"index_sha256": search._sha_file(str(emb / "sentence_index.csv"))}, fh)
+            json.dump({"index_sha256": score._sha_file(str(emb / "sentence_index.csv"))}, fh)
     from wbg_portfolio.search import embed
     root = embed.cache_root(str(data), embed.DEFAULT_MODEL, 4)
     vec = lambda i: numpy.eye(4, dtype="float32")[i].tobytes()
     for name, hits in (("cra", {"q1": 0}), ("assets", {"t1": 0, "f1": 1})):
-        for q in search.load_queries(name):
+        for q in score.load_queries(name):
             embed.write_cached(root, q["text_sha256"], vec(hits.get(q["query_id"], 3)))
     for text, i in (("Supply of towers", 0), ("Consulting on roads", 2)):
         embed.write_cached(root, hashlib.sha256(text.encode()).hexdigest(), vec(i))
@@ -279,7 +279,7 @@ def fake_model(monkeypatch):
     """A decision model that says yes (grade 3, or Yes) to any item whose text
     holds 'hazard assessment' or 'tower' for a towers question, 'fibre' for a
     fibre one; no otherwise. Records every request body."""
-    from wbg_portfolio.shared import openrouter as api
+    from wbg_portfolio.shared import openrouter
 
     class Calls(list):
         also_yes = ()           # texts a test wants the measure question to say yes to as well
@@ -321,7 +321,7 @@ def fake_model(monkeypatch):
             probs["1"] = 0.1
             out[bq] = {"type": "score", "probabilities": probs}
         return {"model": "m", "usage": {"cost": 0.0001}, "answers": out}
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     return calls
 
 
@@ -357,8 +357,8 @@ class _Chat:
 def fake_chat(monkeypatch, fake_model):
     """The chat model (/v1/chat/completions) on top of the fake decision model:
     replies come from fake_chat.reply(prompt), a JSON object by default."""
-    from wbg_portfolio.shared import openrouter as api
-    inner, chat = api.post, _Chat()
+    from wbg_portfolio.shared import openrouter
+    inner, chat = openrouter.post, _Chat()
     LIVE["chat"] = chat
 
     def post(path, b, api_key, **kw):
@@ -367,5 +367,5 @@ def fake_chat(monkeypatch, fake_model):
         chat.calls.append(b)
         return {"model": "chat-served", "usage": {"cost": 0.0002},
                 "choices": [{"message": {"content": chat.reply(b["messages"][-1]["content"])}}]}
-    monkeypatch.setattr(api, "post", post)
+    monkeypatch.setattr(openrouter, "post", post)
     return chat

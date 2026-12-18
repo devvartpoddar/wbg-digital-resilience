@@ -17,8 +17,8 @@ import argparse, csv, hashlib, json, os, socket, sys, time
 import numpy
 
 from wbg_portfolio.shared.paths import REPO as ROOT
-from wbg_portfolio.shared import openrouter as api  # noqa: E402
-from wbg_portfolio.shared import files as common  # noqa: E402
+from wbg_portfolio.shared import openrouter  # noqa: E402
+from wbg_portfolio.shared import files  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.search import units  # noqa: E402
 
@@ -80,13 +80,13 @@ def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, dimensions=None
     if dimensions:
         payload["dimensions"] = dimensions
     try:
-        r = api.request("POST", url, json=payload, timeout=timeout, tries=tries,
-                        headers={**api.OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
+        r = openrouter.request("POST", url, json=payload, timeout=timeout, tries=tries,
+                        headers={**openrouter.OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
                                  "Content-Type": "application/json"})
-    except api.Refused as exc:
+    except openrouter.Refused as exc:
         # Bad key, bad model, bad payload: retrying changes nothing.
         raise SystemExit(f"embed: {exc}") from None
-    except (api.Transport, OSError) as exc:
+    except (openrouter.Transport, OSError) as exc:
         raise TransportError(str(exc)[:500]) from None
     return _parse(r, len(texts), model)
 
@@ -315,7 +315,7 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
         futures = [pool.submit(_embed_batch, n, len(batches), batch, unique, root, dim,
                                model=model, api_key=api_key, base_url=base_url, log=log)
                    for n, batch in enumerate(batches, 1)]
-        progress = common.Progress("  embed: requests", len(batches), log)
+        progress = files.Progress("  embed: requests", len(batches), log)
         counted = set()
         for f in as_completed(futures):
             counted.add(f)
@@ -323,7 +323,7 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
             if spend is not None and r:
                 try:
                     spend.add(t / 1e6 * PRICE_PER_MTOK, calls=r)
-                except api.CapReached:
+                except openrouter.CapReached:
                     pool.shutdown(wait=True, cancel_futures=True)       # nothing more is asked
                     for g in futures:                                   # what was in flight is paid: record it
                         if g not in counted and g.done() and not g.cancelled() and g.exception() is None:
@@ -451,7 +451,7 @@ def main():
         log("\n--dry-run: no request made, nothing written")
         return 0
 
-    api_key = api.key(required=bool(todo))
+    api_key = openrouter.key(required=bool(todo))
 
     stats, failures = ({"requests": 0, "tokens": 0, "stored": 0,
                         "retried_singly": 0, "rate_limit": {}, "served_model": ""}, [])
@@ -463,7 +463,7 @@ def main():
         # request is paid, so a stop keeps the record of what was spent.
         with db.connect() as conn:
             db.ensure(conn)
-            with api.Spend(conn, "embed", args.unit, args.model) as sp:
+            with openrouter.Spend(conn, "embed", args.unit, args.model) as sp:
                 sp.check(hi / 1e6 * PRICE_PER_MTOK)
                 stats, failures = fetch_missing(todo, unique, root, args.dim,
                                                 model=args.model, api_key=api_key,
@@ -537,7 +537,7 @@ def main():
     # A run that embedded nothing keeps the manifest of the run that did: the provenance of
     # the vectors is what was paid for and served, not the cache hit that read them back.
     if stats["requests"] or not os.path.exists(man_path):
-        common.write_atomic(man_path, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        files.write_atomic(man_path, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     else:
         log(f"  {os.path.basename(man_path)} kept (nothing embedded this run)")
 

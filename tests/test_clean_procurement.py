@@ -255,8 +255,8 @@ def test_clean_packages_prefers_the_parsed_amount_over_one_found_in_the_text():
 def test_step10_hashes_raw_and_cleaned_separately():
     raw = "Supply of cable - LOT 2"
     clean = P.split_markers(raw)["description"]
-    assert P.common.sha_text(raw) != P.common.sha_text(clean)
-    assert P.common.sha_text(raw) == P.common.sha_text("Supply of cable - LOT 2")
+    assert P.files.sha_text(raw) != P.files.sha_text(clean)
+    assert P.files.sha_text(raw) == P.files.sha_text("Supply of cable - LOT 2")
 
 
 # ---------------------------------------------------------------- step 8
@@ -402,7 +402,7 @@ def _pkg_row(project, ref, version, date, description, status="planned"):
     return {"package_id": ref, "project_id": project, "borrower_ref": ref,
             "borrower_ref_norm": P.norm_ref(ref), "description": description,
             "description_clean": description, "description_match": P.match_key(description),
-            "description_sha256": P.common.sha_text(description), "description_lang": "en",
+            "description_sha256": P.files.sha_text(description), "description_lang": "en",
             "lot": "", "phase": "", "is_rebid": "false", "is_placeholder": "false",
             "superseded_by": "", "clean_version": P.CLEAN_VERSION, "category": "goods",
             "method": "open_national", "status": status, "status_raw": status,
@@ -552,14 +552,14 @@ class TestNewestVersion:
 
 # --- glued words and status sources (invented descriptions) -------------------
 
-from wbg_portfolio.prepare import spacing as glue  # noqa: E402
+from wbg_portfolio.prepare import spacing  # noqa: E402
 
 
 def _vocab():
     words = ("supply of digital equipment for the centre design and build "
              "radio programs national data base database statistics auditeur "
              "parties drone de la mise en place une plateforme")
-    return glue.build_vocab([words] * 5)
+    return spacing.build_vocab([words] * 5)
 
 
 @pytest.mark.parametrize("glued,fixed", [
@@ -571,13 +571,13 @@ def _vocab():
     ("Centre(NDC) design", "Centre (NDC) design"),
 ])
 def test_glued_words_are_split(glued, fixed):
-    assert glue.repair(glued, _vocab())[0] == fixed
+    assert spacing.repair(glued, _vocab())[0] == fixed
 
 
 @pytest.mark.parametrize("word", ["database", "Auditeur", "parties", "drone",
                                   "UNOPS", "ZoneI", "Zanzibarr"])
 def test_real_words_and_acronyms_are_left_whole(word):
-    assert glue.repair(word, _vocab()) == (word, 0)
+    assert spacing.repair(word, _vocab()) == (word, 0)
 
 
 def _pkg(status, disclosed, ref="R-1"):
@@ -770,9 +770,9 @@ def test_a_paged_listing_is_read_to_its_total_or_refused(monkeypatch):
 # ------------------------------------------- glue rules on an invented vocabulary
 
 def _rule_vocab(counts, prose=None):
-    v = glue.Vocab(counts)
-    v.prose = glue.Vocab(prose or {})
-    v.foreign = glue.Vocab(counts)
+    v = spacing.Vocab(counts)
+    v.prose = spacing.Vocab(prose or {})
+    v.foreign = spacing.Vocab(counts)
     return v
 
 
@@ -780,28 +780,28 @@ def test_a_word_two_common_words_were_fused_into_is_split():
     # 'unconsultant' recurs (a clipped cell repeats it) but both halves are far
     # more common.
     v = _rule_vocab({"un": 5000, "consultant": 2500, "unconsultant": 150})
-    assert glue.unfuse("Recrutement d'unconsultant", v)[0] == "Recrutement d'un consultant"
+    assert spacing.unfuse("Recrutement d'unconsultant", v)[0] == "Recrutement d'un consultant"
 
 
 def test_a_word_the_prose_uses_whole_is_not_unfused():
     v = _rule_vocab({"an": 5000, "other": 900, "another": 60}, prose={"another": 40})
-    assert glue.unfuse("another phase", v)[0] == "another phase"
+    assert spacing.unfuse("another phase", v)[0] == "another phase"
 
 
 def test_two_content_words_are_not_unfused():
     # Neither half is a function word: 'unidos' stays.
     v = _rule_vocab({"uni": 900, "dos": 900, "unidos": 10})
-    assert glue.unfuse("Estados Unidos", v)[0] == "Estados Unidos"
+    assert spacing.unfuse("Estados Unidos", v)[0] == "Estados Unidos"
 
 
 def test_an_english_prefix_is_not_taken_for_a_fused_word():
     v = _rule_vocab({"in": 9000, "eligibility": 300, "ineligibility": 20})
-    assert glue.unfuse("ineligibility of firms", v)[0] == "ineligibility of firms"
+    assert spacing.unfuse("ineligibility of firms", v)[0] == "ineligibility of firms"
 
 
 def test_of_two_possible_joins_the_more_common_word_wins():
     # 'prior itaires ayant': 'prioritaires' (54) beats 'prioritairesayant' (3).
     v = _rule_vocab({"prioritaires": 54, "prioritairesayant": 3, "ayant": 13, "prior": 1,
                 "itaires": 0})
-    assert glue.rejoin("filières prior itaires ayant un", v)[0] == \
+    assert spacing.rejoin("filières prior itaires ayant un", v)[0] == \
         "filières prioritaires ayant un"

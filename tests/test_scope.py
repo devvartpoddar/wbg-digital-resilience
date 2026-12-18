@@ -4,7 +4,7 @@ from wbg_portfolio.decide import checks
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.decide import second_look as second
+from wbg_portfolio.decide import second_look
 
 
 def cohort(path, **flags):
@@ -24,7 +24,7 @@ def test_an_excluded_project_is_never_asked_and_gets_no_scores_or_packages(pg, c
     out = funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=lines.append)
     assert fake_model == [] and db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.scores")[0] == 0
     assert out["calls"] == 0
-    assert second._in_scope(c, [r["unit_id"] for r in c.index], None)[0] == []
+    assert second_look._in_scope(c, [r["unit_id"] for r in c.index], None)[0] == []
     assert checks.load_packages(corpus) == []
     assert checks.package_assets(pg, corpus, c, api_key="k", log=lines.append) is None and fake_model == []
 

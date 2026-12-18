@@ -11,14 +11,14 @@ import numpy
 from test_pipeline_e2e import run, schema, wide  # noqa: F401  (fixtures)
 from wbg_portfolio.shared import db
 from wbg_portfolio.search import embed
-from wbg_portfolio.search import score as search
+from wbg_portfolio.search import score
 
 OTHER = ("A new fibre backbone will be built.", "The road will be widened.", "Supply of fibre cable")
 
 
 def _second_project(corpus):
     """Paragraph 2's sentences belong to P2, and P2 has a package of its own."""
-    before = {name: search.run_folder(name, corpus)[0] for name in ("cra", "assets")}
+    before = {name: score.run_folder(name, corpus)[0] for name in ("cra", "assets")}
     path = f"{corpus}/embeddings/sentence_index.csv"
     with open(path, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
@@ -38,11 +38,11 @@ def _second_project(corpus):
         w.writeheader()
         w.writerows(pk)
     for name in ("cra", "assets"):                          # the search runs read the index they were made on
-        folder, _ = search.run_folder(name, corpus)
+        folder, _ = score.run_folder(name, corpus)
         if folder != before[name]:
             shutil.copytree(before[name], folder)
         with open(f"{folder}/manifest.json", "w") as fh:
-            json.dump({"index_sha256": search._sha_file(f"{corpus}/embeddings/sentence_index.csv")}, fh)
+            json.dump({"index_sha256": score._sha_file(f"{corpus}/embeddings/sentence_index.csv")}, fh)
     root = embed.cache_root(corpus, embed.DEFAULT_MODEL, 4)
     embed.write_cached(root, hashlib.sha256(OTHER[2].encode()).hexdigest(), numpy.eye(4, dtype="float32")[1].tobytes())
 

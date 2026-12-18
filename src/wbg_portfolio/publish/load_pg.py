@@ -28,7 +28,7 @@ from wbg_portfolio.shared.paths import PACKAGE, REPO as ROOT
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared.files import file_sha256  # noqa: E402
 from wbg_portfolio.shared import db  # noqa: E402
-from wbg_portfolio.shared import join_keys as keys  # noqa: E402
+from wbg_portfolio.shared import join_keys  # noqa: E402
 from wbg_portfolio.shared import labels  # noqa: E402
 from wbg_portfolio.publish import schema as S  # noqa: E402
 
@@ -351,11 +351,11 @@ def search_unit_rows(data):
 def search_rollup(data):
     """(key, rows) of search_paragraphs: per label and paragraph, the best
     unit of every set's current search run."""
-    from wbg_portfolio.search import score as search
+    from wbg_portfolio.search import score
     folders = []
     for name in labels.label_sets():
         try:
-            folder, _ = search.run_folder(name, data)
+            folder, _ = score.run_folder(name, data)
         except SystemExit:
             continue
         if os.path.exists(os.path.join(folder, "manifest.json")):
@@ -365,8 +365,8 @@ def search_rollup(data):
 
     def rows():
         for name, folder in folders:
-            for lid in search.run_labels(folder):
-                for r in search.paragraph_rollup(search.hits(folder, data, labels=[lid])):
+            for lid in score.run_labels(folder):
+                for r in score.paragraph_rollup(score.hits(folder, data, labels=[lid])):
                     yield dict(r, label_set=name, run=os.path.basename(folder))
     return "|".join(os.path.basename(f) for _, f in folders), rows()
 
@@ -489,12 +489,12 @@ def load_vectors(conn, data, force):
 def views_key(conn=None):
     """A hash of what finish() builds the views from: the view files, the
     panel values they read, and the schema's comments."""
-    from wbg_portfolio.shared import control_panel as panel
+    from wbg_portfolio.shared import control_panel
     h = hashlib.sha256()
     for f in sorted(glob.glob(os.path.join(ROOT, "sql", "views", "*.sql"))):
         with open(f, "rb") as fh:
             h.update(os.path.basename(f).encode() + b"\0" + fh.read())
-    h.update(repr(sorted(panel.settings().items())).encode())
+    h.update(repr(sorted(control_panel.settings().items())).encode())
     h.update(file_sha256(S.__file__).encode())
     return h.hexdigest()[:24]
 
@@ -506,7 +506,7 @@ def _lit(text):
 def finish(conn, log=print):
     """Keys, comments, then every view file in order (each fatal when it
     fails: a view missing silently is worse than a load that stops)."""
-    from wbg_portfolio.shared import control_panel as panel
+    from wbg_portfolio.shared import control_panel
     for table, spec in S.TABLES.items():
         if not db.exists(conn, ident(table)):
             continue
@@ -539,9 +539,9 @@ def finish(conn, log=print):
                 log(f"  {os.path.basename(path)}: skipped (no sentence_vectors yet)")
                 continue
             sql = sql.replace("{VECTOR}", vec)
-        sql = re.sub(r"\{\{panel:([a-z0-9_.]+)\}\}", lambda m: panel.sql_value(m.group(1)), sql)
+        sql = re.sub(r"\{\{panel:([a-z0-9_.]+)\}\}", lambda m: control_panel.sql_value(m.group(1)), sql)
         sql = sql.replace("{{cancelled_statuses}}", _cancelled_sql())
-        sql = sql.replace("{{same_component_min_chars}}", str(int(keys.SAME_COMPONENT_MIN_CHARS)))
+        sql = sql.replace("{{same_component_min_chars}}", str(int(join_keys.SAME_COMPONENT_MIN_CHARS)))
         if db.SCHEMA != "wbg":
             sql = re.sub(r"\bwbg\.", db.SCHEMA + ".", sql).replace("'wbg'", f"'{db.SCHEMA}'")
         try:

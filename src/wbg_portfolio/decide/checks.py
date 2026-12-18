@@ -22,14 +22,14 @@ from collections import defaultdict
 
 import numpy
 
-from wbg_portfolio.shared import openrouter as api
+from wbg_portfolio.shared import openrouter
 from wbg_portfolio.decide import ask
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import decide
 from wbg_portfolio.search import embed
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.search import score as search
 from wbg_portfolio.shared.paths import where
@@ -147,7 +147,7 @@ def generate(conn, prompt, api_key, dry_run, stage="types:generate", label_set="
         return got["g"]["text"]
     if dry_run:
         return None
-    raise api.Transport("; ".join(st["failures"][:1]) or "the provider refused it or gave no usable reply")
+    raise openrouter.Transport("; ".join(st["failures"][:1]) or "the provider refused it or gave no usable reply")
 
 
 def parse_types(text, allow_empty=False):
@@ -157,16 +157,16 @@ def parse_types(text, allow_empty=False):
     except (ValueError, KeyError, TypeError):
         types = None
     if types is None:
-        raise api.Transport(f"completion is not the expected JSON: {(text or '')[:200]}")
+        raise openrouter.Transport(f"completion is not the expected JSON: {(text or '')[:200]}")
     out = []
     for t in types:
         if not all(k in t for k in ("type_id", "type_name", "definition")):
-            raise api.Transport(f"a type lacks a field: {t}")
+            raise openrouter.Transport(f"a type lacks a field: {t}")
         out.append({"type_id": re.sub(r"[^a-z0-9_]+", "_", str(t["type_id"]).lower()).strip("_"),
                     "type_name": " ".join(str(t["type_name"]).split()),
                     "definition": " ".join(str(t["definition"]).split())})
     if not out and not allow_empty:
-        raise api.Transport("no types proposed")
+        raise openrouter.Transport("no types proposed")
     return out
 
 
@@ -196,7 +196,7 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, m
                                    units=listing)
     try:
         text = generate(conn, prompt, api_key, dry_run, label_set=name, log=log)
-    except api.Transport as exc:
+    except openrouter.Transport as exc:
         log(f"{name}: proposal request failed ({str(exc)[:120]}); no types proposed")
         return None
     if text is None:
@@ -204,7 +204,7 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, m
         return None
     try:
         found = parse_types(text)
-    except api.Transport as exc:
+    except openrouter.Transport as exc:
         log(f"{name}: the proposal is not usable ({str(exc)[:120]}); no types proposed")
         return None
     rows = [{"measure_id": name, "type_id": t["type_id"], "type_name": t["type_name"],
@@ -242,13 +242,13 @@ def types(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_run=False,
     if got is None:
         return None
     units = [u for u in units if u in got]               # an item the provider refused is left out
-    fl = float(panel.require("floor.types"))
+    fl = float(control_panel.require("floor.types"))
     none = [u for u in units if not any(Q.score(a, fit=True) >= fl for a in got[u].values())]
     # the OTH types a gap proposal wrote (the type loop's own, source "loop", are placement-only:
     # they are kept in the file and never asked here, so a second run asks what the first did)
     rows = Q.oth_types(name, data)
     oth, proposed = [t for t in rows if t.get("source") != LOOP], None
-    if not projects and panel.flag("types.gaps") and len(none) >= int(panel.require("types.gap_min_units")):
+    if not projects and control_panel.flag("types.gaps") and len(none) >= int(control_panel.require("types.gap_min_units")):
         listed = [{"id": t["type_id"], "name": t["type_name"], "definition": t["definition"]}
                   for t in sorted(labels.load_types(name), key=lambda t: t["type_id"])]
         found = _propose_oth(conn, corpus, name, lab, none, listed, "gap", f"{name}:gaps", api_key, log)
@@ -301,11 +301,11 @@ def _propose_oth(conn, corpus, name, lab, units, listed, source, seed, api_key, 
     chosen = sorted(rng.sample(units, MAX_UNITS)) if len(units) > MAX_UNITS else units
     prompt = GAP_PROMPT.format(
         name=lab["name"], definition=lab["definition"], existing=existing,
-        min_units=panel.require("types.gap_min_units"), max_types=5,
+        min_units=control_panel.require("types.gap_min_units"), max_types=5,
         units="\n".join(f"{i}. {' '.join(corpus.texts[u].split())}" for i, u in enumerate(chosen, 1)))
     try:
         found = parse_types(generate(conn, prompt, api_key, False, label_set=name, log=log), allow_empty=True)
-    except api.Transport as exc:
+    except openrouter.Transport as exc:
         # a request that failed or a reply that is not the JSON asked for proposes nothing
         log(f"  {name}: type proposal not usable ({str(exc)[:120]}); none proposed this run")
         return None
@@ -337,7 +337,7 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
     placements and the loop's types are removed. Returns the sentences placed, None when a request
     failed or on a dry run."""
     from wbg_portfolio.decide import chat
-    rounds = int(panel.require("types.place_rounds"))
+    rounds = int(control_panel.require("types.place_rounds"))
     labs, _ = Q.load(name)
     lab = labs[0]
     every = committed_at_ask(conn, corpus, name)
@@ -354,8 +354,8 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
         return None
     tps = decide.types_of(conn, corpus, name)
     units = [u for u in every if corpus.in_scope(u, projects) and not decide.type_winners(tps.get(u, {}))]
-    gaps = not projects and panel.flag("types.gaps")
-    least = int(panel.require("types.gap_min_units"))
+    gaps = not projects and control_panel.flag("types.gaps")
+    least = int(control_panel.require("types.gap_min_units"))
     oth = list(file_rows) if projects else list(base)       # named projects: the cohort's list as it stands
     got, q, placed = {}, None, 0
     for rnd in range(1, rounds + 1):
@@ -425,7 +425,7 @@ def package_vectors(conn, data, packages, api_key, log, dry_run=False):
                 raise SystemExit(f"link: {len(todo)} package description(s) are not embedded yet and no key is set")
             log(f"link: {len(todo)} package description(s) are not embedded yet; a dry run does not embed them")
         else:
-            with api.Spend(conn, "link:embed", "", model) as sp:
+            with openrouter.Spend(conn, "link:embed", "", model) as sp:
                 sp.check(sum(len(unique[s]) for s in todo) / 4 / 1e6 * embed.PRICE_PER_MTOK,
                          "estimate from the descriptions' length")
                 _, failures = embed.fetch_missing(todo, unique, root, dim, model=model, api_key=api_key,
@@ -464,7 +464,7 @@ def package_assets(conn, data, corpus, *, model=Q.MODEL, api_key="", dry_run=Fal
         if q["label_id"] in ids:
             k = ids.index(q["label_id"])
             best[:, k] = numpy.maximum(best[:, k], sims[:, j])
-    top = int(panel.require("link.asset_top"))
+    top = int(control_panel.require("link.asset_top"))
     cands = {}
     for i, p in enumerate(packages):
         order = numpy.argsort(-best[i], kind="stable")[:top]
@@ -477,7 +477,7 @@ def package_assets(conn, data, corpus, *, model=Q.MODEL, api_key="", dry_run=Fal
         return None
     by_pkg = {p["package_id"]: p for p in packages}
     rows, has = [], defaultdict(set)
-    yes = float(panel.require("link.asset_yes"))
+    yes = float(control_panel.require("link.asset_yes"))
     for pid, g in got.items():
         for a, cos, rank in cands[pid]:
             rows.append(_row("package_asset", Q.ASSETS, a, pid, Q.package_state(by_pkg[pid]), aq[a], g[a],
@@ -528,7 +528,7 @@ def package_measure(conn, data, corpus, names, *, model=Q.MODEL, api_key="", dry
     have = ask.stored(conn, model, [(Q.sha(Q.package_state(p)), Q.sha(qs[n][labs[n]["id"]])) for _, p, n in cands])
     cos = (measure_cosines(conn, data, packages, sorted({n for _, _, n in cands}), api_key, log,
                            dry_run=dry_run) if cands else {})
-    top = int(panel.require("link.package_measure_top"))
+    top = int(control_panel.require("link.package_measure_top"))
     chosen = defaultdict(list)                             # measure -> packages to ask
     for i, p in enumerate(packages):
         mine = sorted(wanted.get(p["project_id"], ()), key=lambda n: (-float(cos[n][i]), n))

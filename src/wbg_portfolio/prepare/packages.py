@@ -15,16 +15,16 @@ import argparse, os, re, sys
 import unicodedata
 from collections import Counter, defaultdict
 
-from wbg_portfolio.shared import files as common  # noqa: E402
+from wbg_portfolio.shared import files  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 
 from wbg_portfolio.prepare.text_rules import fold_chars                       # noqa: E402
 from wbg_portfolio.shared.join_keys import name_key, normal_number, COMPONENT_PREFIX   # noqa: E402
 from wbg_portfolio.shared.dates import iso_date                                # noqa: E402
 from wbg_portfolio.fetch import plan_table                                        # noqa: E402
-from wbg_portfolio.prepare import spacing as glue                                              # noqa: E402
-from wbg_portfolio.prepare import notice_links as links                                             # noqa: E402
-from wbg_portfolio.shared import control_panel as panel                                             # noqa: E402
+from wbg_portfolio.prepare import spacing                                              # noqa: E402
+from wbg_portfolio.prepare import notice_links                                             # noqa: E402
+from wbg_portfolio.shared import control_panel                                             # noqa: E402
 from wbg_portfolio.prepare import plan_pdf                                          # noqa: E402
 
 CLEAN_VERSION = "proc-clean-11"
@@ -289,7 +289,7 @@ class Components:
 
 def read_components(data):
     path = where(data, "appraisal", "components.csv")
-    return Components(common.read_csv(path)) if os.path.exists(path) else Components()
+    return Components(files.read_csv(path)) if os.path.exists(path) else Components()
 
 
 SEPARATORS = re.compile(r"[^A-Z0-9]+")
@@ -616,10 +616,10 @@ def read_csv(path):
     if not os.path.exists(path):
         raise SystemExit(f"clean_procurement: {path} is missing - run "
                          f"src/wbg_portfolio/fetch_procurement.py first")
-    return common.read_csv(path)
+    return files.read_csv(path)
 
 
-write_csv = common.write_csv
+write_csv = files.write_csv
 
 
 def clean_description(text, vocab, names, lang, own_ref, counters, comps=None, pid=""):
@@ -629,7 +629,7 @@ def clean_description(text, vocab, names, lang, own_ref, counters, comps=None, p
     text, cells = split_cells(collapse(text))
     if cells:
         counters["descriptions_with_other_cells_cut"] += 1
-    text, repairs = glue.repair(text, vocab, names, lang)
+    text, repairs = spacing.repair(text, vocab, names, lang)
     marks = split_markers(text)
     text = cut_stitched(collapse(marks["description"]), own_ref, counters)
     comp = None
@@ -678,7 +678,7 @@ def clean_packages(rows, counters, vocab=None, names=None, comps=None):
             "description": raw_desc,
             "description_clean": clean,
             "description_match": match_key(clean),
-            "description_sha256": common.sha_text(clean),
+            "description_sha256": files.sha_text(clean),
             "description_lang": lang,
             "lot_or_phase": marks["lot_or_phase"],
             "component_number": number,
@@ -832,7 +832,7 @@ def dedupe_packages(rows, counters):
         suffix = ""
         if key in shared:
             key += (r["description_match"],)
-            suffix = ":" + common.sha_text(key[2])[:8]
+            suffix = ":" + files.sha_text(key[2])[:8]
         occurrence[(r["plan_version"],) + key] += 1
         n = occurrence[(r["plan_version"],) + key]
         if n > 1:
@@ -926,7 +926,7 @@ def clean_notices(rows, counters, vocab=None, names=None):
             "borrower_ref_norm": norm_ref(plan_table.chain_ref(r.get("borrower_ref"))),
             "description": raw, "description_clean": clean,
             "description_match": match_key(clean),
-            "description_sha256": common.sha_text(clean),
+            "description_sha256": files.sha_text(clean),
             "description_lang": lang,
             "is_placeholder": str(is_placeholder(clean)).lower(),
             "glue_repairs": repairs,
@@ -958,7 +958,7 @@ def clean_awards(rows, counters, vocab=None, names=None):
             "borrower_ref_norm": norm_ref(plan_table.chain_ref(r["borrower_ref"])),
             "description": raw, "description_clean": clean,
             "description_match": match_key(clean),
-            "description_sha256": common.sha_text(clean),
+            "description_sha256": files.sha_text(clean),
             "description_lang": lang,
             "is_placeholder": str(is_placeholder(clean)).lower(),
             "glue_repairs": repairs,
@@ -990,7 +990,7 @@ def main():
     awards_raw = read_csv(os.path.join(proc, "awards_raw.csv"))
 
     counters = Counter()
-    vocab, names = glue.corpus_vocab(
+    vocab, names = spacing.corpus_vocab(
         [r["description"] for r in pkg_raw]
         + [r["description"] for r in notices_raw]
         + [r["description"] for r in awards_raw], args.data)
@@ -1003,8 +1003,8 @@ def main():
             dedupe_packages([dict(r) for r in packages], Counter())[0]}
     # The plan PDF's own columns fill what the text reading left blank (never overwrite).
     merge_plan_pdf(packages, plan_pdf.read_all(args.data, only=docs,
-                                               read_new=panel.flag("plan_pdf.read_new")), comps,
-                   float(panel.require("plan_pdf.min_match_share")), counters)
+                                               read_new=control_panel.flag("plan_pdf.read_new")), comps,
+                   float(control_panel.require("plan_pdf.min_match_share")), counters)
     kept, superseded = dedupe_packages(packages, counters)
     for r in kept:
         counters["packages_component_from_plan_pdf"] += r["component_source"] == "plan_pdf"
@@ -1013,9 +1013,9 @@ def main():
         counters["packages_plan_pdf_amount_differs"] += r.get("_plan_pdf_amount_differs", 0)
     notices = clean_notices(notices_raw, counters, vocab, names)
     awards = clean_awards(awards_raw, counters, vocab, names)
-    links.link_all(notices, kept, counters, "notices")
-    links.link_all(awards, kept, counters, "awards")
-    links.link_awards_to_notices(awards, notices, counters)
+    notice_links.link_all(notices, kept, counters, "notices")
+    notice_links.link_all(awards, kept, counters, "awards")
+    notice_links.link_awards_to_notices(awards, notices, counters)
     resolve_status(kept, awards, counters)
     # Coverage of the closed value sets, on the packages as written.
     for field in ("status", "method", "category"):
@@ -1063,4 +1063,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(common.exit_status(main()))
+    sys.exit(files.exit_status(main()))

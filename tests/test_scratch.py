@@ -9,7 +9,7 @@ from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide import scratch
-from wbg_portfolio.search import score as search
+from wbg_portfolio.search import score
 
 
 def _scratch(corpus, monkeypatch, slug="e_waste", phrases=("assess hazards",), patterns=()):
@@ -35,7 +35,7 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     # the definition is not in the fixture's cache: a fake embedder gives it a vector near nothing
     monkeypatch.setattr(embed, "embed_texts", lambda texts, **kw: (
         [numpy.eye(4, dtype="float32")[3] for _ in texts], {"model": embed.DEFAULT_MODEL, "tokens": 0, "cost": 0.0, "rate_limit": {}}))
-    assert search.search(slug, corpus, api_key="k", log=log) is not None
+    assert score.search(slug, corpus, api_key="k", log=log) is not None
     c = Q.Corpus(corpus)
     out = funnel.run(pg, corpus, slug, corpus=c, api_key="k", log=log)
     assert out is not None

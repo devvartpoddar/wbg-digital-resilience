@@ -4,7 +4,7 @@ import pytest
 
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import funnel
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 
 
@@ -17,8 +17,8 @@ def scores(pg, name):
 @pytest.fixture
 def rounds(monkeypatch):
     """Feedback rounds count a score of 0.5 as a yes (the other tests ask no rounds)."""
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "floor.ask": 0.5})
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "floor.ask": 0.5})
 
 
 def test_a_measure_goes_through_the_gate_and_its_rounds_and_writes_scores(pg, corpus, fake_model, rounds):
@@ -58,9 +58,9 @@ def test_a_changed_gate_runs_again_but_rounds_wait_for_something_new(pg, corpus,
     funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None)
     before = scores(pg, "cra")
     n = len(fake_model)
-    from wbg_portfolio.shared import control_panel as panel
-    live = panel.settings
-    monkeypatch.setattr(panel, "settings", lambda: {**live(), "measure.gate_cosine": 0.95})
+    from wbg_portfolio.shared import control_panel
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "measure.gate_cosine": 0.95})
     out = funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None)
     # a new fingerprint: the set is run, but round 0 asks nothing new (every
     # stored sentence stays), so no feedback round is seeded and nothing moves
@@ -88,7 +88,7 @@ def test_a_dry_run_asks_nothing_and_writes_nothing(pg, corpus, fake_model):
 
 
 def test_a_failed_request_writes_nothing(pg, corpus, monkeypatch):
-    from wbg_portfolio.shared import openrouter as api
-    monkeypatch.setattr(api, "post", lambda *a, **k: {"model": "m", "answers": {}})
+    from wbg_portfolio.shared import openrouter
+    monkeypatch.setattr(openrouter, "post", lambda *a, **k: {"model": "m", "answers": {}})
     assert funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None) is None
     assert not scores(pg, "cra")

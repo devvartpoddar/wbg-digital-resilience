@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared.files import read_csv  # noqa: E402
 from wbg_portfolio.prepare.packages import norm_ref, REF_INLINE  # noqa: E402
-from wbg_portfolio.prepare import spacing as glue  # noqa: E402
+from wbg_portfolio.prepare import spacing  # noqa: E402
 
 # Blocks meant to read as prose; tables and front matter are not, so the prose checks run on
 # these only.
@@ -163,7 +163,7 @@ def _glued_inside(row):
     """A case boundary inside a token (DataCenter, forZanzibar) that glue.repair
     declined to split. A floor, not a count: 'studyfor' has no case boundary."""
     return [m.group(0) for m in re.finditer(r"\b\w*[a-z][A-Z]\w*\b", _desc(row))
-            if glue._best_cut(m.group(0), _vocab(row), NAMES) is not None][:3]
+            if spacing._best_cut(m.group(0), _vocab(row), NAMES) is not None][:3]
 
 
 @check("word broken by a space inside the description", "procurement", PROCUREMENT_TABLES)
@@ -171,8 +171,8 @@ def _broken_word(row):
     """'S upply': fragments that are one corpus word, which glue.repair's last
     two steps (rejoin, then unfuse) would still change."""
     d, v = _desc(row), _vocab(row)
-    joined, n = glue.rejoin(d, v)
-    fixed, _ = glue.unfuse(joined, v, VOCAB)
+    joined, n = spacing.rejoin(d, v)
+    fixed, _ = spacing.unfuse(joined, v, VOCAB)
     return [f"{n} fragment pair(s)"] if n and fixed != d else []
 
 
@@ -423,7 +423,7 @@ def load_vocab(data):
     for name in ("packages_raw", "notices_raw", "awards_raw"):
         rows = load(data, name) or []
         raw += [r.get("description") or "" for r in rows]
-    VOCAB, NAMES = glue.corpus_vocab(raw, data)
+    VOCAB, NAMES = spacing.corpus_vocab(raw, data)
 
 
 def procurement(data, examples=5):

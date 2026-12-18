@@ -4,7 +4,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "src"))
-from wbg_portfolio.shared import join_keys as keys  # noqa: E402
+from wbg_portfolio.shared import join_keys  # noqa: E402
 
 COMBINED = (
     "DATASHEET\nOperation ID P000003\nRegional body text.\n"
@@ -15,7 +15,7 @@ COMBINED = (
 
 
 def _owner(text, listed, phrase):
-    return keys.project_at(keys.project_parts(text, listed), text.index(phrase))
+    return join_keys.project_at(join_keys.project_parts(text, listed), text.index(phrase))
 
 
 def test_a_combined_document_is_split_at_its_data_sheets():
@@ -29,28 +29,28 @@ def test_a_combined_document_is_split_at_its_data_sheets():
 
 
 def test_the_parts_cover_the_whole_text_in_order():
-    parts = keys.project_parts(COMBINED, "P000001|P000002|P000003")
+    parts = join_keys.project_parts(COMBINED, "P000001|P000002|P000003")
     assert parts[0][0] == 0 and parts[-1][1] == len(COMBINED)
     assert all(a[1] == b[0] for a, b in zip(parts, parts[1:]))
 
 
 def test_one_data_sheet_gives_the_whole_document_to_its_operation():
     text = "DATASHEET\nOperation ID P000002\nBody."
-    assert keys.project_parts(text, "P000001|P000002") == \
+    assert join_keys.project_parts(text, "P000001|P000002") == \
         [(0, len(text), "P000002", "datasheet_operation_id")]
 
 
 def test_without_a_matching_data_sheet_the_listing_stands():
     # A parent project and its additional financing: no single operation.
     text = "BASIC INFORMATION - PARENT (P000001)\nBody."
-    assert keys.project_parts(text, "P000001|P000002") == \
+    assert join_keys.project_parts(text, "P000001|P000002") == \
         [(0, len(text), "P000001|P000002", "listed")]
     other = "DATASHEET\nOperation ID P000009\nBody."
-    assert keys.project_parts(other, "P000001|P000002")[0][3] == "listed"
+    assert join_keys.project_parts(other, "P000001|P000002")[0][3] == "listed"
 
 
 def test_name_key_ignores_number_case_and_punctuation():
-    assert keys.name_key("Sub-component 2.1: Data Centre") == keys.name_key("data centre")
+    assert join_keys.name_key("Sub-component 2.1: Data Centre") == join_keys.name_key("data centre")
 
 
 def test_an_annex_title_repeated_on_table_rows_does_not_end_the_annex():
@@ -98,7 +98,7 @@ def test_a_country_heading_in_a_programme_wide_annex_gives_its_section_to_that_c
     assert _owner(CLIMATE_ANNEX, listed, "More on Aland") == "P000001"
     assert _owner(CLIMATE_ANNEX, listed, "Bergia's climate profile") == "P000002"
     assert _owner(CLIMATE_ANNEX, listed, "Shared gender text") == listed
-    parts = keys.project_parts(CLIMATE_ANNEX, listed)
+    parts = join_keys.project_parts(CLIMATE_ANNEX, listed)
     assert parts[0][0] == 0 and parts[-1][1] == len(CLIMATE_ANNEX)
     assert all(a[1] == b[0] for a, b in zip(parts, parts[1:]))
 
@@ -111,14 +111,14 @@ def test_a_country_named_inside_a_sentence_is_not_a_heading():
 
 def test_an_appraisal_document_filed_under_another_operation_goes_to_the_one_it_names():
     text = "Front matter.\nDATASHEET\nOperation ID | Instrument\nP000009 Investment\nBody."
-    assert keys.project_parts(text, "P000001", "pad") == \
+    assert join_keys.project_parts(text, "P000001", "pad") == \
         [(0, len(text), "P000009", "datasheet_other_operation")]
     # Its own operation, a contents line with no id before the data sheet: unchanged.
     own = "DATASHEET ..... i\nDATASHEET\nOperation ID P000001\nBody."
-    assert keys.project_parts(own, "P000001", "pad")[0][2:] == ("P000001", "listed")
+    assert join_keys.project_parts(own, "P000001", "pad")[0][2:] == ("P000001", "listed")
     # Only a Project Appraisal Document: a paper filed under its parent stays there.
-    assert keys.project_parts(text, "P000001", "additional_financing")[0][2:] == ("P000001", "listed")
-    assert keys.project_parts(text, "P000001")[0][2:] == ("P000001", "listed")
+    assert join_keys.project_parts(text, "P000001", "additional_financing")[0][2:] == ("P000001", "listed")
+    assert join_keys.project_parts(text, "P000001")[0][2:] == ("P000001", "listed")
 
 
 def test_a_programme_document_with_a_table_of_operations_is_split_at_its_country_annexes():
@@ -132,8 +132,8 @@ def test_a_programme_document_with_a_table_of_operations_is_split_at_its_country
     # Listed under the third operation only, and opening with the first one's data sheet.
     everyone = "P000001|P000002|P000003"
     assert _owner(text, "P000003", "Programme text") == "P000003"            # not a PAD: listing stands
-    parts = keys.project_parts(text, "P000003", "pad")
-    at = lambda phrase: keys.project_at(parts, text.index(phrase))            # noqa: E731
+    parts = join_keys.project_parts(text, "P000003", "pad")
+    at = lambda phrase: join_keys.project_at(parts, text.index(phrase))            # noqa: E731
     assert at("Programme text") == everyone
     assert at("Aland's annex") == "P000001" and at("More Aland") == "P000001"
     assert at("Bergia's annex") == "P000002"

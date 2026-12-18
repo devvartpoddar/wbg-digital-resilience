@@ -21,10 +21,10 @@ def test_the_views_read_the_same_list(pg):
 
 
 def test_the_views_name_rule_is_the_component_readers(pg):
-    from wbg_portfolio.shared import join_keys as keys
+    from wbg_portfolio.shared import join_keys
     demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=6).build().finish_tables(), log=lambda *_: None)
     pg.commit()
     for a, b in (("projectmanagement", "projectmanagementandinstitutions"), ("roads", "roadsandbridges"),
                  ("datacentre", "datacentre"), ("", ""), ("abcdefghijkl", "abcdefghijklm"),
                  ("abcdefghijk", "abcdefghijkm")):
-        assert db.one(pg, f"SELECT {db.SCHEMA}.same_component(%s, %s)", (a, b))[0] == keys.same_component(a, b), (a, b)
+        assert db.one(pg, f"SELECT {db.SCHEMA}.same_component(%s, %s)", (a, b))[0] == join_keys.same_component(a, b), (a, b)

@@ -241,7 +241,7 @@ def open_window(data, command, cap):
     """Set the cap for this process (and the stages it starts) and return a line saying so.
     `command` names the run (its stages and selection, not the cap): the same command
     started again before it ended keeps its window."""
-    from wbg_portfolio.shared import files as common
+    from wbg_portfolio.shared import files
     from wbg_portfolio.shared import db
     key = json.dumps({"store": db.STORE, **command}, sort_keys=True)
     windows = _windows(data)
@@ -249,7 +249,7 @@ def open_window(data, command, cap):
     if not since:
         since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         windows[key] = since
-        common.write_atomic(_windows_path(data), json.dumps(windows, indent=1, sort_keys=True))
+        files.write_atomic(_windows_path(data), json.dumps(windows, indent=1, sort_keys=True))
         note = ""
     else:
         note = " (the same command started then and did not end; what it spent counts)"
@@ -260,9 +260,9 @@ def open_window(data, command, cap):
 
 def close_window(data, command):
     """The command ended without error: its window closes."""
-    from wbg_portfolio.shared import files as common
+    from wbg_portfolio.shared import files
     from wbg_portfolio.shared import db
     key = json.dumps({"store": db.STORE, **command}, sort_keys=True)
     windows = _windows(data)
     if windows.pop(key, None):
-        common.write_atomic(_windows_path(data), json.dumps(windows, indent=1, sort_keys=True))
+        files.write_atomic(_windows_path(data), json.dumps(windows, indent=1, sort_keys=True))

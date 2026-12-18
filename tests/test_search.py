@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "src"))
 from wbg_portfolio.search import embed  # noqa: E402
-from wbg_portfolio.search import score as search  # noqa: E402
+from wbg_portfolio.search import score  # noqa: E402
 
 DIM, MODEL = 4, "test/model"
 UNITS = [  # unit, paragraph, project, vector
@@ -80,13 +80,13 @@ def store(tmp_path, monkeypatch, pg):
 
 def _score(store):
     data, tax, _ = store
-    return search.search("assets", data, model=MODEL, dim=DIM, api_key="k", taxonomy=tax,
+    return score.search("assets", data, model=MODEL, dim=DIM, api_key="k", taxonomy=tax,
                          log=lambda *_: None)
 
 
 def test_each_label_is_searched_by_its_definition_and_its_phrases(store):
     _, tax, _ = store
-    got = [(q["query_id"], q["kind"], q["text"]) for q in search.load_queries("assets", tax)]
+    got = [(q["query_id"], q["kind"], q["text"]) for q in score.load_queries("assets", tax)]
     assert got == [("fiber:definition", "definition", "Fibre: cable in the ground"),
                    ("towers:definition", "definition", "Towers: masts"),
                    ("fiber:backbone", "phrase", "backbone"),
@@ -101,7 +101,7 @@ def test_every_unit_is_scored_against_every_query(store):
 
 def test_hits_name_the_query_that_matched(store):
     data, _, _ = store
-    rows = search.hits(_score(store), data, labels=["towers"], top=2)
+    rows = score.hits(_score(store), data, labels=["towers"], top=2)
     assert [(r["unit_id"], r["best_query_id"]) for r in rows] == [
         ("D:p00002:s001", "towers:definition"), ("D:p00003", "towers:cell_site")]
 
@@ -109,17 +109,17 @@ def test_hits_name_the_query_that_matched(store):
 def test_filters_combine(store):
     data, _, _ = store
     out = _score(store)
-    assert {r["unit_id"] for r in search.hits(out, data, min_score=0.99)} == \
+    assert {r["unit_id"] for r in score.hits(out, data, min_score=0.99)} == \
         {"D:p00001:s001", "D:p00001:s002", "D:p00002:s001", "D:p00003"}
-    assert [r["unit_id"] for r in search.hits(out, data, labels=["fiber"], projects=["P2"],
+    assert [r["unit_id"] for r in score.hits(out, data, labels=["fiber"], projects=["P2"],
                                                min_score=0.5)] == []
-    assert [r["unit_id"] for r in search.hits(out, data, labels=["towers"],
+    assert [r["unit_id"] for r in score.hits(out, data, labels=["towers"],
                                                kinds=["footnote"])] == ["D:p00003"]
 
 
 def test_percentile_is_within_each_query(store):
     data, _, _ = store
-    rows = search.hits(_score(store), data, labels=["fiber"], min_percentile=100.0)
+    rows = score.hits(_score(store), data, labels=["fiber"], min_percentile=100.0)
     # Each query's top unit is at its 100th percentile: s001 for the
     # definition, s002 for the 'backbone' phrase.
     assert [(r["unit_id"], r["best_query_id"], r["percentile"]) for r in rows] == [
@@ -129,7 +129,7 @@ def test_percentile_is_within_each_query(store):
 
 def test_paragraphs_are_rolled_up_from_their_hits(store):
     data, _, _ = store
-    paras = search.paragraph_rollup(search.hits(_score(store), data, labels=["fiber"],
+    paras = score.paragraph_rollup(score.hits(_score(store), data, labels=["fiber"],
                                                 min_score=0.9))
     assert [(p["paragraph_id"], p["best_unit_id"], p["units_hit"]) for p in paras] == \
         [("D:p00001", "D:p00001:s001", 2)]
@@ -162,7 +162,7 @@ def test_the_manifest_says_what_was_run(store):
 def test_a_dry_run_before_any_embedding_says_what_it_would_do(tmp_path, store):
     _, tax, calls = store
     said = []
-    assert search.search("assets", str(tmp_path / "empty"), model=MODEL, dim=DIM, taxonomy=tax,
+    assert score.search("assets", str(tmp_path / "empty"), model=MODEL, dim=DIM, taxonomy=tax,
                          dry_run=True, log=said.append) is None
     assert "2 labels, 4 queries" in said[0] and calls == []
 
@@ -176,7 +176,7 @@ def test_a_run_is_not_read_against_another_sentence_index(store):
     with open(idx, "w") as fh:
         fh.writelines(lines[:-1])                       # one unit fewer
     with pytest.raises(SystemExit):
-        search.hits(out, data, top=1)
+        score.hits(out, data, top=1)
 
 
 def test_the_percentile_filter_takes_the_best_percentile_over_the_labels_queries(store):
@@ -184,7 +184,7 @@ def test_the_percentile_filter_takes_the_best_percentile_over_the_labels_queries
     out = _score(store)
     # The footnote's best raw cosine for towers is the definition's, but it
     # is the top unit of the 'cell site' phrase: it passes at the 100th.
-    got = search.hits(out, data, labels=["towers"], min_percentile=100.0)
+    got = score.hits(out, data, labels=["towers"], min_percentile=100.0)
     assert "D:p00003" in [r["unit_id"] for r in got]
 
 
@@ -192,12 +192,12 @@ def test_a_label_set_with_no_active_label_is_refused(tmp_path):
     _csv(tmp_path / "x.csv", ["x_id", "x_name", "definition", "active"],
          [["a", "A", "d", "false"]])
     with pytest.raises(SystemExit):
-        search.load_queries("x", str(tmp_path))
+        score.load_queries("x", str(tmp_path))
 
 
 
 def test_types_with_no_phrase_written_for_them_are_listed(tmp_path):
-    from wbg_portfolio.search import score as search
+    from wbg_portfolio.search import score
     d = tmp_path / "labels"
     d.mkdir()
     (d / "m.csv").write_text("measure_id,measure_name,definition,active\nm,M,a measure,true\n")
@@ -205,10 +205,10 @@ def test_types_with_no_phrase_written_for_them_are_listed(tmp_path):
                                    "m,site,Site,one site,true\nm,route,Route,a route,true\n")
     (d / "m_queries.csv").write_text("measure_id,query_id,query,active,type_id\n"
                                      "m,q1,a site assessment,true,site\nm,q2,general,true,\n")
-    gaps = search.type_coverage("m", folder=str(d))
+    gaps = score.type_coverage("m", folder=str(d))
     assert [(t, n) for _, t, n in gaps] == [("route", "Route")]
     (d / "m_queries.csv").write_text("measure_id,query_id,query,active,type_id\n"
                                      "m,q1,x,true,nosuch\n")
     import pytest
     with pytest.raises(SystemExit):
-        search.type_coverage("m", folder=str(d))
+        score.type_coverage("m", folder=str(d))

@@ -21,7 +21,7 @@ from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetc
 from wbg_portfolio.fetch import plan_table                                     # noqa: E402
 from wbg_portfolio.fetch.documents import (get, now_stamp, read_cohort, write_atomic,  # noqa: E402
                                  complete_pdf)
-from wbg_portfolio.shared import files as common  # noqa: E402
+from wbg_portfolio.shared import files  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_csv  # noqa: E402
 from wbg_portfolio.shared.dates import iso_date                    # noqa: E402
 from wbg_portfolio.prepare.packages import (                        # noqa: E402
@@ -689,7 +689,7 @@ def fetch_plan_pdfs(tasks, data, log, refresh, delay, workers, referenced=None):
     if not jobs:
         return out
     os.makedirs(pdf_dir, exist_ok=True)
-    progress = common.Progress("  plan PDFs", len(jobs), retry=FETCH_RETRY)
+    progress = files.Progress("  plan PDFs", len(jobs), retry=FETCH_RETRY)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(_fetch_plan_pdf, os.path.join(pdf_dir, f"{d['doc_id']}.pdf"),
                                d["pdfurl"], refresh, delay): (pid, d) for pid, d in jobs}
@@ -834,7 +834,7 @@ def _collect(projects, data, folder, refresh, delay, fetch, to_row):
     raw_dir = where(data, folder)
     os.makedirs(raw_dir, exist_ok=True)
     rows, failures = [], []
-    progress = common.Progress(f"  {folder}", len(projects), retry=FETCH_RETRY)
+    progress = files.Progress(f"  {folder}", len(projects), retry=FETCH_RETRY)
     for proj in projects:
         pid = proj["project_id"]
         try:
@@ -1018,7 +1018,7 @@ def main():
         # Only the plan documents the cleaned packages draw on: the rest can fill nothing.
         referenced = None if args.all_plan_pdfs else referenced_plan_docs(args.data)
         previous = {}
-        for r in common.iter_csv(os.path.join(proc_dir, "packages_raw.csv")):
+        for r in files.iter_csv(os.path.join(proc_dir, "packages_raw.csv")):
             previous.setdefault(r["plan_doc_id"], (r["content_sha256"], r["fetched_at"]))
         (plan_rows, listing_fail, no_plan, plan_fail, free_chars, bundle_docs,
          empty_docs, pdf_report) = collect_plans(projects, args.data, log, args.refresh,
@@ -1064,7 +1064,7 @@ def main():
             ("awards_raw.csv", RAW_AWARD_COLS, awards, ("project_id", "contract_id"), awards_ok)):
         path = os.path.join(proc_dir, name)
         rows = [r for r in rows if r["project_id"] in ok] + \
-            [r for r in common.iter_csv(path) if r["project_id"] not in ok]
+            [r for r in files.iter_csv(path) if r["project_id"] not in ok]
         rows.sort(key=lambda r: tuple(str(r.get(k, "")).zfill(8) if k == "record_index"
                                       else str(r.get(k, "")) for k in order))
         write_csv(path, cols, rows)

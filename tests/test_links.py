@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "src"))
-from wbg_portfolio.prepare import notice_links as links  # noqa: E402
+from wbg_portfolio.prepare import notice_links  # noqa: E402
 
 PACKAGES = [
     {"package_id": "P1:ab-g-1", "project_id": "P1", "borrower_ref_norm": "ab-g-1",
@@ -35,14 +35,14 @@ PACKAGES = [
     ({"project_id": "P1", "borrower_ref_norm": ""}, ("", "no_reference")),
 ])
 def test_each_record_links_to_one_package_or_says_why_not(record, expected):
-    assert links.link_one(record, links.package_index(PACKAGES)) == expected
+    assert notice_links.link_one(record, notice_links.package_index(PACKAGES)) == expected
 
 
 def test_link_all_writes_the_columns_and_counts_them():
     rows = [{"project_id": "P1", "borrower_ref_norm": "ab-g-1"},
             {"project_id": "P1", "borrower_ref_norm": ""}]
     counters = Counter()
-    links.link_all(rows, PACKAGES, counters, "notices")
+    notice_links.link_all(rows, PACKAGES, counters, "notices")
     assert [r["package_link"] for r in rows] == ["reference", "no_reference"]
     assert counters["notices_link_reference"] == 1
 
@@ -73,7 +73,7 @@ def test_an_award_names_the_notices_of_its_reference_and_package():
               # Another package under the same generic reference: not N3.
               {"project_id": "P1", "borrower_ref_norm": "cs-indv",
                "package_id": "P1:cs-indv:bbbb"}]
-    links.link_awards_to_notices(awards, notices)
+    notice_links.link_awards_to_notices(awards, notices)
     assert [a["notice_ids"] for a in awards] == ["N1", "N2", ""]
 
 

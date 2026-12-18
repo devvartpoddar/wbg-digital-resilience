@@ -4,7 +4,7 @@ import os
 
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
-from wbg_portfolio.shared import control_panel as panel
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.paths import main_checkout
 
@@ -41,7 +41,7 @@ def brief(data=None):
                 lines.append(f"scores:   {kind:<14} {r[0]:>9,} rows, {r[1]} set(s)")
         r = _n(conn, f"SELECT count(*) FILTER (WHERE kind = 'measure_ctx' AND score >= %s), "
                      f"count(*) FILTER (WHERE kind = 'measure_ctx') FROM {S}.scores",
-               (float(panel.require("band.context")),))
+               (float(control_panel.require("band.context")),))
         if r and r[1]:
             lines.append(f"band:     {r[1]:,} pair(s) given a second look, {r[0]:,} with a context score "
                          f"at band.context or more")
@@ -76,9 +76,9 @@ def brief(data=None):
         if rows and rows[0]:
             lines.append(f"scratch:  {rows[0]} (./wbg_portfolio try --list)")
     try:                                              # api.key() finds the key in the main checkout
-        from wbg_portfolio.shared import openrouter as api
-        key = "present" if api.key() else (
-            f"not found: set ${api.KEY_VAR} or {os.path.join(main_checkout(), api.KEY_FILE)}")
+        from wbg_portfolio.shared import openrouter
+        key = "present" if openrouter.key() else (
+            f"not found: set ${openrouter.KEY_VAR} or {os.path.join(main_checkout(), openrouter.KEY_FILE)}")
     except SystemExit as exc:                         # world-readable: say so, do not guess
         key = str(exc)
     lines.append(f"key:      {key}")

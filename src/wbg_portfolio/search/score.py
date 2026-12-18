@@ -18,7 +18,7 @@ from collections import defaultdict
 import numpy
 
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
-from wbg_portfolio.shared import openrouter as api  # noqa: E402
+from wbg_portfolio.shared import openrouter  # noqa: E402
 from wbg_portfolio.search import embed  # noqa: E402
 
 from wbg_portfolio.shared import labels  # noqa: E402
@@ -161,12 +161,12 @@ def query_vectors(queries, data, model, dim, base_url, api_key, log=print):
     if todo:
         if not api_key:
             raise SystemExit(f"search: {len(todo)} query text(s) are not embedded yet and "
-                             f"${api.KEY_VAR} is not set")
+                             f"${openrouter.KEY_VAR} is not set")
         from wbg_portfolio.shared import db
         # Paid like the sentences' vectors: checked against --max-spend and in the ledger.
         with db.connect() as conn:
             db.ensure(conn)
-            with api.Spend(conn, "search", "", model) as sp:
+            with openrouter.Spend(conn, "search", "", model) as sp:
                 sp.check(sum(len(unique[s]) for s in todo) / 1e6 * embed.PRICE_PER_MTOK)
                 _stats, failures = embed.fetch_missing(todo, unique, root, dim, model=model,
                                                        api_key=api_key, base_url=base_url, log=log,
@@ -379,7 +379,7 @@ def main():
     ap.add_argument("--data", default=data_root())
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-    key = "" if args.dry_run else api.key()
+    key = "" if args.dry_run else openrouter.key()
     search(args.label_set, args.data, api_key=key, dry_run=args.dry_run)
     return 0
 
