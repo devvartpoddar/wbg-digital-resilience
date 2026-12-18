@@ -4,7 +4,7 @@
 -- keyed_commitments (grouped by an asset type or a measure type) plus paragraph_groups
 -- (sentences with nothing else to group them by, a bucket, not a finding).
 
--- measure_quality is written by the evaluation (src/wbg_portfolio/evaluate/grading.py);
+-- measure_quality is written by the evaluation (src/wbg_portfolio/evaluate/fit.py, src/wbg_portfolio/evaluate/tune.py);
 -- the load creates it empty until then.
 DROP VIEW IF EXISTS wbg.measure_summary CASCADE;
 CREATE VIEW wbg.measure_summary AS

@@ -27,7 +27,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate import sample
-from wbg_portfolio.evaluate.grading import uniform
+from wbg_portfolio.evaluate.draws import uniform
 
 GRADERS = ("openai/gpt-5.6-luna", "openai/gpt-5.4-mini", "anthropic/claude-haiku-5.5")
 GRADER_REQUEST = {"max_tokens": 1500, "reasoning": True}

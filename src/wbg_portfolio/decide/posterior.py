@@ -5,7 +5,7 @@ yes and no centroids). A graded sentence never votes for itself. Labels of
 one decision kind are pooled (posterior.pool): one intercept each, shared
 slopes. Checked out of fold by project; fits weight each row by its design
 weight to posterior.fit_weight_power, reports by the full weight.
-Fitted by src/wbg_portfolio/evaluate/grading.py, read through src/wbg_portfolio/decide/fits.py (docs/method/decisions.md).
+Fitted by src/wbg_portfolio/evaluate/fit.py, read through src/wbg_portfolio/decide/fits.py (docs/method/decisions.md).
 """
 import math, zlib
 

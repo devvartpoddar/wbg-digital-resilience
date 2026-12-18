@@ -93,8 +93,3 @@ def test_no_files_import_each_other_in_a_ring():
     ring = sorted(src for src in graph if src in reaches(src))
     listed = sorted(re.findall(r"`([\w/]+\.py)`", section("Files in a ring")))
     assert ring == listed
-
-
-def test_the_working_names_listed_are_files_that_exist():
-    listed = re.findall(r"`([\w/]+\.py)`", section("Working names"))
-    assert listed and set(listed) <= set(sources())

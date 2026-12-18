@@ -47,7 +47,7 @@ def test_no_description_speaks_of_a_before_and_after():
 def test_a_setting_the_code_needs_is_read_loudly_with_no_hidden_default():
     """control_panel.require everywhere; control_panel.get only for an optional override (feedback's asset_feedback.<k>).
     The posterior layer's own reads are left as they are: the layer is off and untouched."""
-    left = {"posterior.py", "fits.py", "grading.py"}
+    left = {"posterior.py", "fits.py"}
     for path in sources():
         name = os.path.basename(path)
         if name not in left:

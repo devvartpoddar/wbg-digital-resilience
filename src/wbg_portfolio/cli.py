@@ -6,7 +6,7 @@
         the run sheet, src/wbg_portfolio/pipeline.py
     ./wbg_portfolio add <set>...        a measure from its files to Postgres (run --from search --to measure)
     ./wbg_portfolio publish             every decision read again from the scores, then the views
-    ./wbg_portfolio check draw|fill|evaluate|spotcheck|import   the grading cycle (src/wbg_portfolio/evaluate/grading.py)
+    ./wbg_portfolio check draw|fill|evaluate|spotcheck|import   the grading cycle (src/wbg_portfolio/evaluate/)
     ./wbg_portfolio check sample|grade|tune --seed n             the evaluation sample: draw it, have three models
         grade it (--max-spend), tune on one part and report on the other (docs/method/evaluation.md)
     ./wbg_portfolio list|prepare|summary [filters]              the cohort, the corpus, where each project stands
@@ -80,17 +80,19 @@ def check(args, data):
 
 def _check(args, data, conn):
     from wbg_portfolio.shared import db
-    from wbg_portfolio.evaluate import grading
+    from wbg_portfolio.evaluate import draws
+    from wbg_portfolio.evaluate import fit
+    from wbg_portfolio.evaluate import person_grades
     from wbg_portfolio.decide import questions as Q
     db.ensure(conn)
     if args.what == "import":
-        return 0 if grading.import_legacy(conn, data) >= 0 else 1
+        return 0 if person_grades.import_legacy(conn, data) >= 0 else 1
     if args.what == "fill":
-        grading.fill(conn, data, args.seed, args.file, grader=args.grader or "")
+        person_grades.fill(conn, data, args.seed, args.file, grader=args.grader or "")
         return 0
     if args.what == "spotcheck":
         out = args.out or where(data, "review", f"spotcheck_s{args.seed}.xlsx")
-        print(f"wrote {grading.spotcheck(data, args.seed, args.file, out)}")
+        print(f"wrote {person_grades.spotcheck(data, args.seed, args.file, out)}")
         return 0
     if args.what in ("grade", "tune") and len(set(args.graders)) != 3:
         raise SystemExit("check: --graders takes three different models")
@@ -106,9 +108,9 @@ def _check(args, data, conn):
         return 0
     corpus = Q.Corpus(data)
     if args.what == "draw":
-        grading.draw(conn, data, corpus, args.seed, design=args.design, dry_run=args.dry_run)
+        draws.draw(conn, data, corpus, args.seed, design=args.design, dry_run=args.dry_run)
     else:
-        grading.evaluate(conn, data, corpus, grid=args.grid)
+        fit.evaluate(conn, data, corpus, grid=args.grid)
     return 0
 
 
@@ -190,7 +192,7 @@ def main(argv=None):
     for k in ("project", "country", "region", "fy", "practice", "unit"):
         p.add_argument(f"--{k}", action="append")
     p.add_argument("--set", action="append", dest="cohort_set")
-    p = sub.add_parser("check", help="the grading cycle (src/wbg_portfolio/evaluate/grading.py)")
+    p = sub.add_parser("check", help="the grading cycle (src/wbg_portfolio/evaluate/)")
     p.add_argument("what", choices=("draw", "fill", "evaluate", "spotcheck", "import", "sample", "grade", "tune"))
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--design", choices=("train", "eval", "elusion"), default="train")

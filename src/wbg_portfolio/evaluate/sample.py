@@ -38,7 +38,7 @@ from wbg_portfolio.decide import scores
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.evaluate.grading import uniform
+from wbg_portfolio.evaluate.draws import uniform
 from wbg_portfolio.shared.paths import where
 
 KINDS = ("measure", "package_measure", "link", "asset")
