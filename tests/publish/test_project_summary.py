@@ -1,11 +1,47 @@
-"""The summary of where each project stands (publish/brief.py, shared/selection.py), over the published views.
-Invented cohort and tables throughout."""
+"""The summary says where a project's packages stand by the rule the published views hold
+(wbg.package_status_on, wbg.package_stage, wbg.is_still_ahead), not by the plan's own word: a package
+pending since 2019 is Overdue, Coming up but not still ahead. The summary over an invented cohort and
+store says where each project stands, and a shared document belongs to each of its projects."""
 import csv
 import os
 import pytest
 
-from wbg_portfolio.publish import brief
+from wbg_portfolio.publish import project_summary
 from wbg_portfolio.shared import selection
+
+import demo_seed
+
+
+@pytest.fixture
+def rule(pg):
+    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=2).build().finish_tables(), log=lambda *_: None)
+    pg.commit()
+    return pg
+
+
+def _pk(pid, status, planned, latest="true"):
+    return {"package_id": pid, "status": status, "planned_date": planned, "revised_date": "",
+            "in_latest_plan": latest}
+
+
+def test_a_package_pending_since_2019_is_overdue_not_still_ahead(rule):
+    packages = [_pk("old", "Pending", "2019-03-01"), _pk("soon", "Pending", "2027-01-01"),
+                _pk("bid", "Pending", "2019-03-01"), _pk("gone", "Pending", "2027-01-01", "false"),
+                _pk("done", "Signed", "2020-01-01"), _pk("nodate", "Pending", "")]
+    notices = [{"package_id": "bid", "notice_id": "N1", "publication_date": "2026-11-01",
+                "deadline_date": "2027-02-01"}]
+    got = project_summary.package_stages(packages, notices, [], "2026-12-19", rule)
+    assert got["old"][:3] == ("Overdue", "Coming up", False)
+    assert got["soon"] == ("Planned", "Coming up", True, "2027-01-01")
+    assert got["bid"] == ("Tendered", "Coming up", True, "2027-02-01")
+    assert got["gone"][:3] == ("Not in latest plan", "Package dropped", False)
+    assert got["done"][:3] == ("Contract signed", "Under way", False)
+    assert got["nodate"][:3] == ("Planned", "Coming up", False)          # no date: not still ahead
+
+
+def test_without_the_published_rule_the_summary_stops(pg):
+    with pytest.raises(SystemExit, match="views must be published"):
+        project_summary.package_stages([_pk("a", "Pending", "2019-01-01")], [], [], "2026-12-19", pg)
 
 
 COHORT = [
@@ -96,7 +132,7 @@ def test_summary_says_where_each_project_stands(store, cohort, pg):
     demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=2).build().finish_tables(), log=lambda *_: None)
     pg.commit()
     sel = selection.select(project="P000001", path=cohort)
-    row = brief.summary(sel, data=store, today="2026-10-10", conn=pg)[0]
+    row = project_summary.summary(sel, data=store, today="2026-10-10", conn=pg)[0]
     assert row["documents"] == 2 and row["latest_document_date"] == "2025-01-01"
     # The most recent document's list, with its cost.
     assert row["components"] == "1. Rural radio masts (US$12.00m)"
@@ -111,4 +147,4 @@ def test_summary_says_where_each_project_stands(store, cohort, pg):
 
 def test_a_shared_document_belongs_to_each_of_its_projects(store, cohort):
     sel = selection.select(project="P000002", path=cohort)
-    assert [d["doc_id"] for d in brief.tables(sel, data=store)["documents"]] == ["D2"]
+    assert [d["doc_id"] for d in project_summary.cleaned_tables(sel, data=store)["documents"]] == ["D2"]

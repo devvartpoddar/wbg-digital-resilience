@@ -145,3 +145,7 @@ types.propose_max_types,8,measure: src/wbg_portfolio/decide/types.py,Most types 
 types.gap_max_types,5,measure: src/wbg_portfolio/decide/types.py,Most OTH types one gap proposal may name (the number is said in the prompt).
 skip.loss_confidence,0.95,"classify, measure: src/wbg_portfolio/decide/skip.py",Confidence of the upper bound on the share of the graded yes a fitted gate may lose (one-sided).
 try.summary_top,12,try: src/wbg_portfolio/decide/scratch.py,Projects and sentences a scratch measure's first-pass summary lists.
+publish.lock_timeout,2min,publish: src/wbg_portfolio/publish/postgres.py,"How long a load waits for a lock behind a reader (a Postgres interval) before it stops, names who holds the lock and writes nothing."
+similar.seed_units,3,publish: sql/views/18_similar_projects.sql,Strongest sentences of a commitment whose nearest sentences wbg.similar_projects() searches from.
+similar.nearest_units,60,publish: sql/views/18_similar_projects.sql,Nearest sentences taken for each seed sentence in wbg.similar_projects().
+similar.projects_shown,6,publish: sql/views/18_similar_projects.sql,Other projects wbg.similar_projects() returns when no count is given.

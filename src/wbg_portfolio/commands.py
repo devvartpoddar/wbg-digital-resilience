@@ -1,7 +1,7 @@
 """The work behind the commands that are not a stage or a check: what cli.py calls once it has read
 the arguments. They print what the store holds, publish it, or run one file of the pipeline."""
 from wbg_portfolio import stage_processes
-from wbg_portfolio.publish import brief, release, tables
+from wbg_portfolio.publish import brief, project_summary, release, tables
 from wbg_portfolio.shared import db
 
 LIST_COLUMNS = ["project_id", "country_code", "region", "approval_fy", "status", "closing_date",
@@ -27,7 +27,7 @@ def list_projects(sel):
 
 
 def summary(sel, data):
-    _print_rows(brief.summary(sel, data), SUMMARY_COLUMNS)
+    _print_rows(project_summary.summary(sel, data), SUMMARY_COLUMNS)
 
 
 def status(data):

@@ -48,6 +48,7 @@ TABLES = [
     ("awards", ("procurement", "awards.csv")),
     ("sentence_index", ("embeddings", "sentence_index.csv")),
 ]
+# classify_runs is written blank: it is a column of the stored data/releases/index.csv, whose header stays.
 INDEX_COLS = ["release_id", "created_at", "commit", "code_dirty", "paragraphs", "packages",
               "notices", "awards", "sentences_embedded", "search_runs", "classify_runs"]
 
@@ -94,11 +95,15 @@ def _library():
 
 def _fetched(data):
     """For each fetch kind, how many projects and the latest fetch date."""
+    path = where(data, "reports", "stages.json")
+    if not os.path.exists(path):
+        return {}                   # no stage has run here yet; status() says no fetch date is recorded
     try:
-        with open(where(data, "reports", "stages.json"), encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             fetched = json.load(fh).get("fetched", {})
-    except (OSError, ValueError):
-        return {}
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"release: {path} cannot be read ({exc}); fetch dates are taken from it. "
+                         "Restore it from the box or run ./wbg_portfolio prepare") from exc
     # A project fetched before stages.json existed is stamped "before
     # stages.json"; as text it sorts after every ISO date, so the latest
     # date is taken over the dates alone (it was loaded as NULL: the
@@ -140,9 +145,10 @@ def manifest(data):
             "fetched": _fetched(data), "tables": tables, "runs": runs}
 
 
-def cut(data, log=print):
-    """The current release id, writing the release if it is new."""
-    m = manifest(data)
+def cut(data, log=print, m=None):
+    """The current release id, writing the release if it is new. m is manifest(data) when the caller
+    has it already."""
+    m = m or manifest(data)
     folder = where(data, "releases", m["release_id"])
     # Known only when both its manifest and its index row exist: an
     # interrupted cut is finished on the next one, not taken as done.
@@ -216,6 +222,8 @@ def status(data):
                                  f"out of date: {', '.join(stale)} - run ./wbg_portfolio prepare"))
     for kind, f in m["fetched"].items():
         lines.append(f"fetched:  {kind:<12} {f['projects']} projects, latest {f['latest']}")
+    if not m["fetched"]:
+        lines.append("fetched:  no fetch date recorded (data/reports/stages.json is missing or lists none)")
     lines.append(f"runs:     search {', '.join(m['runs']['search']) or 'none'}")
     return lines
 

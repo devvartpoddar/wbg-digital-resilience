@@ -99,6 +99,15 @@ def fold_spend(rows):
     return [(g, c, k) for g, (c, k) in got.items()]
 
 
+def _unlisted_spend(spend, stages):
+    """A line for ledger steps that fold into no stage of the table, so a new step never understates cost."""
+    left = {g: v for g, v in spend.items() if g not in stages}
+    if not left:
+        return []
+    return ["- Spend under steps outside the table: "
+            + "; ".join(f"{g} ({c:,} calls, US${k:.2f})" for g, (c, k) in sorted(left.items())) + "."]
+
+
 def runs(data):
     """Every run ./wbg_portfolio run recorded, oldest first; empty when it has written
     nothing yet."""
@@ -164,7 +173,7 @@ def _query(sql, params=()):
         with psycopg.connect(db.DSN) as conn:
             return conn.execute(sql, params).fetchall()
     except psycopg.Error as exc:
-        raise SystemExit(f"run_note: could not read Postgres at {db.DSN} ({str(exc).splitlines()[0]}); "
+        raise SystemExit(f"run_note: could not read Postgres ({str(exc).splitlines()[0]}); "
                          "the note needs the spend and the evaluation") from exc
 
 
@@ -190,7 +199,10 @@ def build(data, topic, today):
     # Looked up by label, so adding a row cannot shift what the summary says.
     got = dict(rows)
     problems = []
-    for name, text in (("appraisal", found), ("procurement", pfound)):
+    for name, text, report in (("appraisal", found, "defects.txt"), ("procurement", pfound, "defects_procurement.txt")):
+        if not text.strip():
+            problems.append(f"- {name}: no defects report (`data/reports/{report}` is missing or empty): "
+                            "run `./wbg_portfolio defects`")
         for check, hits, share, sev in checks(text):
             if hits:
                 problems.append(f"- {name}, {sev}: {check}: {hits:,} ({share:.2f}%)")
@@ -210,7 +222,7 @@ def build(data, topic, today):
         "type: report",
         f"project: {PROJECT_TAG}",
         "workstream: infra-resilience",
-        f"run: {today}",
+        f"run: {(run or {}).get('started', today)[:10]}",
         f"commit: {commit()}",
         f"tags: [report, project/{PROJECT_TAG}, ws/infra-resilience]",
         "---",
@@ -245,7 +257,7 @@ def build(data, topic, today):
         if stages else ["- The run recorded no stage time."]) + (
         ["- Earlier runs recorded: "
          + "; ".join(f"{s} ({t:.0f} s: {st})" for s, t, st in earlier(run, all_runs)) + "."]
-        if earlier(run, all_runs) else []) + [
+        if earlier(run, all_runs) else []) + _unlisted_spend(spend, stages) + [
         "",
         "## Evaluation: precision and recall at the floor",
     ] + (["- Each measure's sheet is the one its page quotes: "
@@ -263,7 +275,7 @@ def build(data, topic, today):
         "## Files",
         "- Review sheets: `data/review/` in the project folder.",
         "- Full reports: `data/reports/*.txt`.",
-        "- Postgres: database `work`, schema `wbg`.",
+        f"- Postgres: schema `{db.SCHEMA}` (store `{db.STORE}`).",
         "",
     ]
     return "\n".join(lines)

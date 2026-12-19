@@ -80,3 +80,14 @@ def test_a_git_that_fails_stops_the_release(tmp_path, monkeypatch):
     monkeypatch.setattr(release, "ROOT", str(tmp_path))              # not a git checkout
     with pytest.raises(SystemExit, match="git rev-parse HEAD failed"):
         release.code_state()
+
+
+def test_a_broken_stages_file_stops_the_release_and_a_missing_one_is_said(tmp_path):
+    import pytest
+    data = _store(tmp_path)
+    assert any("no fetch date recorded" in line for line in release.status(data))
+    os.makedirs(os.path.join(data, "reports"))
+    with open(os.path.join(data, "reports", "stages.json"), "w") as fh:
+        fh.write("{not json")
+    with pytest.raises(SystemExit, match="stages.json"):
+        release.manifest(data)

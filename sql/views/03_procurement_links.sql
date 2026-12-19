@@ -27,8 +27,7 @@ COMMENT ON FUNCTION wbg.due_date(date, date) IS
 --   Cancelled             the plan says Canceled or Terminated (wbg.is_cancelled)
 --   Tendered              pending in the plan, a linked notice
 --   Not in latest plan    pending, nothing linked, and the newest plan no
---                         longer lists it (557 of 850 "overdue" packages on
---                         2026-10-20 were such: dropped or replanned, not late)
+--                         longer lists it (dropped or replanned, not late)
 --   Overdue               pending, nothing linked, in the latest plan, due date past
 --   Planned               pending, nothing linked, due today or later or no date
 -- A status the plan leaves blank or unknown is read as pending. Nothing is

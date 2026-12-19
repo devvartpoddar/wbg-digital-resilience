@@ -65,15 +65,15 @@ $$;
 COMMENT ON FUNCTION wbg.iso_country_code(text) IS
   'The ISO 3166 alpha-2 code for a projects-interface country code: NULL for a regional code (a digit first, such as 3E), CD for the old ZR.';
 
--- Document links as https: 115 of 317 stored addresses are http, which
--- browsers may refuse inside a page served over https.
+-- Document links as https: some stored addresses are http, which browsers may refuse inside a page
+-- served over https.
 DROP FUNCTION IF EXISTS wbg.https(text) CASCADE;
 CREATE FUNCTION wbg.https(url text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$ SELECT regexp_replace(url, '^http://', 'https://') $$;
 COMMENT ON FUNCTION wbg.https(text) IS 'A link with http:// made https://.';
 
 -- Two component names are the same component when their keys are equal or
--- one is a prefix of the other and both are at least join_keys.SAME_COMPONENT_MIN_CHARS (12)
+-- one is a prefix of the other and both are at least component.same_name_min_chars
 -- characters (a restructuring paper shortens a heading; a short key would match too much).
 -- The number is put in at publish: join_keys.same_component, the component reader's rule, is the one rule.
 DROP FUNCTION IF EXISTS wbg.same_component(text, text) CASCADE;
@@ -83,4 +83,4 @@ LANGUAGE sql IMMUTABLE AS $$
          AND (a LIKE b || '%' OR b LIKE a || '%')))
 $$;
 COMMENT ON FUNCTION wbg.same_component(text, text) IS
-  'Whether two component name keys name the same component: equal, or one a prefix of the other with both at least 12 characters.';
+  'Whether two component name keys name the same component: equal, or one a prefix of the other with both at least component.same_name_min_chars characters.';

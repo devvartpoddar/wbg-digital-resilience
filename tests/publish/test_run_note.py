@@ -2,8 +2,7 @@
 
 The note prints one row per pipeline stage and sums only those rows, so a ledger step
 left under its own name (`asset_second`, `second:cra:chat`, `policy`) is dropped from
-the table and the run's cost is understated. Found on the wbg_v2 full run of
-2026-11-20: US$5.998 of spend printed as US$1.70."""
+the table and the run's cost is understated."""
 import pytest
 
 from wbg_portfolio.publish import run_note
@@ -58,10 +57,24 @@ def test_no_rows_is_no_table():
 
 
 def test_a_database_that_cannot_be_read_stops_the_note(monkeypatch):
-    """It used to say "No evaluation has been run" and US$0.00."""
-    monkeypatch.setattr(db, "DSN", "postgresql://nobody@127.0.0.1:1/none?connect_timeout=1")
-    with pytest.raises(SystemExit, match="could not read Postgres"):
+    """Not "No evaluation has been run" and US$0.00; and the address, which may carry a password, is not in the message."""
+    monkeypatch.setattr(db, "DSN", "postgresql://nobody:s3cret-pw@127.0.0.1:1/none?connect_timeout=1")
+    with pytest.raises(SystemExit, match="could not read Postgres") as stop:
         run_note.quality()
+    assert "s3cret-pw" not in str(stop.value)
+
+
+def test_a_missing_defects_report_is_not_read_as_no_defects(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_note, "quality", lambda: [])
+    monkeypatch.setattr(run_note, "spend_by_stage", lambda run: [])
+    note = run_note.build(str(tmp_path), "Test", "2026-12-19")
+    assert "no defects report" in note and "None: every defect check is at zero" not in note
+
+
+def test_spend_under_a_step_outside_the_table_is_still_shown():
+    assert run_note._unlisted_spend({"widget": (2, 0.5), "link": (1, 0.1)}, ["link"]) == [
+        "- Spend under steps outside the table: widget (2 calls, US$0.50)."]
+    assert run_note._unlisted_spend({"link": (1, 0.1)}, ["link"]) == []
 
 
 def test_the_note_quotes_the_sheet_the_measure_page_quotes(pg):

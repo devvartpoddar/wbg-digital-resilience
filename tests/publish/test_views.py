@@ -142,9 +142,30 @@ def test_a_store_holding_a_retired_view_loses_it_at_publish(plain):
     assert left == []
 
 
+@pytest.mark.parametrize("name", ["commitment_package_status", "commitment_summary"])
+def test_a_store_that_holds_a_view_materialized_is_published_over(plain, name):
+    """The store on the box was published when these two were materialized views; DROP VIEW refuses one."""
+    s = db.SCHEMA
+    plain.execute(f"DROP VIEW {s}.{name} CASCADE")
+    plain.execute(f"CREATE MATERIALIZED VIEW {s}.{name} AS SELECT 1 AS one")
+    views.finish(plain, log=lambda *_: None)
+    kind = db.one(plain, "SELECT relkind FROM pg_class WHERE oid = %s::regclass", (f"{s}.{name}",))[0]
+    assert kind == "v"
+
+
 def test_the_dashboard_settings_hold_only_what_something_reads(plain):
     cols = {r[0] for r in db.rows(plain, "SELECT attname FROM pg_attribute WHERE attrelid = %s::regclass "
                                          "AND attnum > 0 AND NOT attisdropped", (f"{db.SCHEMA}.dashboard_settings",))}
     assert cols == {"ipf_only", "package_link_min_probability", "near_copy_share", "band_low", "band_context",
                     "band_second_grade", "digital_floor", "link_asset_yes", "floor_default", "floor_types",
                     "asset_floor", "embedding_model", "embedding_dimensions", "chat_model"}
+
+
+def test_a_key_that_cannot_be_added_stops_the_publish_naming_the_table_and_the_duplicate(pg):
+    s = db.SCHEMA
+    pg.execute(f"CREATE TABLE {s}.flags (flag_id text)")
+    pg.execute(f"INSERT INTO {s}.flags VALUES ('a'), ('a'), ('b')")
+    with pytest.raises(SystemExit, match=r"primary key \(flag_id\) of flags.*2 rows share the key.*'a'"):
+        views._add_key(pg, "flags", ("flag_id",))
+    pg.execute(f"DELETE FROM {s}.flags WHERE flag_id = 'a'")
+    views._add_key(pg, "flags", ("flag_id",))
