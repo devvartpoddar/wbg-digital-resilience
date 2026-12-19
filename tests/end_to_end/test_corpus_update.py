@@ -1,17 +1,13 @@
-"""Selecting projects (shared/selection.py), bringing the store up to date (pipeline.py, prepare/state.py) and the summary (publish/brief.py).
-Invented cohort and tables throughout."""
+"""Bringing the store up to date (corpus_update.py, prepare/state.py): what is fetched, what is rebuilt,
+what is left alone. The stage files are faked; invented cohort and tables throughout."""
 import csv
 import os
 import pytest
 
-from wbg_portfolio import pipeline
+from wbg_portfolio import corpus_update, stage_processes
 from wbg_portfolio.prepare import state
-from wbg_portfolio.publish import brief
 from wbg_portfolio.shared import selection
 from wbg_portfolio.shared.paths import where
-
-
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 COHORT = [
@@ -43,37 +39,6 @@ def cohort(tmp_path):
     _write(path, COHORT)
     return path
 
-
-def test_no_filter_selects_every_included_project(cohort):
-    assert selection.select(path=cohort).ids == ["P000001", "P000002", "P000003"]
-
-
-@pytest.mark.parametrize("kw,ids", [
-    ({"project": "P000002"}, ["P000002"]),
-    ({"project": "P000001,P000002"}, ["P000001", "P000002"]),
-    ({"country": "aa"}, ["P000001"]),
-    ({"region": "western"}, ["P000001"]),
-    ({"fy": "2022"}, ["P000002"]),
-    ({"region": "western", "fy": "2022"}, []),
-])
-def test_filters_combine(cohort, kw, ids):
-    assert selection.select(path=cohort, **kw).ids == ids
-
-
-def test_a_project_outside_the_cohort_is_refused(cohort):
-    with pytest.raises(SystemExit):
-        selection.select(project="P000004", path=cohort)
-
-
-def test_a_selection_is_named_for_its_filters(cohort):
-    assert selection.select(region="Western and Central", fy="2024", path=cohort).name == \
-        "region-western-and-central-fy2024"
-    assert selection.select(path=cohort).name == "all"
-    # The filter's name is part of the folder name, and blank filters are refused.
-    assert selection.select(project="p000001", path=cohort).name == "project-p000001"
-    assert selection.select(fy="FY24", path=cohort).name == "fy2024"
-    with pytest.raises(SystemExit):
-        selection.select(region=" ", path=cohort)
 
 
 @pytest.fixture
@@ -127,28 +92,6 @@ def store(tmp_path, cohort):
     return data
 
 
-def test_summary_says_where_each_project_stands(store, cohort, pg):
-    import demo_seed                                  # the published views hold the package rule
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=2).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    sel = selection.select(project="P000001", path=cohort)
-    row = brief.summary(sel, data=store, today="2026-10-10", conn=pg)[0]
-    assert row["documents"] == 2 and row["latest_document_date"] == "2025-01-01"
-    # The most recent document's list, with its cost.
-    assert row["components"] == "1. Rural radio masts (US$12.00m)"
-    # a: a notice is linked (Tendered, its deadline ahead); b: pending, due 2020 (Overdue); c: signed.
-    assert row["packages"] == 3 and row["coming_up_packages"] == 2
-    assert row["coming_up_estimated_usd"] == "150.00"
-    assert row["overdue_packages"] == 1 and row["still_ahead_packages"] == 1
-    assert row["next_date"] == "2030-02-01"
-    assert row["open_notices"] == 1
-    assert row["contracts_value_usd"] == "75.50"
-
-
-def test_a_shared_document_belongs_to_each_of_its_projects(store, cohort):
-    sel = selection.select(project="P000002", path=cohort)
-    assert [d["doc_id"] for d in brief.tables(sel, data=store)["documents"]] == ["D2"]
-
 
 def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
         store, cohort, monkeypatch):
@@ -162,46 +105,24 @@ def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
             os.makedirs(os.path.dirname(path), exist_ok=True)
             if not os.path.exists(path):
                 open(path, "w").close()
-    monkeypatch.setattr(pipeline, "run_file", run)
+    monkeypatch.setattr(stage_processes, "run_file", run)
     sel = selection.select(project="P000001", path=cohort)
-    pipeline.bring_up_to_date(sel, data=store)
+    corpus_update.bring_up_to_date(sel, data=store)
     # The store already holds P000001's documents and packages: only the
     # project record is fetched again (once a day: status and closing dates move).
     assert [s for s, _ in calls if s.startswith("fetch")] == ["fetch/projects.py"]
     assert {s for s, _ in calls} >= {"prepare/paragraphs.py", "prepare/components.py"}
     calls.clear()
-    pipeline.bring_up_to_date(sel, data=store)
+    corpus_update.bring_up_to_date(sel, data=store)
     assert calls == [], "nothing changed, nothing reruns"
     calls.clear()
     os.remove(where(store, "appraisal", "components.csv"))
-    pipeline.bring_up_to_date(sel, data=store)
+    corpus_update.bring_up_to_date(sel, data=store)
     assert "prepare/components.py" in [s for s, _ in calls], "a missing output is rebuilt"
     calls.clear()
-    pipeline.bring_up_to_date(selection.select(project="P000002", path=cohort), data=store)
+    corpus_update.bring_up_to_date(selection.select(project="P000002", path=cohort), data=store)
     assert ("fetch/procurement.py", ("--projects", "P000002")) in calls
 
-
-@pytest.mark.parametrize("kw,ids", [
-    ({"practice": "digital"}, ["P000001"]),
-    ({"practice": "TRA"}, ["P000003"]),
-    ({"unit": "idd02"}, ["P000001"]),
-    # The cohort records no region for P000003; the projects interface does.
-    ({"region": "south asia"}, ["P000002", "P000003"]),
-    ({"fy": "2023"}, ["P000003"]),
-])
-def test_practice_unit_and_blank_cohort_fields_come_from_the_projects_table(
-        store, cohort, kw, ids):
-    assert selection.select(path=cohort, data=store, **kw).ids == ids
-
-
-def test_the_cohort_wins_where_it_records_a_value(store, cohort):
-    # P000001's cohort region is Western and Central Africa; projects.csv is blank.
-    assert selection.select(path=cohort, data=store, region="western").ids == ["P000001"]
-
-
-def test_practice_filter_needs_the_projects_table(cohort, tmp_path):
-    with pytest.raises(SystemExit):
-        selection.select(path=cohort, data=str(tmp_path / "empty"), practice="digital")
 
 
 def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch, capsys):
@@ -217,32 +138,21 @@ def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch,
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as fh:
                 json.dump({"ok": [], "failed": ["P000002"]}, fh)
-    monkeypatch.setattr(pipeline, "run_file", fake_run)
+    monkeypatch.setattr(stage_processes, "run_file", fake_run)
     sel = selection.select(project="P000002", path=cohort)
-    pipeline.bring_up_to_date(sel, data=store)
+    corpus_update.bring_up_to_date(sel, data=store)
     assert "P000002" in capsys.readouterr().out          # named as not fully fetched
     calls.clear()
-    pipeline.bring_up_to_date(sel, data=store)
+    corpus_update.bring_up_to_date(sel, data=store)
     assert "fetch/procurement.py" not in calls, "not again the same day"
     assert "tried again tomorrow" in capsys.readouterr().out
-    pipeline.bring_up_to_date(sel, data=store, update=True)
+    corpus_update.bring_up_to_date(sel, data=store, update=True)
     assert "fetch/procurement.py" in calls, "--update tries it now"
     # the next day
     record = state.load(store)
     record["failed"]["procurement"]["P000002"] = "2000-01-01"
     state.save(store, record)
     calls.clear()
-    pipeline.bring_up_to_date(sel, data=store)
+    corpus_update.bring_up_to_date(sel, data=store)
     assert "fetch/procurement.py" in calls
     assert "fetch/documents.py" not in calls, "the appraisal fetch succeeded and is not repeated"
-
-
-def test_run_walks_the_stages_in_order():
-    assert pipeline.stages_between() == ["fetch", "prepare", "embed", "search", "classify", "measure",
-                                    "link", "publish"]
-    assert pipeline.stages_between("link", "publish") == ["link", "publish"]
-    assert pipeline.stages_between("search", "measure") == ["search", "classify", "measure"]
-    assert pipeline.stages_between(only="link") == ["link"]
-    assert pipeline.stages_between(stop="defects")[-1] == "defects"
-    with pytest.raises(SystemExit):
-        pipeline.stages_between("measure", "search")

@@ -7,6 +7,7 @@ import pytest
 
 from wbg_portfolio.shared import openrouter
 from wbg_portfolio import cli, pipeline
+from wbg_portfolio import run as the_run
 from wbg_portfolio.shared import selection
 from wbg_portfolio.shared import db
 from wbg_portfolio.publish import corpus_tables
@@ -24,7 +25,7 @@ def rows(conn, sql):
     return db.rows(conn, sql.replace("{S}", db.SCHEMA))
 
 
-def test_a_full_run_from_classify_to_publish_fills_every_new_table_and_view(schema, wide, fake_model, fake_chat, capsys,
+def test_a_full_run_from_classify_to_publish_fills_every_commitment_table_and_view(schema, wide, fake_model, fake_chat, capsys,
                                                                              monkeypatch):
     corpus = wide
     live = control_panel.settings
@@ -272,7 +273,7 @@ def killable(wide, fake_model, fake_chat, monkeypatch):
         if a and isinstance(a[0], str) and a[0].startswith("#### "):
             k.stage = a[0][5:]
         builtins.print(*a, **kw)
-    monkeypatch.setattr(pipeline, "print", say, raising=False)
+    monkeypatch.setattr(the_run, "print", say, raising=False)
     return wide, k
 
 
@@ -357,3 +358,35 @@ def test_a_run_killed_in_any_stage_and_started_again_asks_nothing_twice_and_publ
             conn.execute(f"DROP SCHEMA IF EXISTS {name} CASCADE")
             conn.execute(f"DROP SCHEMA IF EXISTS {name}_store CASCADE")
         conn.commit()
+
+
+# ------------------------------------------------------------ the run sheet
+
+def test_the_run_sheet_walks_the_stages_in_order():
+    assert pipeline.stages_between() == ["fetch", "prepare", "embed", "search", "classify", "measure",
+                                         "link", "publish"]
+    assert pipeline.stages_between("link", "publish") == ["link", "publish"]
+    assert pipeline.stages_between("search", "measure") == ["search", "classify", "measure"]
+    assert pipeline.stages_between(only="link") == ["link"]
+    assert pipeline.stages_between(stop="defects")[-1] == "defects"
+    with pytest.raises(SystemExit):
+        pipeline.stages_between("measure", "search")
+
+
+def test_from_a_stage_that_runs_only_when_named_runs_that_stage_alone():
+    args = cli._parser().parse_args(["run", "--from", "defects"])      # the real argument parser
+    assert pipeline.stages_between(args.from_stage, args.to_stage, args.only) == ["defects"]
+
+
+def test_a_dry_run_of_stages_that_ask_no_model_is_refused_not_a_silent_success(tmp_path):
+    for only in ("fetch", "prepare"):
+        with pytest.raises(SystemExit) as stop:
+            cli.main(["--data", str(tmp_path), "run", "--dry-run", "--only", only])
+        assert "nothing to estimate" in str(stop.value)
+
+
+def test_the_stages_a_dry_run_cannot_estimate_are_left_out_of_a_longer_run(tmp_path, monkeypatch):
+    walked = []
+    monkeypatch.setattr(pipeline, "walk", lambda this, stages: walked.extend(s.name for s in stages) or 0)
+    assert cli.main(["--data", str(tmp_path), "run", "--dry-run", "--to", "embed"]) == 0
+    assert walked == ["embed"]

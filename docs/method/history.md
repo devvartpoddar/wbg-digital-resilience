@@ -25,6 +25,10 @@ Settings with no row were set by judgement, not grades (round sizes, minimum cou
 | `feedback.negative_weight` 0.5 | The first run's plain centroid pulled in the measure's general neighbourhood. Not set from grades; the elusion draw shows what the rounds miss. |
 | `skip.max_loss` 0.01 | A 1 per cent loss cannot be vouched for with tens of graded yes: the rule of three gives 30 yes a 10 per cent bound. The report prints the bound. |
 | `types.gaps` on | It was off while the first runs were tuned: re-proposing on every run cost new calls and new wording whenever a floor moved. It is on now: the proposals are capped, counted and stored, and a reply that cannot be read proposes nothing. |
+| `band.ask_low` 0.5 | Nothing below a first-pass score of 0.50 was right in a trial of 40. |
+| `posterior.fit_weight_power` 0 | The reporting weights span 2 to 9,000, so one heavily weighted row would decide a fit; 0 counts every row once. |
+| `prepare.pdf_seconds_per_page` 3 | About three times what a page takes to read. |
+| `evaluation.grader_max_tokens` 1500 | The request size of the grader trial. |
 
 ## Trials not adopted
 

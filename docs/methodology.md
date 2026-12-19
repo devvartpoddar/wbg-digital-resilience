@@ -5,7 +5,7 @@
 For a lending project, the pipeline answers four questions:
 
 1. Which digital assets does it finance?
-2. Which measures does the appraisal document commit to for those assets (climate resilience, cloud and data, digital access)?
+2. Which measures does the appraisal document commit to for those assets (each measure belongs to a family, such as climate resilience or cloud and data; the sets are in `analysis/labels/`)?
 3. How firm is each commitment?
 4. What procurement is coming up against those same assets?
 
@@ -34,13 +34,11 @@ From those two, every run derives the same things: a `scores` table (the model's
 
 ## Where the work stands
 
-- Fetching, reading the documents and the procurement records, embedding and the search are built and run on the box.
-- The questions were rewritten on 2026-11-21 and corrected after a review the same day (the band rule, the digital question, the assets' second look and types, the package links, the commitments made at publish); the next run asks again what changed (`docs/method/running.md`, "What a change costs").
+- Every stage of the run sheet (`src/wbg_portfolio/pipeline.py`) is built and runs on the box, from fetching to the published views.
+- What a change makes the next run ask again: `docs/method/running.md`, "What a change costs".
 - The evaluation is the sample graded by three grader models (`check sample`, `grade`, `tune`; `docs/method/evaluation.md`); no person has graded it. The older person-graded path is kept only because it fits the skip gates.
 
-- On 2026-11-30 the cohort grew from the digital and digital contributor projects to the investment projects of four sectors (energy, education, health, urban; set `sectoral`), a third family of measures was added (`solutions`: rural connectivity, the digital-energy nexus, device affordability) and public institutions was removed. The sectoral projects have been fetched and read, the solutions measures asked, and the sample graded again since; the publish of 2026-12-01 holds all three sets and all three families.
-
-These lines lag the box. What is published, what was spent is in `./wbg_portfolio status` on the box, or the brief query in `.agents/skills/wbg/references/data.md` anywhere else; trust those over this section.
+What is published, which cohort sets and measure families it holds and what was spent is in `./wbg_portfolio status` on the box, or the brief query in `.agents/skills/wbg/references/data.md` anywhere else. This section does not carry those figures: dated results are in `docs/method/history.md`.
 
 ## Where each part is described
 

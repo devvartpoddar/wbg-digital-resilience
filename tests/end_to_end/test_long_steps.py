@@ -7,7 +7,7 @@ import time
 import pytest
 
 from wbg_portfolio.shared.spend import CapReached, Spend, cap_left, close_window, open_window
-from wbg_portfolio import cli, pipeline
+from wbg_portfolio import cli, corpus_update, stage_processes
 from wbg_portfolio.prepare import state
 from wbg_portfolio.shared import selection
 from wbg_portfolio.shared import files
@@ -121,16 +121,16 @@ def test_a_stage_that_left_items_out_runs_again_next_time(tmp_path, monkeypatch)
         with open(out, "w") as fh:
             fh.write("x")
         return long_steps.PARTIAL if script == "s.py" and ran.count("s.py") == 1 else 0
-    monkeypatch.setattr(pipeline, "run_file", fake_run)
+    monkeypatch.setattr(stage_processes, "run_file", fake_run)
     monkeypatch.setattr(state, "STAGES", [("s", "s.py", [], [], [("appraisal", "o.csv")])])
-    pipeline.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
-    pipeline.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
-    pipeline.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
+    corpus_update.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
+    corpus_update.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
+    corpus_update.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
     assert ran.count("s.py") == 2            # again after the partial run, not after the whole one
 
 
 def test_every_stage_runs_with_unbuffered_output(tmp_path):
-    assert pipeline._env(str(tmp_path))["PYTHONUNBUFFERED"] == "1"
+    assert stage_processes.stage_env(str(tmp_path))["PYTHONUNBUFFERED"] == "1"
 
 
 # ------------------------------------------------------------ the spend guard
