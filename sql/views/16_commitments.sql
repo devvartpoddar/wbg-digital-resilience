@@ -1,4 +1,4 @@
--- Commitments: the grain of every dashboard. The commitment rule (src/wbg_portfolio/decide.py
+-- Commitments: the grain of every dashboard. The commitment rule (src/wbg_portfolio/decide/commitments.py
 -- commitment_rows, no model call) writes wbg.commitments and wbg.commitment_members at publish:
 -- the kept sentences of a project and measure grouped by asset type (investment), by measure type
 -- (policy, or an investment sentence with no asset), else by paragraph. The views here add the
@@ -20,7 +20,7 @@ COMMENT ON VIEW wbg.package_status_order IS
 
 -- One row per kept sentence of a commitment that counts, per project: the base of the views
 -- below. The commitment is the rule's (wbg.commitment_members); the dashboards' one filter is added
--- here: Investment Project Financing only (dashboard.ipf_only).
+-- here: a project that counts (wbg.counted_projects, 14_projects.sql).
 -- Materialised: built once per load, not once per card, and indexed, so a
 -- dashboard read is milliseconds.
 DO $do$
@@ -50,19 +50,19 @@ SELECT cm.commitment_id, f.label_set, f.label_id, cm.project_id, f.unit_id, f.un
 FROM wbg.commitment_members cm
 JOIN wbg.commitments c ON c.commitment_id = cm.commitment_id
 JOIN wbg.measure_findings f ON f.label_set = cm.label_set AND f.unit_id = cm.unit_id
-JOIN wbg.project_info i ON i.project_id = cm.project_id
-CROSS JOIN wbg.dashboard_settings s
+JOIN wbg.counted_projects cp ON cp.project_id = cm.project_id
 -- kept: the band rule and digital (measure_findings.is_committed); the rest are in wbg.not_digital_findings
-WHERE f.was_sent_to_model AND f.is_committed
-  AND (i.is_ipf OR NOT s.ipf_only);
+WHERE f.was_sent_to_model AND f.is_committed;
 CREATE INDEX ON wbg.commitment_units (commitment_id);
 CREATE INDEX ON wbg.commitment_units (label_set, project_id);
 CREATE INDEX ON wbg.commitment_units (unit_id);
 ANALYZE wbg.commitment_units;
 COMMENT ON MATERIALIZED VIEW wbg.commitment_units IS
-  'Every kept sentence of a commitment that counts on the dashboards (wbg.commitment_members, in an Investment Project Financing operation: dashboard_settings.ipf_only), once per project, with its commitment''s id and key (commitment_key asset_type, type or paragraph; asset_id and subtype_id, or type_id). asset_from says where the sentence''s asset was found. A sentence with two assets or types belongs to each of those commitments, so a sentence count across commitments counts it more than once.';
+  'Every kept sentence of a commitment that counts on the dashboards (wbg.commitment_members, in a project that counts: wbg.counted_projects), once per project, with its commitment''s id and key (commitment_key asset_type, type or paragraph; asset_id and subtype_id, or type_id). asset_from says where the sentence''s asset was found. A sentence with two assets or types belongs to each of those commitments, so a sentence count across commitments counts it more than once.';
 
--- Each commitment's linked packages with where they stand.
+-- Each commitment's linked packages with where they stand. Two objects: what does not turn on the
+-- day is stored (wbg.commitment_packages), and where the package stands today is worked out over it
+-- when it is read (wbg.commitment_package_status), by the rule package_status reads.
 DO $do$
 DECLARE kind "char";
 BEGIN
@@ -74,10 +74,11 @@ BEGIN
   END IF;
 END
 $do$;
+DROP MATERIALIZED VIEW IF EXISTS wbg.commitment_packages CASCADE;
 -- Materialized, and the unit-to-package join fixed first: the planner
 -- estimates that join at one row and otherwise rescans package_status for
 -- every link (47 s for a count).
-CREATE MATERIALIZED VIEW wbg.commitment_package_status AS
+CREATE MATERIALIZED VIEW wbg.commitment_packages AS
 WITH l AS MATERIALIZED (
   SELECT u.commitment_id, u.unit_id, cl.package_id, cl.strength, cl.level_rank,
          cl.package_cancelled, cl.package_generic,
@@ -90,38 +91,50 @@ SELECT l.commitment_id, l.package_id,
        CASE WHEN bool_or(l.strength = 'strong') THEN 'strong' ELSE 'asset' END AS strength,
        max(l.probability) AS link_probability,
        min(l.level_rank) AS level_rank,
-       (ARRAY['strong', 'type_and_component', 'type', 'component', 'asset'])[min(l.level_rank)] AS level,
+       wbg.link_level(min(l.level_rank)) AS level,
        bool_or(l.package_cancelled) AS package_cancelled, bool_or(l.package_generic) AS package_generic,
        count(DISTINCT l.unit_id) AS units_linked,
        s.project_id, s.description_clean, s.category, s.method_code, s.estimated_amount_usd,
        s.planned_date, s.due_date, s.plan_status, s.in_latest_plan, s.notice_date,
-       s.notice_deadline, s.signed_date, s.supplier, s.package_status, s.next_date
+       s.notice_deadline, s.signed_date, s.supplier, s.has_notice
 FROM l
 JOIN wbg.package_status s ON s.package_id = l.package_id
 GROUP BY l.commitment_id, l.package_id, s.project_id, s.description_clean, s.category,
          s.method_code, s.estimated_amount_usd, s.planned_date, s.due_date, s.plan_status,
-         s.in_latest_plan, s.notice_date, s.notice_deadline, s.signed_date, s.supplier,
-         s.package_status, s.next_date;
-CREATE UNIQUE INDEX ON wbg.commitment_package_status (commitment_id, package_id);
-CREATE INDEX ON wbg.commitment_package_status (package_id);
-ANALYZE wbg.commitment_package_status;
-COMMENT ON MATERIALIZED VIEW wbg.commitment_package_status IS
-  'One row per commitment and procurement package linked to any of its sentences (commitment_package_links: strong when the package, asked alone, is about the measure; asset when they share a top-level asset): strength is strong when any of the links is, else asset; level and level_rank are the best level among its sentences'' links (1 strong, 2 same asset type and component, 3 same asset type, 4 same asset and component, 5 same asset); link_probability is the strongest strong-link probability and is null when every link is by shared asset; the package''s plan columns, latest notice, signed contract, due_date and package_status (see package_status), as of the last publish (rebuilt there, so a status that turns on today''s date is frozen at that day). A strong link says the package, read alone, is about the measure; an asset link says only that both concern the same asset. Both are the models'' reading; the evaluation sample grades them by three grader models, not by a person.';
+         s.in_latest_plan, s.notice_date, s.notice_deadline, s.signed_date, s.supplier, s.has_notice;
+CREATE UNIQUE INDEX ON wbg.commitment_packages (commitment_id, package_id);
+CREATE INDEX ON wbg.commitment_packages (package_id);
+CREATE INDEX ON wbg.commitment_packages (project_id);
+ANALYZE wbg.commitment_packages;
+COMMENT ON MATERIALIZED VIEW wbg.commitment_packages IS
+  'The stored part of wbg.commitment_package_status: one row per commitment and linked package with the link''s strength and level and the package''s plan columns, latest notice and signed contract, as of the last publish. It holds no status and no next date, because both turn on today''s date; read commitment_package_status for them.';
+CREATE VIEW wbg.commitment_package_status AS
+SELECT cp.commitment_id, cp.package_id, cp.strength, cp.link_probability, cp.level_rank, cp.level,
+       cp.package_cancelled, cp.package_generic, cp.units_linked,
+       cp.project_id, cp.description_clean, cp.category, cp.method_code, cp.estimated_amount_usd,
+       cp.planned_date, cp.due_date, cp.plan_status, cp.in_latest_plan, cp.notice_date,
+       cp.notice_deadline, cp.signed_date, cp.supplier,
+       wbg.package_status_on(cp.plan_status, cp.in_latest_plan, cp.due_date, cp.has_notice,
+                             cp.signed_date, current_date) AS package_status,
+       wbg.next_date_on(cp.plan_status, cp.in_latest_plan, cp.due_date, cp.has_notice,
+                        cp.notice_deadline, cp.signed_date, current_date) AS next_date
+FROM wbg.commitment_packages cp;
+COMMENT ON VIEW wbg.commitment_package_status IS
+  'One row per commitment and procurement package linked to any of its sentences (commitment_package_links: strong when the package, asked alone, is about the measure; asset when they share a top-level asset): strength is strong when any of the links is, else asset; level and level_rank are the best level among its sentences'' links (1 strong, 2 same asset type and component, 3 same asset type, 4 same asset and component, 5 same asset); link_probability is the strongest strong-link probability and is null when every link is by shared asset; the package''s plan columns, latest notice, signed contract, due_date and package_status (see package_status), worked out on the day of the read from the stored copy wbg.commitment_packages. A strong link says the package, read alone, is about the measure; an asset link says only that both concern the same asset. Both are the models'' reading; the evaluation sample grades them by three grader models, not by a person.';
 
 -- Near-identical wording across projects: word-for-word equality is rare,
 -- while the operations of one programme print one climate section with
 -- small edits. So each committed unit's text
 -- is cut into runs of six words (lower case, letters and digits only), and
 -- another project counts when its committed units hold at least half of the
--- unit's runs (dashboard_settings.near_copy_share). Materialised: computed
--- once per load, not per card.
+-- unit's runs (dashboard_settings.near_copy_share). Both sides are the
+-- commitments' own sentences (wbg.commitment_units: kept, in a project that
+-- counts), so a copy is counted on the same base as the commitments.
+-- Materialised: computed once per load, not per card.
 DROP MATERIALIZED VIEW IF EXISTS wbg.unit_wording_overlap CASCADE;
 CREATE MATERIALIZED VIEW wbg.unit_wording_overlap AS
 WITH u AS (
-  SELECT DISTINCT f.unit_id, pp.project_id, f.text
-  FROM wbg.measure_findings f
-  JOIN wbg.paragraph_projects pp ON pp.paragraph_id = f.paragraph_id
-  WHERE f.was_sent_to_model AND f.is_committed AND f.is_digital
+  SELECT DISTINCT unit_id, project_id, text FROM wbg.commitment_units
 ),
 w AS (
   SELECT unit_id, project_id,
@@ -152,7 +165,7 @@ LEFT JOIN shared s ON s.unit_id = n.unit_id AND s.project_id = n.project_id
 GROUP BY n.unit_id, n.project_id, n.runs, ds.near_copy_share;
 CREATE INDEX ON wbg.unit_wording_overlap (unit_id, project_id);
 COMMENT ON MATERIALIZED VIEW wbg.unit_wording_overlap IS
-  'For each committed unit and its project: how many other projects'' committed units hold at least half of its six-word runs (near-identical wording, small edits allowed). Rebuilt on every load.';
+  'For each kept unit of a commitment and its project (wbg.commitment_units): how many other projects that count hold a kept unit sharing at least half of its six-word runs (near-identical wording, small edits allowed). Rebuilt on every load.';
 
 -- A commitment dropped by a later restructuring: only where a later paper's
 -- restructuring table marks the component the sentence sits under "Marked
@@ -177,10 +190,11 @@ COMMENT ON VIEW wbg.unit_dropped_by_restructuring IS
   'For each committed unit: true when a later restructuring paper marks its component "Marked for Deletion", false when its component is known and no later paper does, NULL when the unit sits under no known component.';
 
 -- One row per commitment that counts: the grain every dashboard page reads (the summary of
--- wbg.commitments with the dashboards' filters, the packages and the project). Materialised
--- with commitment_units: built once per load, indexed, so a read from the app
--- returns in milliseconds (a read of the plain view ran for over ten minutes
--- and held the views' locks while it did).
+-- wbg.commitments with the dashboards' filters, the packages and the project). Its stored part,
+-- wbg.commitment_base, is materialised with commitment_units: built once per load, indexed, so a
+-- read from the app returns in milliseconds (a read of the plain view ran for over ten minutes
+-- and held the views' locks while it did). wbg.commitment_summary is that plus the two columns
+-- that turn on today's date, status and next_date, worked out when it is read.
 DO $do$
 DECLARE kind "char";
 BEGIN
@@ -192,7 +206,8 @@ BEGIN
   END IF;
 END
 $do$;
-CREATE MATERIALIZED VIEW wbg.commitment_summary AS
+DROP MATERIALIZED VIEW IF EXISTS wbg.commitment_base CASCADE;
+CREATE MATERIALIZED VIEW wbg.commitment_base AS
 WITH c AS (
   SELECT u.commitment_id, u.project_id, u.label_set,
          -- the best place any of its sentences' assets came from: the sentence, then the second look,
@@ -220,13 +235,10 @@ WITH c AS (
 ),
 p AS (
   SELECT ps.commitment_id, count(*) AS linked_packages,
-         (array_agg(ps.package_status ORDER BY o.status_rank, ps.package_id))[1] AS status,
-         min(ps.next_date) AS next_date,
          -- the linked packages' plan estimates, where the plan gives one
          sum(ps.estimated_amount_usd) AS linked_package_estimate_usd,
          count(ps.estimated_amount_usd) AS linked_packages_with_estimate
-  FROM wbg.commitment_package_status ps
-  LEFT JOIN wbg.package_status_order o ON o.package_status = ps.package_status
+  FROM wbg.commitment_packages ps
   GROUP BY ps.commitment_id
 ),
 -- The cost of the components a commitment's sentences sit under (the
@@ -266,9 +278,7 @@ SELECT c.commitment_id,
                            AND pa.sentences_naming_it > 0) END AS asset_in_asset_map,
        coalesce(p.linked_packages, 0) AS linked_packages,
        p.linked_package_estimate_usd, coalesce(p.linked_packages_with_estimate, 0)
-         AS linked_packages_with_estimate,
-       coalesce(p.status, 'No package found') AS status,
-       p.next_date
+         AS linked_packages_with_estimate
 FROM c
 JOIN wbg.commitments k ON k.commitment_id = c.commitment_id
 JOIN wbg.project_info i ON i.project_id = c.project_id
@@ -281,11 +291,27 @@ LEFT JOIN wbg.asset_subtypes st ON st.asset_id = k.asset_id AND st.subtype_id = 
 LEFT JOIN (SELECT DISTINCT ON (label_set, type_id) label_set, type_id, type_name
            FROM wbg.measure_types ORDER BY label_set, type_id, label_id) t
        ON t.label_set = c.label_set AND t.type_id = k.type_id;
-CREATE UNIQUE INDEX ON wbg.commitment_summary (commitment_id);
-CREATE INDEX ON wbg.commitment_summary (label_set);
-ANALYZE wbg.commitment_summary;
-COMMENT ON MATERIALIZED VIEW wbg.commitment_summary IS
-  'One row per commitment that counts on the dashboards (wbg.commitments, the commitment rule: one project, one measure, one instrument and one key; commitment_key asset_type (asset_id, subtype_id), type (type_id) or paragraph (a bucket of sentences with nothing else to group them by; paragraph_id)), held up by its kept sentences (dashboard_settings says which count). best_link_level is the best level of its package links (strong, type_and_component, type, component, asset). sentences collapses word-for-word copies across documents; strongest_p is the highest posterior probability; first_seen_date the earliest disclosure date; same_wording_projects the most other projects whose committed sentences hold at least half of one of its sentences'' six-word runs (near-identical wording); dropped_by_restructuring is true when a later paper marks the component of every sentence with a known component for deletion, NULL when none has a known component; asset_in_asset_map whether a sentence of the project names this asset in the asset map (wbg.project_assets). status is the first of its linked packages'' statuses in package_status_order, or No package found. A commitment in an appraisal document is design intent, not delivery; nothing here is causal; the pipeline misses real commitments. Three candidate values, none chosen: project_commitment_usd_m is the project''s total commitment from the projects interface (see wbg.projects: its two forms can disagree), repeated on every row; component_cost_usd_m is the cost of the components the sentences sit under, all funding sources, NULL when no sentence sits under a known component or one of them has no cost; linked_package_estimate_usd sums the plan estimates of the linked packages that give one (linked_packages_with_estimate of linked_packages). asset_link_level repeats asset_from: sentence if any sentence names its asset itself, else second_look if the chat model named one for a sentence, else paragraph, else none.';
+CREATE UNIQUE INDEX ON wbg.commitment_base (commitment_id);
+CREATE INDEX ON wbg.commitment_base (label_set);
+CREATE INDEX ON wbg.commitment_base (project_id);
+ANALYZE wbg.commitment_base;
+COMMENT ON MATERIALIZED VIEW wbg.commitment_base IS
+  'The stored part of wbg.commitment_summary: every column of it but status and next_date, which turn on today''s date. Read commitment_summary.';
+-- The status of a commitment is the first of its packages' statuses in package_status_order, and
+-- its next date the soonest of theirs; both as of the day of the read. The packages are looked up
+-- per commitment, so a read of one project works out only its own.
+CREATE VIEW wbg.commitment_summary AS
+SELECT b.*, coalesce(p.status, 'No package found') AS status, p.next_date
+FROM wbg.commitment_base b
+LEFT JOIN LATERAL (
+  SELECT (array_agg(ps.package_status ORDER BY o.status_rank, ps.package_id))[1] AS status,
+         min(ps.next_date) AS next_date
+  FROM wbg.commitment_package_status ps
+  LEFT JOIN wbg.package_status_order o ON o.package_status = ps.package_status
+  WHERE ps.commitment_id = b.commitment_id
+) p ON true;
+COMMENT ON VIEW wbg.commitment_summary IS
+  'One row per commitment that counts on the dashboards (wbg.commitments, the commitment rule: one project, one measure, one instrument and one key; commitment_key asset_type (asset_id, subtype_id), type (type_id) or paragraph (a bucket of sentences with nothing else to group them by; paragraph_id)), held up by its kept sentences (dashboard_settings says which count). best_link_level is the best level of its package links (strong, type_and_component, type, component, asset). sentences collapses word-for-word copies across documents; strongest_p is the highest posterior probability; first_seen_date the earliest disclosure date; same_wording_projects the most other projects whose committed sentences hold at least half of one of its sentences'' six-word runs (near-identical wording); dropped_by_restructuring is true when a later paper marks the component of every sentence with a known component for deletion, NULL when none has a known component; asset_in_asset_map whether a sentence of the project names this asset in the asset map (wbg.project_assets). status is the first of its linked packages'' statuses in package_status_order, or No package found, and next_date the soonest of their next dates; both are worked out on the day of the read (the rest is stored at publish in wbg.commitment_base). A commitment in an appraisal document is design intent, not delivery; nothing here is causal; the pipeline misses real commitments. Three candidate values, none chosen: project_commitment_usd_m is the project''s total commitment from the projects interface (see wbg.projects: its two forms can disagree), repeated on every row; component_cost_usd_m is the cost of the components the sentences sit under, all funding sources, NULL when no sentence sits under a known component or one of them has no cost; linked_package_estimate_usd sums the plan estimates of the linked packages that give one (linked_packages_with_estimate of linked_packages). asset_link_level repeats asset_from: sentence if any sentence names its asset itself, else second_look if the chat model named one for a sentence, else paragraph, else none.';
 
 -- The commitment's sentences, one row per distinct wording (the strongest
 -- unit printing it).
@@ -305,50 +331,3 @@ ORDER BY u.commitment_id, u.wording, u.posterior_probability DESC, u.unit_id;
 COMMENT ON VIEW wbg.commitment_sentences IS
   'One row per commitment and distinct sentence (word-for-word copies collapsed to the strongest unit): the text, its posterior probability, the wording''s firmness, its section, document kind and date, and in how many other documents the same words are printed.';
 
--- The commitment's paragraphs, each with its sentences marked by offset.
-DROP VIEW IF EXISTS wbg.commitment_evidence CASCADE;
-CREATE VIEW wbg.commitment_evidence AS
-WITH m AS (
-  SELECT DISTINCT u.commitment_id, u.paragraph_id,
-         su.text_start_offset - pa.text_start_offset AS s,
-         su.text_end_offset - pa.text_start_offset AS e
-  FROM wbg.commitment_units u
-  JOIN wbg.search_units su ON su.unit_id = u.unit_id
-  JOIN wbg.paragraphs pa ON pa.paragraph_id = u.paragraph_id
-  WHERE su.text_start_offset >= pa.text_start_offset AND su.text_end_offset <= pa.text_end_offset
-),
-seq AS (
-  SELECT m.*, coalesce(max(e) OVER (PARTITION BY commitment_id, paragraph_id ORDER BY s, e
-                                    ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS pe
-  FROM m
-),
-marked AS (
-  SELECT q.commitment_id, q.paragraph_id,
-         string_agg(substr(pa.text, q.pe + 1, greatest(q.s - q.pe, 0))
-                    || '【' || substr(pa.text, greatest(q.s, q.pe) + 1, q.e - greatest(q.s, q.pe))
-                    || '】', '' ORDER BY q.s, q.e)
-           || substr(pa.text, max(q.e) + 1) AS paragraph_marked
-  FROM seq q JOIN wbg.paragraphs pa ON pa.paragraph_id = q.paragraph_id
-  WHERE q.e > q.pe
-  GROUP BY q.commitment_id, q.paragraph_id, pa.text
-),
-agg AS (
-  SELECT u.commitment_id, u.paragraph_id, count(DISTINCT u.wording) AS sentences,
-         max(u.posterior_probability) AS strongest_p,
-         (array_agg(u.text ORDER BY u.posterior_probability DESC, u.unit_id))[1] AS key_sentence
-  FROM wbg.commitment_units u GROUP BY u.commitment_id, u.paragraph_id
-)
-SELECT a.commitment_id, a.paragraph_id, pa.document_id, d.document_kind,
-       d.disclosure_date AS document_date, pa.section_title,
-       coalesce(nullif(pa.subcomponent_name, ''), pa.component_name) AS component_name,
-       pa.page_from AS page_number,
-       wbg.https(d.pdf_url) || CASE WHEN pa.page_from IS NOT NULL THEN '#page=' || pa.page_from ELSE '' END
-         AS pdf_url,
-       a.sentences, a.strongest_p, a.key_sentence,
-       coalesce(mk.paragraph_marked, pa.text) AS paragraph_marked
-FROM agg a
-JOIN wbg.paragraphs pa ON pa.paragraph_id = a.paragraph_id
-LEFT JOIN wbg.documents d ON d.document_id = pa.document_id
-LEFT JOIN marked mk ON mk.commitment_id = a.commitment_id AND mk.paragraph_id = a.paragraph_id;
-COMMENT ON VIEW wbg.commitment_evidence IS
-  'One row per commitment and paragraph holding its sentences: the document, its kind and date, section, component, page and a PDF link to that page, how many of the commitment''s sentences the paragraph holds, the strongest posterior probability, the key sentence, and the paragraph text with each of the commitment''s sentences wrapped in 【 】 (placed by character offsets, not by search).';

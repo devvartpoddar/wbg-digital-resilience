@@ -1,0 +1,114 @@
+"""What several test files share that is not a pytest fixture (those are in conftest.py): the fake
+models of the running test, a first pass set by hand, the decisions run end to end, a query
+function over the test schema, a graded question and a run of the command."""
+import os
+
+import numpy
+import pandas as pd
+
+from wbg_portfolio import cli
+from wbg_portfolio.shared import db
+from wbg_portfolio.shared import openrouter
+from wbg_portfolio.search import score
+from wbg_portfolio.decide import funnel
+from wbg_portfolio.decide import links
+from wbg_portfolio.decide import questions as Q
+from wbg_portfolio.decide import second_look
+from wbg_portfolio.decide import types
+from wbg_portfolio.decide.corpus import Corpus
+from wbg_portfolio.publish import corpus_tables
+from wbg_portfolio.publish import postgres
+from wbg_portfolio.publish import tables
+
+QUIET = dict(log=lambda *_: None)
+LIVE = {}       # the fake decision model of the running test, for looks below
+
+
+def first_pass(pg, corpus, score=0.95, units=(0,), name="cra"):
+    """`name` scored by the funnel, then the first-pass score of the chosen units set by hand."""
+    c = Corpus(corpus)
+    funnel.run(pg, corpus, name, corpus=c, api_key="k", **QUIET)
+    template = db.rows(pg, f"SELECT item_id FROM {db.SCHEMA}.scores WHERE kind = 'measure' AND label_set = %s",
+                       (name,))[0][0]
+    for i in units:
+        u = c.index[i]["unit_id"]
+        if u != template:
+            pg.execute(f"INSERT INTO {db.SCHEMA}.scores SELECT kind, label_set, label_id, %s, state_sha, "
+                       f"question_sha, score, answer, served, route, round, cosine, rank FROM {db.SCHEMA}.scores "
+                       f"WHERE item_id = %s AND kind = 'measure'", (u, template))
+        pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = %s WHERE item_id = %s AND kind = 'measure'", (score, u))
+    pg.commit()
+    return c
+
+
+def count(pg, kind):
+    return db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.scores WHERE kind = %s", (kind,))[0]
+
+
+def looks(pg, corpus, c, names):
+    """The digital question, then each measure's two second looks: what the band rule needs before a
+    first-pass score commits a sentence."""
+    model = LIVE["model"]       # the fibre sentence and the road read as the measure with the paragraph
+    model.also_yes = tuple(model.also_yes) + ("fibre backbone", "road will be widened")
+    second_look.digital(pg, corpus, c, list(names), api_key="k", **QUIET)
+    for n in names:
+        second_look.measure_second(pg, corpus, c, n, api_key="k", **QUIET)
+    del model[:], LIVE["chat"].calls[:]      # the setup's own requests are not what a test counts
+
+
+def run_all(pg, corpus, log=lambda *_: None):
+    c = Corpus(corpus)
+    funnel.run(pg, corpus, "assets", corpus=c, api_key="k", log=log)
+    funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=log)
+    second_look.digital(pg, corpus, c, ["cra"], api_key="k", log=log)
+    second_look.measure_second(pg, corpus, c, "cra", api_key="k", log=log)
+    for step in (second_look.policy, second_look.asset_second, second_look.asset_subtype):
+        step(pg, corpus, c, ["cra"], api_key="k", log=log)
+    types.types(pg, corpus, c, "cra", api_key="k", log=log)
+    links.package_assets(pg, corpus, c, api_key="k", log=log)
+    second_look.package_asset_second(pg, corpus, c, ["cra"], api_key="k", log=log)
+    links.package_measure(pg, corpus, c, ["cra"], api_key="k", log=log)
+    return c
+
+
+def query(pg):
+    def q(sql, params=None):
+        cur = pg.execute(sql, params)
+        return pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
+    return q
+
+
+def published_query(pg, corpus):
+    c = run_all(pg, corpus)
+    with postgres.transaction(pg):
+        corpus_tables.load(pg, corpus, log=lambda *_: None)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    return query(pg)
+
+
+LAB = {"id": "cra", "name": "Hazard assessment", "definition": "an assessment of hazards"}
+SCALE = ["Not {name}.", "{name} as background.", "{name} planned.", "{name} committed."]
+GQ = Q.graded_question(LAB, SCALE)
+
+
+def items(n, word="hazard assessment"):
+    return [(f"u{i}", {"sentence": f"{word if i % 2 == 0 else 'road'} {i}"}, {"cra": GQ})
+            for i in range(n)]
+
+
+def wide_corpus(corpus, fake_model, monkeypatch):
+    """Three sentences committed to the measure (the third is not digital), unit 1 with no
+    first-pass asset, a key that is no key (the spend window is conftest's spend_window)."""
+    fake_model.also_yes = ("fibre backbone", "road will be widened")
+    fake_model.no_fibre = ("fibre backbone",)
+    fake_model.strong_too = ("consulting on roads",)       # a package with no asset that names the measure
+    folder, _ = score.run_folder("cra", corpus)
+    scores = numpy.load(os.path.join(folder, "scores.npy"))
+    scores[:3, :] = 0.9
+    numpy.save(os.path.join(folder, "scores.npy"), scores)
+    monkeypatch.setattr(openrouter, "key", lambda required=False: "k")
+    return corpus
+
+
+def run(corpus, *args):
+    return cli.main(["--data", corpus, "run", "--fresh-store", *args])      # the test store starts empty

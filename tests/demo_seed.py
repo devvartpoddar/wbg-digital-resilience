@@ -9,8 +9,8 @@ rows), and no document text is used. The measures, their types, the assets and t
 the flags are the real label files, so the dashboard shows the real names and definitions.
 
 The tables the pipeline publishes are written directly with the pipeline's own loader
-(load_pg.load_rows) and the real views are then built over them (load_pg.finish), so the
-reader (src/wbg_portfolio/app.py) and the views are exactly the real ones. The schema is
+(postgres.load_rows) and the real views are then built over them (views.finish), so the
+reader (src/wbg_portfolio/reader/) and the views are exactly the real ones. The schema is
 dropped and rebuilt on every run (never `wbg`); its store schema (<schema>_store) is created
 empty and never dropped. No model is called and nothing leaves the database.
 
@@ -27,8 +27,11 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from wbg_portfolio import db  # noqa: E402
-from wbg_portfolio import load_pg  # noqa: E402
+from wbg_portfolio.shared import db  # noqa: E402
+from wbg_portfolio.publish import corpus_tables  # noqa: E402
+from wbg_portfolio.publish import postgres  # noqa: E402
+from wbg_portfolio.publish import tables  # noqa: E402
+from wbg_portfolio.publish import views  # noqa: E402
 
 ANCHOR = datetime.date(2026, 11, 20)          # "today" of the invented data
 CLIMATE = "climate"
@@ -205,14 +208,14 @@ class Demo:
         self.rng = random.Random(seed)
         self.n_projects = n_projects
         self.t = defaultdict(list)
-        self.measures = [r for r in load_pg.label_rows() if r["label_set"] != "assets" and r["active"]]
-        self.assets = [r for r in load_pg.label_rows() if r["label_set"] == "assets"]
+        self.measures = [r for r in tables.label_rows() if r["label_set"] != "assets" and r["active"]]
+        self.assets = [r for r in tables.label_rows() if r["label_set"] == "assets"]
         self.subtypes = defaultdict(list)
-        for s in load_pg.subtype_rows():
+        for s in tables.subtype_rows():
             if s["active"]:
                 self.subtypes[s["asset_id"]].append(s["subtype_id"])
         self.types = defaultdict(list)                       # measure -> [(type_id, type_name)]
-        self.type_rows = load_pg.type_rows("/nonexistent")
+        self.type_rows = tables.type_rows("/nonexistent")
         for r in self.type_rows:
             self.types[r["label_set"]].append((r["type_id"], r["type_name"]))
         for m, (slug, name) in OTH_TYPES.items():
@@ -301,7 +304,7 @@ class Demo:
         share = [rng.random() + 0.3 for _ in names]
         pad = p["docs"]["pad"]
         p["components"] = []
-        from wbg_portfolio.keys import name_key
+        from wbg_portfolio.shared.join_keys import name_key
         for n, (name, w) in enumerate(zip(names, share), 1):
             cost = round(p["commitment"] * w / sum(share), 1)
             p["components"].append((str(n), name))
@@ -599,8 +602,9 @@ class Demo:
 
     def links(self, p, pkgs):
         """Strong links to the group a package was made from; asset links to others sharing its asset;
-        each with its level, as decide.link_strength_rows gives it."""
-        from wbg_portfolio import decide
+        each with its level, as links.link_strength_rows gives it."""
+        from wbg_portfolio.decide import links
+        from wbg_portfolio.shared import join_keys
         rng, pid = self.rng, p["project_id"]
         mine = [a for a in self.group_rows if a["project"] == pid]
         seen = set()
@@ -614,16 +618,16 @@ class Demo:
                 shared = pkg["asset"] if pkg["asset"] in a["assets"] else ""
                 st = a["assets"].get(shared) if shared else None
                 same_type = bool(shared and st and st != "unspecified" and st == pkg["subtype"])
-                rel = decide.component_relation(a["comp"][0], pkg["component"])
-                level = decide.link_level(strength == "strong", same_type, rel)
+                rel = join_keys.component_relation(a["comp"][0], pkg["component"])
+                level = links.link_level(strength == "strong", same_type, rel)
                 self.t["commitment_package_links"].append({
                     "project_id": pid, "label_set": a["measure"], "unit_id": uid, "package_id": pkg["id"], "strength": strength,
                     "shared_asset_ids": shared, "strong_p": round(rng.uniform(0.72, 0.97), 3) if strength == "strong" else "",
                     "package_category": pkg["category"], "level": level,
-                    "level_rank": decide.LINK_LEVELS.index(level) + 1, "same_type": str(same_type).lower(),
+                    "level_rank": links.LINK_LEVELS.index(level) + 1, "same_type": str(same_type).lower(),
                     "component_relation": rel, "sentence_component": a["comp"][0], "package_component": pkg["component"],
-                    "package_cancelled": str(decide.is_cancelled(pkg["status"])).lower(),
-                    "package_generic": str(decide.is_generic(pkg["text"])).lower()})
+                    "package_cancelled": str(links.is_cancelled(pkg["status"])).lower(),
+                    "package_generic": str(links.is_generic(pkg["text"])).lower()})
         for pkg in pkgs:
             if pkg["group"]:
                 link(pkg, pkg["group"], "strong")
@@ -636,23 +640,23 @@ class Demo:
     def finish_tables(self):
         rng = self.rng
         t = self.t
-        t["labels"] = load_pg.label_rows()
+        t["labels"] = tables.label_rows()
         t["measure_types"] = self.type_rows
-        t["asset_subtypes"] = load_pg.subtype_rows()
-        t["flags"] = load_pg.flag_rows()
+        t["asset_subtypes"] = tables.subtype_rows()
+        t["flags"] = tables.flag_rows()
         for m in self.measures:
             ms = m["label_set"]
             t["measure_quality"].append({"label_set": ms, "version": m["version"], "question_sha256": sha("q" + ms),
                                          "sheet": "evaluation", "graded_units": rng.randint(60, 200),
                                          "precision": round(rng.uniform(0.72, 0.95), 2), "recall": round(rng.uniform(0.5, 0.85), 2),
                                          "evaluated_at": iso(ANCHOR) + "T00:00:00Z", "report_path": ""})
-        from wbg_portfolio import decide
+        from wbg_portfolio.decide import commitments
         assets_of = defaultdict(list)
         for r in t["unit_assets"]:
             if r["asset_id"] and r["asset_level"] != "none":
                 assets_of[r["unit_id"]].append((r["asset_id"], r["subtype_id"]))
-        t["commitments"], t["commitment_members"] = decide.commitment_rows(
-            t["measure_findings"], assets_of, t["commitment_package_links"], decide.commitment_names())
+        t["commitments"], t["commitment_members"] = commitments.commitment_rows(
+            t["measure_findings"], assets_of, t["commitment_package_links"], commitments.commitment_names())
         t["data_release"] = [{"release_id": "demo", "commit": "demo", "code_dirty": "false", "loaded_at": iso(ANCHOR) + "T00:00:00Z",
                               "appraisal_fetched_date": iso(ANCHOR - datetime.timedelta(days=30)),
                               "procurement_fetched_date": iso(ANCHOR - datetime.timedelta(days=10)),
@@ -661,8 +665,8 @@ class Demo:
 
 
 def columns():
-    from wbg_portfolio import clean_procurement as cp
-    from wbg_portfolio import projects
+    from wbg_portfolio.prepare import packages as cp
+    from wbg_portfolio.prepare import projects
     docs = ["doc_id", "project_ids", "doc_type", "doc_kind", "title", "disclosure_date", "lang", "fetched_at", "pdf_url",
             "pdf_bytes", "pdf_sha256", "owner_unit"]
     paras = ["paragraph_id", "doc_id", "project_ids", "ordinal", "section_path", "section_title", "block", "char_start",
@@ -673,11 +677,11 @@ def columns():
              "name_key", "cost_usd_m", "cost_before_usd_m", "action", "page"]
     return {"projects": projects.COLS, "documents": docs, "paragraphs": paras, "components": comps,
             "packages": cp.PACKAGE_COLS, "notices": cp.NOTICE_COLS, "awards": cp.AWARD_COLS,
-            "paragraph_projects": ["paragraph_id", "project_id", "doc_id"], "search_units": load_pg.SEARCH_UNIT_COLS,
-            "search_paragraphs": load_pg.ROLLUP_COLS, "data_release": ["release_id", "commit", "code_dirty", "loaded_at",
+            "paragraph_projects": ["paragraph_id", "project_id", "doc_id"], "search_units": corpus_tables.SEARCH_UNIT_COLS,
+            "search_paragraphs": corpus_tables.ROLLUP_COLS, "data_release": ["release_id", "commit", "code_dirty", "loaded_at",
                                                                         "appraisal_fetched_date", "procurement_fetched_date",
                                                                         "projects_fetched_date"],
-            **load_pg.DECISION_TABLES}
+            **tables.DECISION_TABLES}
 
 
 def publish(conn, demo, log=print):
@@ -687,33 +691,34 @@ def publish(conn, demo, log=print):
         raise SystemExit(f"refusing to rebuild schema {schema}: the demo writes only its own schema")
     cols = columns()
     db.ensure(conn)
-    with load_pg.transaction(conn):
+    with postgres.transaction(conn):
         conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-        load_pg.prepare(conn)
+        tables.prepare(conn)
         for table, names in cols.items():
-            n, bad = load_pg.load_rows(conn, table, names, demo.t.get(table, []), "demo")
+            n, bad = postgres.load_rows(conn, table, names, demo.t.get(table, []), "demo")
             if bad:
                 raise SystemExit(f"{table}: values that did not parse: {bad}")
             log(f"  {table:<26} {n:>7} rows")
-        load_pg.finish(conn, log=log)
+        views.finish(conn, log=log)
 
 
 def check(conn, log=print):
     """Every reader function against the demo schema: rows come back, in the columns promised."""
     import pandas as pd
-    from wbg_portfolio import app
+    from wbg_portfolio.reader import downloads
+    from wbg_portfolio.reader import lists
 
     def q(sql, params=None):
         cur = conn.execute(sql, params)
         return pd.DataFrame(cur.fetchall(), columns=[d.name for d in cur.description])
-    out = {"commitments": app.commitments(q), "projects": app.projects(q), "measures": app.measures(q),
-           "families": app.families(q), "commitment_detail": app.commitment_detail(q),
-           "packages_detail": app.packages_detail(q)}
-    out["commitment_sentences_detail"] = app.commitment_sentences_detail(
+    out = {"commitments": lists.commitments(q), "projects": lists.projects(q), "measures": lists.measures(q),
+           "families": lists.families(q), "commitment_detail": lists.commitment_detail(q),
+           "packages_detail": lists.packages_detail(q)}
+    out["commitment_sentences_detail"] = lists.commitment_sentences_detail(
         q, out["commitment_detail"]["commitment_id"].head(5))
-    for level in app.DOWNLOAD_LEVELS:
-        out[f"download:{level}"] = app.download(q, level, family="climate")
-    out["download_notes"] = app.download_notes(q, "commitment", "climate", {"instrument": "policy"})
+    for level in downloads.DOWNLOAD_LEVELS:
+        out[f"download:{level}"] = downloads.download(q, level, family="climate")
+    out["download_notes"] = downloads.download_notes(q, "commitment", "climate", {"instrument": "policy"})
     for name, df in out.items():
         log(f"  {name:<26} {len(df):>6} rows x {df.shape[1]:>2} columns")
     return out

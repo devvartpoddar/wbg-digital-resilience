@@ -1,0 +1,192 @@
+"""What each prepare stage last ran on, and which are out of date (data/reports/stages.json).
+
+A stage runs again when its code, the files it reads or the files it wrote differ from when
+it last ran; a project is fetched once, and its record again when it is old enough.
+The pipeline (src/wbg_portfolio/pipeline.py) runs the stages; this file only says which."""
+import datetime, glob, hashlib, json, os, re
+
+from wbg_portfolio.shared import control_panel
+from wbg_portfolio.shared.files import read_csv
+from wbg_portfolio.shared.paths import PACKAGE, cohort_path, data_root, where
+
+# Each stage after fetching: its name, its file, the code it depends on, the files it reads and
+# the files it writes.
+STAGES = [
+    ("projects", "prepare/projects.py", ["prepare/projects.py", "shared/cohort.py"],
+     [("projects_json", "*.json"), ("documents",), ("cohort",)],
+     [("projects",)]),
+    ("clean", "prepare/paragraphs.py",
+     ["prepare/paragraphs.py", "prepare/pdf_layout.py", "prepare/text_rules.py", "prepare/components.py",
+      "prepare/component_tags.py", "prepare/sentences.py", "prepare/document_projects.py", "shared/join_keys.py"],
+     [("documents",), ("pdf", "*.pdf")],
+     [("appraisal", "paragraphs.csv"), ("appraisal", "sentences.csv"),
+      ("appraisal", "document_parts.csv")]),
+    ("components", "prepare/components.py",
+     ["prepare/components.py", "prepare/component_tags.py", "prepare/pdf_layout.py", "prepare/text_rules.py",
+      "prepare/document_projects.py", "shared/join_keys.py"],
+     [("documents",), ("appraisal", "paragraphs.csv")],
+     [("appraisal", "components.csv")]),
+    ("clean_procurement", "prepare/packages.py",
+     ["prepare/packages.py", "prepare/amounts.py", "prepare/spacing.py", "prepare/text_rules.py", "fetch/plan_table.py",
+      "prepare/plan_pdf.py", "prepare/notice_links.py", "shared/join_keys.py", "fetch/procurement_vocab.json"],
+     [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
+      ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),
+      ("appraisal", "paragraphs.csv"), ("plan_pdf", "*.pdf")],
+     [("procurement", "packages.csv"), ("procurement", "notices.csv"),
+      ("procurement", "awards.csv"), ("procurement", "superseded_packages.csv"),
+      ("procurement", "plan_pdf_rows.csv")]),
+]
+
+
+def _library_versions():
+    """The PDF reader's version: an upgrade changes how text is read, so
+    every stage after it must run again (AGENTS.md rule 7)."""
+    try:
+        from importlib.metadata import version
+        return f"pdfplumber={version('pdfplumber')}"
+    except Exception:
+        return "pdfplumber=unknown"
+
+
+SETTING_READ = re.compile(rb"""control_panel\.(?:require|flag)\(\s*["']([a-z_]+\.[a-z_.]+)["']""")
+
+
+def settings_read(code):
+    """'setting=value' for every panel line the stage's code files read, so a changed setting runs
+    the stage again as a changed line of its code would."""
+    names = set()
+    for name in code:
+        with open(os.path.join(PACKAGE, name), "rb") as fh:
+            names |= {m.decode() for m in SETTING_READ.findall(fh.read())}
+    return [f"{k}={control_panel.require(k)}" for k in sorted(names)]
+
+
+def fingerprint(data, code, inputs):
+    """SHA-256 over the stage's code and the bytes of its input files. A PDF
+    matched by a pattern is fingerprinted by name and size, which is enough:
+    its content checksum is in documents.csv, also an input. Any other file
+    matched by a pattern is read whole."""
+    h = hashlib.sha256()
+    h.update(_library_versions().encode())
+    for name in code:
+        with open(os.path.join(PACKAGE, name), "rb") as fh:
+            h.update(name.encode() + fh.read())
+    for line in settings_read(code):
+        h.update(line.encode())
+    for spec in inputs:
+        # ("cohort",) is the hand-kept cohort file, outside the data folder.
+        path = cohort_path() if spec == ("cohort",) else where(data, *spec)
+        label = "cohort" if spec == ("cohort",) else os.path.relpath(path, data)
+        if "*" in path:
+            for p in sorted(glob.glob(path)):
+                h.update(f"{os.path.basename(p)}:{os.path.getsize(p)}".encode())
+                if not p.endswith(".pdf"):
+                    with open(p, "rb") as fh:
+                        h.update(fh.read())
+        elif os.path.exists(path):
+            # The path relative to the data folder: moving the folder is not
+            # a change to any stage's input.
+            h.update(label.encode())
+            with open(path, "rb") as fh:
+                for block in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(block)
+        else:
+            h.update(f"{label}:missing".encode())
+    return h.hexdigest()
+
+
+def outputs(data, specs):
+    """SHA-256 over a stage's output files, or None if any is missing: a
+    stage whose output was removed or replaced is not up to date, whatever
+    its inputs say."""
+    h = hashlib.sha256()
+    for spec in specs:
+        path = where(data, *spec)
+        if not os.path.exists(path):
+            return None
+        with open(path, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                h.update(block)
+    return h.hexdigest()
+
+
+def state_file(data):
+    """Where the state is kept: data/reports/stages.json."""
+    return where(data, "reports", "stages.json")
+
+
+def load(data):
+    """What each stage last ran on. A store that predates this file starts from
+    what it already holds: a project with documents is counted as fetched, so
+    the first prepare does not fetch the whole cohort again."""
+    try:
+        with open(state_file(data), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        pass
+    seen = {"appraisal": set(), "procurement": set(), "projects": set()}
+    for r in read_csv(where(data, "documents")):
+        seen["appraisal"].update(p for p in r["project_ids"].split("|") if p)
+    for name in ("packages_raw.csv", "notices_raw.csv", "awards_raw.csv"):
+        seen["procurement"].update(r["project_id"] for r in
+                                   read_csv(where(data, "procurement", name)))
+    seen["projects"].update(os.path.basename(p)[:-5] for p in
+                            glob.glob(where(data, "projects_json", "P*.json")))
+    stamp = "before stages.json"
+    return {"fetched": {k: {p: stamp for p in sorted(v)} for k, v in seen.items()}}
+
+
+def fetch_status(data, kind, asked):
+    """(ok, failed) from the fetch's status file; everything asked counts as
+    ok when the fetcher wrote none."""
+    try:
+        with open(where(data, "fetch_status", f"{kind}.json"), encoding="utf-8") as fh:
+            s = json.load(fh)
+    except (OSError, ValueError):
+        return list(asked), []
+    ok = set(s.get("ok", []))
+    return [p for p in asked if p in ok], [p for p in asked if p not in ok]
+
+
+def save(data, state):
+    to = state_file(data)
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    with open(to + ".part", "w", encoding="utf-8") as fh:
+        json.dump(state, fh, indent=1, sort_keys=True)
+    os.replace(to + ".part", to)
+
+
+def stale_stages(data=None):
+    """The stages whose code, inputs or outputs differ from when they last
+    ran: what ./wbg_portfolio prepare would run now."""
+    data = data or data_root()
+    recorded = load(data).get("stages", {})
+    out = []
+    for name, _script, code, inputs, written in STAGES:
+        rec = recorded.get(name)
+        if isinstance(rec, str):
+            rec = {"in": rec, "out": None}
+        out_now = outputs(data, written)
+        if not rec or rec["in"] != fingerprint(data, code, inputs) or out_now is None \
+                or rec["out"] not in (None, out_now):
+            out.append(name)
+    return out
+
+
+PROJECT_REFRESH_DAYS = control_panel.require("fetch.project_refresh_days")
+
+
+def record_due(pid, fetched_on, today, data, _status={}):
+    """Whether a project's record is old enough to fetch again: fetched
+    PROJECT_REFRESH_DAYS ago or more (or before dates were recorded), and the
+    project not Closed."""
+    if not _status.get(data):
+        _status[data] = {r["project_id"]: r.get("status", "")
+                         for r in read_csv(where(data, "projects"))}
+    if _status[data].get(pid) == "Closed":
+        return False
+    try:
+        age = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(fetched_on)).days
+    except ValueError:
+        return True
+    return age >= PROJECT_REFRESH_DAYS

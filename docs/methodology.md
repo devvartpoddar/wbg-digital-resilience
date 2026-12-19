@@ -1,4 +1,4 @@
-# Digital for Resilience: method
+# WBG Portfolio Review: method
 
 ## What this is for
 
@@ -40,26 +40,26 @@ From those two, every run derives the same things: a `scores` table (the model's
 
 - On 2026-11-30 the cohort grew from the digital and digital contributor projects to the investment projects of four sectors (energy, education, health, urban; set `sectoral`), a third family of measures was added (`solutions`: rural connectivity, the digital-energy nexus, device affordability) and public institutions was removed. The sectoral projects have been fetched and read, the solutions measures asked, and the sample graded again since; the publish of 2026-12-01 holds all three sets and all three families.
 
-These lines lag the box. What is published, what was spent and what waits is in `./wbg_portfolio status` on the box, or the brief query in `.agents/skills/wbg/references/data.md` anywhere else; trust those over this section.
+These lines lag the box. What is published, what was spent is in `./wbg_portfolio status` on the box, or the brief query in `.agents/skills/wbg/references/data.md` anywhere else; trust those over this section.
 
 ## Where each part is described
 
-The method is split by stage so a change reads only its part. **When you change code, update the file that covers it**, and this table if a file's scope moves. A section number used elsewhere ("section 5c") is the heading inside the file named here.
+The method is split by stage so a change reads only its part. **When you change code, update the file that covers it**, and this table if a file's scope moves. A section number used elsewhere ("section 5c") is the heading inside the file named here. `CODEMAP.md` is the same map from the code's side and is the one place that lists each folder's files; this table says only which document covers which stage.
 
-| Section | File | Covers (code) |
+| Section | File | Covers |
 |---|---|---|
-| 0 | `docs/method/running.md` | `./wbg_portfolio run`, its stages, what each costs, the clean run, adding a measure, a scratch measure (`./wbg_portfolio try`), the status brief, what the app sees (`cli.py`, `scratch.py`, `status.py`) |
-| 1 | `docs/method/fetch.md` | what is pulled, the projects table (`fetch.py`, `fetch_projects.py`, `projects.py`) |
-| 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components (`pdf_layout.py`, `text_rules.py`, `clean.py`, `sentences.py`, `components.py`, `keys.py`) |
-| 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links (`fetch_procurement.py`, `clean_procurement.py`, `plan_table.py`, `glue.py`, `links.py`, `procurement_vocab.json`) |
-| 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views (`db.py`, `load_pg.py`, `schema.py`, `sql/views/`) |
-| 5, 5a | `docs/method/search.md` | search units, embedding, label sets, scoring (`units.py`, `embed.py`, `search.py`, `labels.py`) |
+| 0 | `docs/method/running.md` | `./wbg_portfolio run`, its stages, what each costs, the clean run, adding a measure, a scratch measure (`./wbg_portfolio try`), the status brief, what the app sees |
+| 1 | `docs/method/fetch.md` | what is pulled, the projects table |
+| 2 | `docs/method/appraisal.md` | PDF reading, folding, paragraphs, sentences, components |
+| 3 | `docs/method/procurement.md` | plans, notices, awards, word repair, links |
+| 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views |
+| 5, 5a | `docs/method/search.md` | search units, embedding, label sets, scoring |
 | 5b | `docs/method/asset-map.md` | the asset map and how a sentence gets its asset |
-| 5c, 5d | `docs/method/measures.md` | a measure through the funnel, the band rule's second look, types (`second.py`, `checks.py`) |
+| 5c, 5d | `docs/method/measures.md` | a measure through the funnel, the band rule's second look, types |
 | 5e | `docs/method/links.md` | packages to assets, their types and to measures; the links a commitment has and their levels |
-| 5f | `docs/method/dashboards.md` | the views the app reads, package status, the app's pages and what they compute (`sql/views/13-19`, `app.py`) |
-| 5g | `docs/method/decisions.md` | one decision system: the asker, the funnel, the floors, the commitment rule, the probability layer, the skip rule, grading and evaluation, the control panel (`api.py`, `ask.py`, `questions.py`, `funnel.py`, `decide.py`, `grading.py`, `posterior.py`, `skip.py`, `fits.py`, `panel.py`) |
-| 5h | `docs/method/evaluation.md` | the evaluation sample: a Poisson draw from what is published, three grader models, thresholds tuned on one part and reported on the other (`sampling.py`, `graders.py`, `tuning.py`) |
-| 6 | `docs/method/storage.md` | `data/` layout, joins, the cohort (`paths.py`, `cohort_build.py`) |
+| 5f | `docs/method/dashboards.md` | the views the app reads, package status, the app's pages and what they compute, where the app runs |
+| 5g | `docs/method/decisions.md` | one decision system: the asker, the funnel, the floors, the commitment rule, the probability layer, the skip rule, grading and evaluation, the control panel |
+| 5h | `docs/method/evaluation.md` | the evaluation sample: a Poisson draw from what is published, three grader models, thresholds tuned on one part and reported on the other |
+| 6 | `docs/method/storage.md` | `data/` layout, joins, the cohort |
 | 7 | `docs/method/limits.md` | known limits |
 | - | `docs/method/history.md` | dated results and trials the method was tuned on; read only when a choice needs its evidence |

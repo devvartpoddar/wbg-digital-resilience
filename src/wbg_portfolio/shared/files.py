@@ -1,0 +1,66 @@
+"""Reading and writing the tables every stage shares: CSV files read whole or row by row, a
+checksum of a text, and a file written whole or not at all (write_atomic)."""
+import csv, hashlib, os, threading
+
+
+def sha_text(s):
+    """The SHA-256 hex digest of a string (as UTF-8) or of bytes; None is ''."""
+    if not isinstance(s, (bytes, bytearray)):
+        s = (s or "").encode("utf-8")
+    return hashlib.sha256(s).hexdigest()
+
+
+def read_csv(path):
+    """The rows of a CSV table as dicts; an absent file is an empty table."""
+    if not os.path.exists(path):
+        return []
+    with open(path, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def iter_csv(path):
+    """The rows of a CSV table one at a time, for a table too large to hold as a list of dicts
+    (packages_raw.csv: half a million rows); an absent file gives none."""
+    if not os.path.exists(path):
+        return
+    with open(path, newline="", encoding="utf-8") as fh:
+        yield from csv.DictReader(fh)
+
+
+def _part(path):
+    """A temporary name beside path, unique to this process and thread, so two writers of one
+    file never share it."""
+    return f"{path}.{os.getpid()}.{threading.get_ident()}.part"
+
+
+def write_atomic(path, data):
+    """Write bytes or text to path whole or not at all: written aside, then renamed into
+    place, so a kill part way through leaves the old file (or none), never half a file that
+    breaks the next start."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = _part(path)
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data if isinstance(data, (bytes, bytearray)) else data.encode("utf-8"))
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def write_csv(path, cols, rows):
+    """Write rows under cols, atomically; columns a row lacks are blank,
+    columns it has beyond cols are left out."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = _part(path)
+    try:
+        with open(tmp, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n", extrasaction="ignore")
+            w.writeheader()
+            w.writerows(rows)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise

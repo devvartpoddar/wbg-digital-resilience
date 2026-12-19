@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Which digital assets World Bank projects finance, which climate resilience measures their appraisal documents commit to, and the procurement linked to them."
 readme = "README.md"
 requires-python = ">=3.12"
-# What the Shiny app imports (wbg_portfolio.app): the database and data frames.
+# What the Shiny app imports (wbg_portfolio.reader.app): the database and data frames.
 dependencies = [
   "psycopg[binary]>=3.2",
   "pandas>=2.2",
@@ -33,3 +33,6 @@ packages = ["src/wbg_portfolio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Test files sit in folders that mirror src/, so two may share a name; tests/ holds fixtures.py.
+addopts = "--import-mode=importlib"
+pythonpath = ["tests"]
