@@ -221,3 +221,31 @@ def test_the_query_estimate_counts_four_characters_a_token(store, monkeypatch):
     texts = [q["text"] for q in score.load_queries("assets", store[1])]
     assert checked == [pytest.approx(embed.estimate_usd(sum(len(t) for t in texts)))]
     assert checked[0] == pytest.approx(sum(len(t) for t in texts) / 4 / 1e6 * embed.PRICE_PER_MTOK)
+
+
+def test_a_minimum_percentile_of_zero_is_a_filter_not_a_hundred(store):
+    data, _, _ = store
+    out = _score(store)
+    zero = score.hits(out, data, labels=["fiber"], min_percentile=0)
+    assert len(zero) == len(UNITS)
+    assert all(r["queries_agreeing"] == 2 for r in zero), "every unit is at or above the 0th percentile"
+
+
+def test_query_embedding_is_recorded_in_the_ledger_under_its_label_set(store, pg):
+    from wbg_portfolio.shared import db
+    _score(store)
+    assert db.one(pg, f"SELECT label_set, sum(calls) FROM {db.STORE}.spend WHERE stage = 'search' "
+                      f"GROUP BY label_set") == ("assets", 1)
+
+
+def test_a_dry_run_says_what_the_query_texts_would_cost(store):
+    data, tax, calls = store
+    said = []
+    out = _score(store)
+    os.rename(os.path.join(out, "manifest.json"), os.path.join(out, "gone"))
+    QUERY_VECTORS["radio"] = [0, 0, 0, 1]
+    with open(os.path.join(tax, "assets_queries.csv"), "a", newline="") as fh:
+        csv.writer(fh).writerow(["towers", "radio", "radio", "true"])
+    n = len(calls)
+    score.search("assets", data, model=MODEL, dim=DIM, taxonomy=tax, dry_run=True, log=said.append)
+    assert any("1 query text(s) to embed (about US$" in line for line in said) and len(calls) == n

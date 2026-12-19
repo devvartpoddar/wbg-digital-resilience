@@ -6,6 +6,8 @@ import csv
 import os
 import random
 
+import pytest
+
 from wbg_portfolio.search import units
 from wbg_portfolio.prepare.paragraphs import PARA_COLS, SENT_COLS
 
@@ -41,6 +43,9 @@ def test_units_are_model_sentences_and_whole_footnotes_with_their_context(tmp_pa
          "name_key": "masts"},
         {"doc_id": "D", "source": "datasheet", "level": "component", "number": "",
          "name_key": "unallocated"}])
+    os.makedirs(os.path.join(ap, "text"))
+    with open(os.path.join(ap, "text", "D.txt"), "w") as fh:
+        fh.write("x" * 80)
     got = units.search_units(data)
     assert [(u["unit_id"], u["kind"], u["component_key"]) for u in got] == [
         ("D:p00001:s001", "sentence", "masts"),
@@ -213,3 +218,44 @@ def test_shares_match_a_plain_count():
     units.template_scores(rows, lambda d: docs[d])
     assert [u["template_share"] for u in rows] == want
     assert any(s != "0.00" for s in want)
+
+
+def _small_store(tmp_path, texts):
+    data = str(tmp_path)
+    ap = os.path.join(data, "appraisal")
+    paras, sents, offset, body = [], [], 0, ""
+    for i, t in enumerate(texts, 1):
+        pid = f"D:p{i:05d}"
+        paras.append({"paragraph_id": pid, "doc_id": "D", "project_ids": "P1", "block": "narrative",
+                      "for_model": "true", "char_start": offset, "char_end": offset + len(t),
+                      "n_tokens": len(t.split()), "text_sha256": "x"})
+        sents.append({"sentence_id": pid + ":s001", "paragraph_id": pid, "doc_id": "D",
+                      "char_start": offset, "char_end": offset + len(t), "n_tokens": len(t.split()),
+                      "text_sha256": "x"})
+        body += t + "\n\n"
+        offset += len(t) + 2
+    _write(os.path.join(ap, "paragraphs.csv"), PARA_COLS, paras)
+    _write(os.path.join(ap, "sentences.csv"), SENT_COLS, sents)
+    _write(os.path.join(ap, "components.csv"), ["doc_id", "source", "level", "number", "name_key"], [])
+    return data, ap, body
+
+
+def test_a_missing_cleaned_text_stops_the_run_instead_of_reading_as_empty(tmp_path):
+    data, _ap, _body = _small_store(tmp_path, ["The masts are raised above the flood line."])
+    with pytest.raises(SystemExit, match="cleaned text .* is missing"):
+        units.search_units(data)
+
+
+def test_a_changed_setting_that_shapes_a_unit_is_a_new_unit_cache(tmp_path, monkeypatch):
+    data, ap, body = _small_store(tmp_path, ["Three little words."])
+    os.makedirs(os.path.join(ap, "text"))
+    with open(os.path.join(ap, "text", "D.txt"), "w") as fh:
+        fh.write(body)
+    first = units.search_units(data)
+    assert first[0]["left_out"] == "fragment"
+    monkeypatch.setattr(units, "MIN_WORDS", 3)
+    assert units.search_units(data)[0]["left_out"] == "", "the old cache was read under a new min_words"
+    monkeypatch.setattr(units, "TEMPLATE_MIN_PROJECTS", 9)
+    n = len(os.listdir(os.path.join(ap, "cache")))
+    units.search_units(data)
+    assert len(os.listdir(os.path.join(ap, "cache"))) == n + 1, "template_min_projects is not in the key"

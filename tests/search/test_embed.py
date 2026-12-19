@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 import os
 import sys
+import threading
+import time
 import numpy
 import pytest
 
@@ -17,7 +19,8 @@ from wbg_portfolio.search import embed as E
 
 
 DIM = 8
-MODEL = "openai/text-embedding-3-large"
+MODEL = "test/embedder"          # no known native size, so any DIM is allowed
+REAL_MODEL = "openai/text-embedding-3-large"
 FAKE_KEY = "test-key-not-a-credential"
 
 DOCS = {
@@ -64,7 +67,8 @@ def vector_for(text, dim=DIM):
 
 
 def build_corpus(root, docs=DOCS):
-    """Write clean files and paragraphs.csv exactly as src/wbg_portfolio/prepare/paragraphs.py would."""
+    """Write clean files, paragraphs.csv and sentences.csv (a paragraph is one sentence) as
+    src/wbg_portfolio/prepare/paragraphs.py would."""
     data = os.path.join(root, "data")
     os.makedirs(os.path.join(data, "appraisal", "text"), exist_ok=True)
     rows = []
@@ -84,14 +88,25 @@ def build_corpus(root, docs=DOCS):
                 "section_title": "Background", "block": "narrative",
                 "char_start": a, "char_end": b, "n_tokens": len(para.split()),
                 "text_sha256": hashlib.sha256(para.encode("utf-8")).hexdigest(),
+                "for_model": "true",
             })
+    sents = [{"sentence_id": r["paragraph_id"] + ":s001", "paragraph_id": r["paragraph_id"],
+              "doc_id": r["doc_id"], "ordinal": 1, "char_start": r["char_start"],
+              "char_end": r["char_end"], "n_tokens": r["n_tokens"],
+              "text_sha256": r["text_sha256"]} for r in rows]
     with open(os.path.join(data, "appraisal", "paragraphs.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=[
             "paragraph_id", "doc_id", "project_ids", "ordinal", "section_path",
             "section_title", "block", "char_start", "char_end", "n_tokens",
-            "text_sha256"], lineterminator="\n")
+            "text_sha256", "for_model"], lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
+    with open(os.path.join(data, "appraisal", "sentences.csv"), "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(sents[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(sents)
+    with open(os.path.join(data, "appraisal", "components.csv"), "w", newline="", encoding="utf-8") as fh:
+        csv.writer(fh, lineterminator="\n").writerow(["doc_id", "source", "level", "number", "name_key"])
     return data
 
 
@@ -136,7 +151,7 @@ def run(tmp_path, stub, monkeypatch, *extra):
     monkeypatch.setattr(E, "embed_texts", stub)
     monkeypatch.setattr(sys, "argv", [
         "search/embed.py", "--data", data, "--dim", str(DIM),
-        "--model", MODEL, "--unit", "paragraphs", *extra])
+        "--model", MODEL, *extra])
     return E.main()
 
 
@@ -147,7 +162,7 @@ def corpus(tmp_path):
 
 
 def read_index(data):
-    with open(os.path.join(data, "embeddings", "emb_index.csv"), newline="", encoding="utf-8") as fh:
+    with open(os.path.join(data, "embeddings", "sentence_index.csv"), newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -157,26 +172,33 @@ def test_dry_run_makes_no_request(corpus, monkeypatch):
     stub = Stub()
     assert run(corpus, stub, monkeypatch, "--dry-run") == 0
     assert stub.calls == [], "--dry-run must not call the transport"
-    assert not os.path.exists(os.path.join(str(corpus), "data", "embeddings", "paragraph_emb.npy"))
+    assert not os.path.exists(os.path.join(str(corpus), "data", "embeddings", "sentence_emb.npy"))
 
 
-def test_every_paragraph_gets_a_row(corpus, monkeypatch):
+def uid(doc, i):
+    return f"{doc}:p{i:05d}:s001"
+
+
+def test_every_search_unit_gets_a_row_but_a_copy(corpus, monkeypatch):
     data = os.path.join(str(corpus), "data")
     assert run(corpus, Stub(), monkeypatch) == 0
     index = read_index(data)
-    assert len(index) == 6, "all six paragraphs should be embedded, boilerplate included"
-    arr = numpy.load(os.path.join(data, "embeddings", "paragraph_emb.npy"), mmap_mode="r")
-    assert arr.shape == (6, DIM)
+    assert len(index) == 5, "six units, of which the second print of the boilerplate is a copy"
+    assert uid("D002", 1) not in {r["unit_id"] for r in index}
+    boiler = next(r for r in index if r["unit_id"] == uid("D001", 3))
+    assert boiler["copies"] == uid("D002", 1), "the copy is named on the unit that stands for it"
+    arr = numpy.load(os.path.join(data, "embeddings", "sentence_emb.npy"), mmap_mode="r")
+    assert arr.shape == (5, DIM)
 
 
 def test_duplicate_text_is_embedded_once(corpus, monkeypatch):
     """The same boilerplate appears in both documents and must be paid for once,
-    while still occupying a row in each paragraph's place."""
+    through the one unit that stands for both."""
     stub = Stub()
     run(corpus, stub, monkeypatch)
     boiler = DOCS["D001"][2]
     assert stub.seen.count(boiler) == 1, "deduplication did not hold"
-    assert len(stub.seen) == 5, "five unique texts across six paragraphs"
+    assert len(stub.seen) == 5, "five unique texts across six units"
 
 
 # --------------------------------------------------------------------- cache
@@ -233,13 +255,13 @@ def test_a_failed_text_is_omitted_never_zeroed(corpus, monkeypatch):
     assert run(corpus, stub, monkeypatch) == 1, "a failure must show in the exit code"
 
     index = read_index(data)
-    assert len(index) == 5, "the failed paragraph should not be indexed"
+    assert len(index) == 4, "the failed unit should not be indexed"
     assert all(r["text_sha256"] != hashlib.sha256(bad.encode()).hexdigest() for r in index)
 
     root = E.cache_root(data, MODEL, DIM)
     assert not os.path.exists(E.cache_path(root, hashlib.sha256(bad.encode()).hexdigest()))
 
-    arr = numpy.load(os.path.join(data, "embeddings", "paragraph_emb.npy"))
+    arr = numpy.load(os.path.join(data, "embeddings", "sentence_emb.npy"))
     norms = numpy.linalg.norm(arr, axis=1)
     assert (norms > 0.9).all(), "a zero row reached the matrix"
 
@@ -256,17 +278,18 @@ def test_one_bad_text_does_not_cost_the_rest_their_vectors(corpus, monkeypatch):
     index = read_index(data)
     for doc, paras in DOCS.items():
         for i, para in enumerate(paras, 1):
-            pid = f"{doc}:p{i:05d}"
-            present = any(r["paragraph_id"] == pid for r in index)
-            assert present == (para != bad), f"{pid} wrongly {'kept' if present else 'dropped'}"
+            pid = uid(doc, i)
+            present = any(r["unit_id"] == pid for r in index)
+            assert present == (para != bad and pid != uid("D002", 1)), \
+                f"{pid} wrongly {'kept' if present else 'dropped'}"
 
 
 def test_failures_are_named_in_the_report(corpus, monkeypatch):
     data = os.path.join(str(corpus), "data")
     run(corpus, Stub(fail_on=[DOCS["D002"][1]]), monkeypatch)
-    report = open(os.path.join(data, "reports", "embed.txt"), encoding="utf-8").read()
+    report = open(os.path.join(data, "reports", "embed_sentences.txt"), encoding="utf-8").read()
     assert "failed after retries (1)" in report
-    assert "paragraphs with no vector:  1" in report
+    assert "search units with no vector:1" in report
 
 
 def test_wrong_dimension_is_never_stored(corpus, monkeypatch):
@@ -275,8 +298,8 @@ def test_wrong_dimension_is_never_stored(corpus, monkeypatch):
     run(corpus, Stub(wrong_dim_for=[bad]), monkeypatch)
     root = E.cache_root(data, MODEL, DIM)
     assert not os.path.exists(E.cache_path(root, hashlib.sha256(bad.encode()).hexdigest()))
-    arr = numpy.load(os.path.join(data, "embeddings", "paragraph_emb.npy"))
-    assert arr.shape == (5, DIM)
+    arr = numpy.load(os.path.join(data, "embeddings", "sentence_emb.npy"))
+    assert arr.shape == (4, DIM)
 
 
 # ---------------------------------------------------------------- pack rules
@@ -307,15 +330,15 @@ def test_row_order_matches_the_index(corpus, monkeypatch):
     If it drifts from the matrix, every downstream lookup is silently wrong."""
     data = os.path.join(str(corpus), "data")
     run(corpus, Stub(), monkeypatch)
-    arr = numpy.load(os.path.join(data, "embeddings", "paragraph_emb.npy"))
+    arr = numpy.load(os.path.join(data, "embeddings", "sentence_emb.npy"))
     by_pid = {}
     for doc, paras in DOCS.items():
         for i, para in enumerate(paras, 1):
-            by_pid[f"{doc}:p{i:05d}"] = para
+            by_pid[uid(doc, i)] = para
     for row in read_index(data):
-        expected = numpy.asarray(vector_for(by_pid[row["paragraph_id"]]), dtype="float32")
+        expected = numpy.asarray(vector_for(by_pid[row["unit_id"]]), dtype="float32")
         assert numpy.allclose(arr[int(row["row"])], expected), \
-            f"row {row['row']} does not hold {row['paragraph_id']}'s vector"
+            f"row {row['row']} does not hold {row['unit_id']}'s vector"
 
 
 def test_index_rows_are_contiguous_from_zero(corpus, monkeypatch):
@@ -329,24 +352,25 @@ def test_index_rows_are_contiguous_from_zero(corpus, monkeypatch):
 
 def test_manifest_records_what_was_run(corpus, monkeypatch):
     run(corpus, Stub(), monkeypatch)
-    manifest = json.loads(Path(corpus, "data", "embeddings", "embedding_manifest.json")
+    manifest = json.loads(Path(corpus, "data", "embeddings", "sentence_embedding_manifest.json")
                           .read_text(encoding="utf-8"))
     assert manifest["model_requested"] == MODEL
     assert manifest["dimensions"] == DIM
-    assert manifest["rows_embedded"] == 6
+    assert manifest["rows_embedded"] == 5
     assert manifest["unique_texts"] == 5
+    assert manifest["sentences"] == 5
     assert manifest["tokens_reported"] > 0, "actual usage, not an estimate"
     assert manifest["provider_pin"] == {"order": ["openai"], "allow_fallbacks": False}
     assert manifest["rate_limit_headers"], "rate limits size the next cohort"
     assert FAKE_KEY not in json.dumps(manifest), "no credential in the manifest"
 
 
-def test_manifest_counts_paragraphs_left_without_a_vector(corpus, monkeypatch):
+def test_manifest_counts_units_left_without_a_vector(corpus, monkeypatch):
     run(corpus, Stub(fail_on=[DOCS["D002"][1]]), monkeypatch)
-    manifest = json.loads(Path(corpus, "data", "embeddings", "embedding_manifest.json")
+    manifest = json.loads(Path(corpus, "data", "embeddings", "sentence_embedding_manifest.json")
                           .read_text(encoding="utf-8"))
-    assert manifest["paragraphs_without_a_vector"] == 1
-    assert manifest["rows_embedded"] == 5
+    assert manifest["sentences_without_a_vector"] == 1
+    assert manifest["rows_embedded"] == 4
 
 
 # ------------------------------------------------------------------- guards
@@ -383,12 +407,13 @@ def test_an_oversized_paragraph_aborts_rather_than_being_truncated(tmp_path, mon
 def test_limit_writes_smoke_artifacts_and_leaves_the_real_ones(corpus, monkeypatch):
     data = os.path.join(str(corpus), "data")
     run(corpus, Stub(), monkeypatch)
-    full = numpy.load(os.path.join(data, "embeddings", "paragraph_emb.npy")).shape
+    full = numpy.load(os.path.join(data, "embeddings", "sentence_emb.npy")).shape
+    assert full == (5, DIM)
     run(corpus, Stub(), monkeypatch, "--limit", "2")
-    assert numpy.load(os.path.join(data, "embeddings", "paragraph_emb.npy")).shape == full, \
+    assert numpy.load(os.path.join(data, "embeddings", "sentence_emb.npy")).shape == full, \
         "a smoke run overwrote the full matrix"
-    assert numpy.load(os.path.join(data, "embeddings", "smoke_paragraph_emb.npy")).shape == (2, DIM)
-    assert os.path.exists(os.path.join(data, "embeddings", "smoke_embedding_manifest.json"))
+    assert numpy.load(os.path.join(data, "embeddings", "smoke_sentence_emb.npy")).shape == (2, DIM)
+    assert os.path.exists(os.path.join(data, "embeddings", "smoke_sentence_embedding_manifest.json"))
 
 
 # ------------------------------------------------------------------ chunking
@@ -454,7 +479,7 @@ def test_parse_accepts_the_same_model_reached_by_a_different_route():
     'openai/text-embedding-3-large'. Same model, two spellings."""
     _got, meta = E._parse(
         FakeResponse(_payload([vector_for("a")], model="text-embedding-3-large")),
-        1, MODEL)
+        1, REAL_MODEL)
     assert meta["model"] == "text-embedding-3-large"
 
 
@@ -521,10 +546,10 @@ def test_the_embeddings_request_pins_the_provider_and_retries_by_status(monkeypa
             return answers.pop(0)
     monkeypatch.setattr(http, "requests", Net())
     monkeypatch.setattr(http.time, "sleep", lambda s: None)
-    vecs, meta = E.embed_texts(["a"], model=MODEL, api_key=FAKE_KEY, dimensions=DIM)
+    vecs, meta = E.embed_texts(["a"], model=MODEL, api_key=FAKE_KEY)
     assert vecs == [[1.0]] and meta["tokens"] == 3 and len(sent) == 2
     assert sent[0][1] == E.DEFAULT_BASE + "/embeddings"
-    assert sent[0][2] == {"model": MODEL, "input": ["a"], "dimensions": DIM,
+    assert sent[0][2] == {"model": MODEL, "input": ["a"],
                           "provider": {"order": ["openai"], "allow_fallbacks": False}}
 
 
@@ -533,17 +558,19 @@ def test_the_credential_never_reaches_disk(corpus, monkeypatch):
     walks everything the run wrote."""
     data = os.path.join(str(corpus), "data")
     run(corpus, Stub(), monkeypatch)
-    for base in (data, os.path.join(str(corpus), "meta")):
-        for dirpath, _d, files in os.walk(base):
-            for name in files:
-                if name.endswith(".f32") or name.endswith(".npy"):
-                    continue
-                body = open(os.path.join(dirpath, name), encoding="utf-8",
-                            errors="ignore").read()
-                assert FAKE_KEY not in body, f"credential written into {name}"
+    checked = []
+    for dirpath, _d, files in os.walk(data):
+        for name in files:
+            if name.endswith(".f32") or name.endswith(".npy"):
+                continue
+            body = open(os.path.join(dirpath, name), encoding="utf-8", errors="ignore").read()
+            assert FAKE_KEY not in body, f"credential written into {name}"
+            checked.append(name)
+    assert {"sentence_embedding_manifest.json", "embed_sentences.txt", "sentence_index.csv"} <= set(checked), \
+        "the walk read none of the run's files"
 
 
-def test_only_paragraphs_marked_for_the_model_are_embedded(tmp_path, monkeypatch):
+def test_only_paragraphs_marked_for_the_model_give_units(tmp_path, monkeypatch):
     """Front matter, tables and headings are kept in paragraphs.csv but marked
     for_model=false; the embedding must leave them out."""
     data = build_corpus(str(tmp_path))
@@ -557,9 +584,9 @@ def test_only_paragraphs_marked_for_the_model_are_embedded(tmp_path, monkeypatch
         w.writeheader()
         w.writerows(rows)
     run(tmp_path, Stub(), monkeypatch)
-    ids = {r["paragraph_id"] for r in read_index(data)}
-    assert rows[0]["paragraph_id"] not in ids
-    assert {r["paragraph_id"] for r in rows[1:]} <= ids
+    ids = {r["unit_id"] for r in read_index(data)}
+    assert rows[0]["paragraph_id"] + ":s001" not in ids
+    assert {r["paragraph_id"] + ":s001" for r in rows[1:]} - {uid("D002", 1)} <= ids
 
 
 def test_the_key_is_read_from_the_project_key_file_when_the_variable_is_unset(
@@ -627,3 +654,68 @@ def test_an_embedding_costs_what_the_provider_reports_else_its_tokens_else_the_e
     assert E._parse(R({"total_tokens": 1_000_000}), 1, MODEL, 40)[1]["cost"] == pytest.approx(E.PRICE_PER_MTOK)
     assert E._parse(R({}), 1, MODEL, 4_000_000)[1]["cost"] == pytest.approx(E.PRICE_PER_MTOK)
     assert E.estimate_usd(4_000_000) == pytest.approx(E.PRICE_PER_MTOK)       # four characters a token
+
+
+# ------------------------------------------------- the setting, and money held
+
+def test_dimensions_that_the_model_does_not_return_stop_the_run_before_any_request(corpus, monkeypatch):
+    stub = Stub()
+    with pytest.raises(SystemExit, match="embed.dimensions is 8, but openai/text-embedding-3-large returns 3072"):
+        run(corpus, stub, monkeypatch, "--model", REAL_MODEL)
+    assert stub.calls == []
+
+
+def test_a_response_of_another_length_than_the_setting_stops_after_one_request(corpus, monkeypatch, _ledger):
+    from wbg_portfolio.shared import db
+    stub = Stub(dim=DIM - 1)                    # the model returns shorter vectors than embed.dimensions
+    with pytest.raises(SystemExit, match="embed.dimensions is 8"):
+        run(corpus, stub, monkeypatch)
+    assert len(stub.calls) == 1, "every text was sent again one at a time, and paid for again"
+    assert db.one(_ledger, f"SELECT sum(calls) FROM {db.STORE}.spend WHERE stage = 'embed'")[0] == 1
+
+
+def test_a_request_is_held_at_its_worst_case_including_the_retry_before_it_is_sent(corpus, monkeypatch):
+    from wbg_portfolio.shared import spend
+    texts = {t for paras in DOCS.values() for t in paras}
+    worst = sum(len(t.encode("utf-8")) for t in texts) * E.PRICE_PER_MTOK / 1e6
+    monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", str(1.5 * worst))      # the plain estimate is a quarter of this
+    stub = Stub()
+    with pytest.raises(spend.CapReached):
+        run(corpus, stub, monkeypatch)
+    assert stub.calls == []
+
+
+def test_requests_in_flight_are_in_the_ledger_when_another_is_refused(corpus, monkeypatch, _ledger):
+    from wbg_portfolio.shared import db
+    monkeypatch.setattr(E, "CHUNK_ITEMS", 1)
+    gate = threading.Event()
+
+    class Refused(Stub):
+        def __call__(self, texts, **kw):
+            if DOCS["D001"][0] in texts:
+                raise SystemExit("embed: refused")
+            gate.wait(5)
+            return super().__call__(texts, **kw)
+    stub = Refused()
+    timer = threading.Timer(0.3, gate.set)
+    timer.start()
+    with pytest.raises(SystemExit, match="refused"):
+        run(corpus, stub, monkeypatch)
+    timer.cancel()
+    calls = db.one(_ledger, f"SELECT sum(calls) FROM {db.STORE}.spend WHERE stage = 'embed'")[0]
+    assert calls == len(stub.calls) >= 1, "requests paid while another was refused never reached the ledger"
+
+
+def test_failed_texts_are_listed_in_one_order(corpus, monkeypatch):
+    monkeypatch.setattr(E, "CHUNK_ITEMS", 1)
+    run(corpus, Stub(fail_on=[DOCS["D001"][0], DOCS["D001"][1], DOCS["D002"][1]]), monkeypatch)
+    report = open(os.path.join(str(corpus), "data", "reports", "embed_sentences.txt"), encoding="utf-8").read()
+    listed = [line.split()[0] for line in report.split("after retries")[1].split("\n\n")[0].splitlines()[1:]]
+    assert len(listed) == 3 and listed == sorted(listed)
+
+
+def test_the_log_says_why_units_are_left_out(tmp_path, monkeypatch, capsys):
+    build_corpus(str(tmp_path), {"D001": ["Too short.", DOCS["D001"][0]]})
+    run(tmp_path, Stub(), monkeypatch)
+    assert "left out:        1 (fragment 1)" in capsys.readouterr().out
