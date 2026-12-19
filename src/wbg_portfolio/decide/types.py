@@ -5,12 +5,12 @@
                 the gap step proposed): fit (yes, unsure, no)
   place_types   a sentence no type reached on its own is placed under one, or a new one
   types_of, type_places, type_winners   how a rule reads them"""
-import csv, json, os, random, re
+import json, os, random, re
 from collections import defaultdict
 
-from wbg_portfolio.decide import ask, kept, scores
+from wbg_portfolio.decide import ask, chat, kept, scores
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.shared import control_panel, labels
+from wbg_portfolio.shared import control_panel, files, labels
 from wbg_portfolio.shared import http
 from wbg_portfolio.shared.paths import where
 
@@ -80,24 +80,6 @@ Sentences:
 
 # ---------------------------------------------------------------- types
 
-def generate(conn, prompt, api_key, dry_run, stage="types:generate", label_set="", log=print):
-    """A generative answer to one prompt (a type proposal, a gap proposal, a scratch expansion), asked
-    through the chat asker like every chat question: the chat model (second.model), the same answer
-    store (keyed on the prompt and the model), the spend cap and ledger, an empty reply asked again. Its
-    own request size (chat.GENERATE_REQUEST), so a long proposal is never cut. Returns the text; None on
-    a dry run with nothing stored; http.Transport when the request failed or was refused."""
-    from wbg_portfolio.decide import chat
-    mdl = chat.model()
-    state, q = {"prompt": prompt}, {"type": "generate", "model": mdl}
-    got, st = chat.ask(conn, [("g", state, q)], stage=stage, label_set=label_set, api_key=api_key,
-                       dry_run=dry_run, workers=1, log=log, mdl=mdl, request=chat.GENERATE_REQUEST)
-    if "g" in got:
-        return got["g"]["text"]
-    if dry_run:
-        return None
-    raise http.Transport("; ".join(st["failures"][:1]) or "the provider refused it or gave no usable reply")
-
-
 def parse_types(text, allow_empty=False):
     m = re.search(r"\{.*\}", text or "", re.S)
     try:
@@ -122,7 +104,7 @@ def oth_path(data, name):
     return where(data, "types", f"{name}_oth_types.csv")
 
 
-def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, max_types=8, projects=None):
+def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, projects=None):
     """For a measure with no type list a person wrote: propose one from its
     committed sentences and write it as data/types/<set>_types.csv (the list
     until a person writes analysis/labels/<set>_types.csv). A run over named projects
@@ -140,10 +122,10 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, m
     rng = random.Random(f"{name}:propose")
     chosen = sorted(rng.sample(units, MAX_UNITS)) if len(units) > MAX_UNITS else units
     listing = "\n".join(f"{i}. {' '.join(corpus.texts[u].split())}" for i, u in enumerate(chosen, 1))
-    prompt = PROPOSE_PROMPT.format(name=labs[0]["name"], definition=labs[0]["definition"], max_types=max_types,
+    prompt = PROPOSE_PROMPT.format(name=labs[0]["name"], definition=labs[0]["definition"], max_types=control_panel.require("types.propose_max_types"),
                                    units=listing)
     try:
-        text = generate(conn, prompt, api_key, dry_run, label_set=name, log=log)
+        text = chat.generate(conn, prompt, api_key, dry_run, label_set=name, log=log)
     except http.Transport as exc:
         log(f"{name}: proposal request failed ({str(exc)[:120]}); no types proposed")
         return None
@@ -158,12 +140,7 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, m
     rows = [{"measure_id": name, "type_id": t["type_id"], "type_name": t["type_name"],
              "definition": t["definition"], "active": "true", "source": "proposed"} for t in found]
     path = where(data, "types", f"{name}_types.csv")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".part", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
-    os.replace(path + ".part", path)
+    files.write_csv(path, list(rows[0]), rows)
     log(f"{name}: {len(rows)} types proposed -> {path}")
     return path
 
@@ -230,13 +207,7 @@ LOOP = "loop"           # the source of an OTH type the type loop proposed (a ga
 
 def _write_oth(data, name, rows):
     """The measure's OTH file, written whole: the one place it is written."""
-    path = oth_path(data, name)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".part", "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=OTH_COLS, lineterminator="\n")
-        w.writeheader()
-        w.writerows([{c: r.get(c, "") for c in OTH_COLS} for r in rows])
-    os.replace(path + ".part", path)
+    files.write_csv(oth_path(data, name), OTH_COLS, rows)
 
 
 def _propose_oth(conn, corpus, name, lab, units, listed, source, seed, api_key, log):
@@ -249,10 +220,10 @@ def _propose_oth(conn, corpus, name, lab, units, listed, source, seed, api_key, 
     chosen = sorted(rng.sample(units, MAX_UNITS)) if len(units) > MAX_UNITS else units
     prompt = GAP_PROMPT.format(
         name=lab["name"], definition=lab["definition"], existing=existing,
-        min_units=control_panel.require("types.gap_min_units"), max_types=5,
+        min_units=control_panel.require("types.gap_min_units"), max_types=control_panel.require("types.gap_max_types"),
         units="\n".join(f"{i}. {' '.join(corpus.texts[u].split())}" for i, u in enumerate(chosen, 1)))
     try:
-        found = parse_types(generate(conn, prompt, api_key, False, label_set=name, log=log), allow_empty=True)
+        found = parse_types(chat.generate(conn, prompt, api_key, False, label_set=name, log=log), allow_empty=True)
     except http.Transport as exc:
         # a request that failed or a reply that is not the JSON asked for proposes nothing
         log(f"  {name}: type proposal not usable ({str(exc)[:120]}); none proposed this run")
@@ -284,7 +255,6 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
     against the cohort's list and proposes nothing. With types.place_rounds 0 the measure's
     placements and the loop's types are removed. Returns the sentences placed, None when a request
     failed or on a dry run."""
-    from wbg_portfolio.decide import chat
     rounds = int(control_panel.require("types.place_rounds"))
     labs, _ = Q.load(name)
     lab = labs[0]

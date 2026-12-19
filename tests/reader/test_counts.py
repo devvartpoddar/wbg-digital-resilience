@@ -145,3 +145,64 @@ def test_still_ahead_is_the_readers_column_not_a_date_on_the_page():
         "date": pd.to_datetime(["2031-01-01", "2032-01-01", "2020-01-01", None, "2020-01-01"])})
     assert counts.coming_up(pk)["package_id"].tolist() == ["a"]
     assert counts.coming_counts(pk) == {"ahead": 1, "past": 2, "undated": 1}
+
+
+# ---- counts on invented frames, no database
+
+def _invented():
+    return pd.DataFrame({
+        "commitment_id": list("abcdef"), "project_id": ["p1", "p1", "p2", "p3", "p3", "p4"],
+        "instrument": ["investment", "policy", "investment", "investment", "policy", "policy"],
+        "place": ["Aland", "Aland", "Aland", "Bland", "Bland", "Africa"],
+        "is_regional": [False, False, False, False, False, True],
+        "approval_fiscal_year": [2020, 2020, None, 2021, 2021, None],
+        "stage": ["Coming up", "No package linked", "No package linked", "Completed", "No package linked", "No package linked"],
+        "label_set": ["m1", "m2", "m1", "m1", "m1", "m2"], "country_code": ["AA", "AA", "AA", "BB", "BB", None]})
+
+
+def test_regional_and_undated_counts_are_in_the_unit_the_page_counts_in():
+    df = _invented()
+    assert counts.regional(df, "commitments") == 1 and counts.regional(df, "projects") == 1
+    assert counts.without_approval_year(df, "commitments") == 2
+    assert counts.without_approval_year(df, "projects") == 2
+    assert counts.places(df) == 3
+    assert counts.instrument_n(df, "investment", "commitments") == 3 and counts.instrument_n(df, "policy", "projects") == 3
+
+
+def test_a_share_with_a_linked_package_comes_with_its_base():
+    df = _invented()
+    assert counts.linked_count(df, "commitments") == (2, 6)
+    assert counts.linked_count(df, "projects") == (2, 4)
+    assert counts.linked_share(df, "commitments") == 2 / 6 and counts.linked_share(df.iloc[0:0], "projects") is None
+
+
+def test_measures_in_a_family_count_each_measure_once():
+    ft = pd.DataFrame({"family": ["a", "a", "b", "b"], "label_set": ["m1", "m2", "m2", "m2"]})
+    assert counts.measures_in(ft, "a") == 2 and counts.measures_in(ft, "b") == 1 and counts.measures_in(ft) == 2
+
+
+def test_distinct_sentences_behind_commitments_count_once_per_project():
+    df = _invented()[["commitment_id", "project_id"]]
+    s = pd.DataFrame({"commitment_id": ["a", "b", "c"], "text": ["x", "x", "x"]})
+    assert counts.sentence_total(df, s) == 2          # one wording in p1 (two commitments) and one in p2
+    assert counts.sentence_total(df.iloc[0:0], s) == 0
+
+
+def test_the_numbers_a_page_prints_come_from_these_functions():
+    base = pd.DataFrame({"project_id": ["p1", "p2", "p3"]})
+    assert counts.n_projects(base) == 3 and counts.n_projects(base.iloc[0:0]) == 0
+    assert counts.n_projects(pd.DataFrame({"project_id": ["p1", "p1"]})) == 1       # a project counts once
+    assert counts.n_commitments(pd.DataFrame({"commitment_id": ["a", "b"]})) == 2
+    assert counts.n_sentences(pd.DataFrame({"text": ["x", "y", "z"]})) == 3
+    assert counts.n_packages(pd.DataFrame({"package_id": ["k1", "k2"]})) == 2
+    assert counts.n_distinct(["a", "b", "a"]) == 2 and counts.n_distinct([]) == 0
+
+
+def test_the_counts_on_the_demo_frames_are_the_row_counts_the_pages_used_to_take(demo):
+    from fixtures import query
+    q = query(demo)
+    base, df, pk = lists.projects(q), lists.commitments(q), lists.packages_detail(q)
+    assert counts.n_projects(base) == len(base) > 0
+    assert pk["package_id"].is_unique and counts.n_packages(pk) == pk["package_id"].nunique() > 0
+    assert counts.n_commitments(df) == df["commitment_id"].nunique()
+    assert counts.instruments(df) == tuple(int((df["instrument"] == i).sum()) for i in ("investment", "policy"))

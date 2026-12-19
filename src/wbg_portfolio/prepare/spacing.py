@@ -12,6 +12,8 @@ the appraisal prose; only spaces are ever changed.
 import re
 from collections import Counter
 
+# The repair thresholds below are the algorithm's definition, not settings a person tunes: they
+# stay in code.
 MIN_SEEN = 3
 # Without English prose to arbitrate, frequency does: a joined or split form wins only when
 # it is this many times more common than the alternative.
@@ -52,7 +54,7 @@ FUSED_LEFT = (SHORT_WORDS | FUNCTION_WORDS | {"une", "sur", "par"}) - {"in"}
 EN_FUNCTION = {"and", "for", "the", "of", "with", "to", "in", "at", "on", "by", "from"}
 EN_SHORT = {"of", "to", "in", "on", "at", "an", "by", "or", "as", "is", "it", "we",
             "be", "he", "if", "so", "no", "up", "us", "do", "go", "my", "me", "am"}
-ROMAN = re.compile(r"^(?:I{1,3}|IV|V|VI{0,3}|IX|X)$")
+SPACED_NUMERAL = re.compile(r"^(?:I{1,3}|IV|V|VI{0,3}|IX|X)$")
 
 
 class Vocab(Counter):
@@ -88,6 +90,12 @@ def corpus_vocab(descriptions, data=None):
                 if re.search(r"[a-z][A-Z]", w):
                     names[w.lower()] += 1
     return vocab, names
+
+
+def procurement_vocab(raw_tables, data=None):
+    """corpus_vocab over the description of every row of the raw packages, notices and awards
+    tables: the one place the procurement vocabulary is built, for the cleaning and its checks."""
+    return corpus_vocab([r.get("description") or "" for rows in raw_tables for r in rows], data)
 
 
 def _prose_word(word, vocab):
@@ -139,7 +147,7 @@ def _best_cut(token, vocab, names=None):
             left, right = token[:b], token[b:]
             if left.lower() in FUNCTION_WORDS:
                 return b                    # 'andPemba', 'forZanzibar'
-            if ROMAN.match(right) and _known(left, vocab):
+            if SPACED_NUMERAL.match(right) and _known(left, vocab):
                 return b                    # 'ZoneV'
             if len(right) < MIN_HALF:
                 continue

@@ -1,15 +1,18 @@
 """One HTTP request, tried again on the status codes that pass (a busy or briefly failing server)
 and refused loudly on the ones that will not.
 
-  http.request(method, url, ..)   one request with retry on transient status codes"""
-import random, time
+  http.request(method, url, ..)   one request with retry on transient status codes
+  http.get(url, timeout=..)       a World Bank GET: fetch retry policy, redirects followed over https"""
+import random, time, urllib.parse
 
 import requests
 
 from wbg_portfolio.shared import control_panel
 
 
-HEADERS = {"User-Agent": "wbg-digital-resilience (research)"}
+# The project's address, sent with every request so a host can see who is asking.
+PROJECT_URL = "https://github.com/devvartpoddar/wbg-portfolio"
+HEADERS = {"User-Agent": "wbg_portfolio (research)"}
 
 
 RETRY = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
@@ -19,8 +22,11 @@ RETRY = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
 # 5xx is tried again; a PDF host is slow, so one more try.
 FETCH_RETRY = frozenset({403, 408, 429} | set(range(500, 600)))
 FETCH_TRIES = int(control_panel.require("fetch.tries"))
-FETCH_HEADERS = {"User-Agent": "wbg-digital-resilience/0.1 (research; "
-                               "+https://github.com/devvartpoddar/wbg-digital-resilience)"}
+FETCH_HEADERS = {"User-Agent": f"wbg_portfolio/0.1 (research; +{PROJECT_URL})"}
+
+
+# The longest a server's Retry-After is obeyed.
+RETRY_AFTER_CAP_SECONDS = int(control_panel.require("http.retry_after_cap_seconds"))
 
 
 class Transport(RuntimeError):
@@ -53,12 +59,19 @@ class Refused(RuntimeError):
 FATAL_STATUS = frozenset({401, 402})
 
 
-def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
+def request(method, url, *, timeout, tries, retry=RETRY, headers=None, before_retry=None, **kw):
     """One request, retried with backoff and jitter on connection errors and
     the status codes in `retry` (Retry-After honoured). Any other 4xx is
-    Refused at once; the response is returned otherwise."""
+    Refused at once; the response is returned otherwise. before_retry is called before every try
+    after the first: a paid request whose reply was lost may have been charged, so its caller holds
+    the next try against the spend cap there (and may stop the request by raising)."""
+    if tries < 1:
+        raise SystemExit(f"http: {method} {url} was given tries={tries}; a request needs at least one try "
+                         f"(the control panel's fetch.tries and provider.tries)")
     last = None
     for attempt in range(tries):
+        if attempt and before_retry:
+            before_retry()
         try:
             r = requests.request(method, url, timeout=timeout, headers={**HEADERS, **(headers or {})},
                                  **kw)
@@ -69,7 +82,7 @@ def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
                 last = Transport(f"HTTP {r.status_code}: {r.text[:200]}")
                 wait = r.headers.get("Retry-After")
                 if wait and wait.isdigit() and attempt < tries - 1:
-                    time.sleep(min(int(wait), 120))
+                    time.sleep(min(int(wait), RETRY_AFTER_CAP_SECONDS))
                     continue
             elif 400 <= r.status_code < 500:
                 raise Refused(f"HTTP {r.status_code} from {url}: {r.text[:500]}", status=r.status_code)
@@ -77,5 +90,24 @@ def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
                 r.raise_for_status()
                 return r
         if attempt < tries - 1:
-            time.sleep(2 ** attempt + random.random())
+            time.sleep(2 ** attempt + random.random())      # doubling backoff with jitter: the rule, not a setting
     raise last
+
+
+REDIRECTS = (301, 302, 303, 307, 308)
+MAX_REDIRECTS = 5
+
+
+def get(url, *, timeout, tries=FETCH_TRIES):
+    """GET through request() with the fetch retry policy, following redirects here so an http://
+    Location is upgraded to https: the proxy refuses plain http and answers
+    with a 403 page that would be stored as the document."""
+    for _ in range(MAX_REDIRECTS):
+        r = request("GET", url, timeout=timeout, tries=tries, retry=FETCH_RETRY,
+                        headers=FETCH_HEADERS, allow_redirects=False)
+        if r.status_code not in REDIRECTS:
+            return r
+        url = urllib.parse.urljoin(url, r.headers.get("location", ""))
+        if url.startswith("http://"):
+            url = "https://" + url[len("http://"):]
+    raise Transport(f"too many redirects from {url}")

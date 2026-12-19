@@ -65,34 +65,31 @@ DECISION_TABLES = {"measure_findings": FINDING_COLS, "paragraph_grades": GRADE_C
 def replace_quality(conn, rows, sheets, source):
     """Replace the measure_quality rows of the named sheets with rows, keeping every other sheet's (the
     evaluation of person-graded sheets writes evaluation and training; the sample's tuning writes holdout).
-    In the caller's transaction. The table is changed in place, never dropped: a DROP ... CASCADE here took
-    wbg.measure_summary (17_measure_pages.sql) with it on 2026-12-02 and the app's measure page failed."""
+    In the caller's transaction. The table is changed in place, never dropped: a DROP ... CASCADE here
+    takes wbg.measure_summary (17_measure_pages.sql) with it and the app's measure page fails."""
     prepare(conn)
     t = postgres.ident("measure_quality")
     sheet, scope = S.rename("measure_quality", "sheet"), S.rename("measure_quality", "scope")
     conn.execute(f'DELETE FROM {t} WHERE "{sheet}" = ANY(%s)', (sorted(sheets),))
     conn.execute(f'UPDATE {t} SET "{scope}" = \'measure\' WHERE coalesce("{scope}", \'\') = \'\'')
-    return postgres.load_rows(conn, "measure_quality", QUALITY_COLS, list(rows), source, recreate=False)
+    n, bad = postgres.load_rows(conn, "measure_quality", QUALITY_COLS, list(rows), source, recreate=False)
+    postgres.refuse_unparseable("measure_quality", bad)
+    return n
 
 
 def prepare(conn):
     """The schema, the loads table, and every decision table created empty
-    where missing, so the views always build."""
+    where missing, so the views always build. Refused on a schema this pipeline did not make."""
+    postgres.refuse_foreign_schema(conn)
     conn.execute(f"CREATE SCHEMA IF NOT EXISTS {db.SCHEMA}")
     conn.execute(f"CREATE TABLE IF NOT EXISTS {postgres.loads()} (table_name text, source_sha256 text, "
                  f"row_count integer, loaded_at timestamptz)")
     for table, cols in DECISION_TABLES.items():
-        kind = conn.execute("SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-                            "WHERE n.nspname = %s AND c.relname = %s", (db.SCHEMA, table)).fetchone()
-        if kind and kind[0] in ("v", "m"):
-            # a view of the same name from an earlier publish (commitments was a view until 2026-11-21):
-            # the views are rebuilt after the tables
-            conn.execute(f"DROP {'MATERIALIZED VIEW' if kind[0] == 'm' else 'VIEW'} {postgres.ident(table)} CASCADE")
         if not db.exists(conn, postgres.ident(table)):
             postgres.create_table(conn, table, cols)
         else:
-            # a table left by an earlier publish can lack columns added since (measure_quality.scope made
-            # the views fail on 2026-11-21): add them, so the views build; the owning load replaces the rows
+            # a table left by an earlier publish can lack columns added since: add them, so the views
+            # build; the owning load replaces the rows
             have = {c for (c,) in conn.execute("SELECT column_name FROM information_schema.columns "
                                                "WHERE table_schema = %s AND table_name = %s", (db.SCHEMA, table))}
             for c in cols:
@@ -237,7 +234,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                 "asset_links": "|".join(a for a, _ in win),
                 "template_projects": r.get("template_projects", ""),
                 "template_share": r.get("template_share", ""),
-                "sent": "true", "committed": str(u["committed"] and digital).lower(),
+                "sent": "true", "committed": str(kept.is_kept(u["committed"], digital)).lower(),
                 "measure_rule": str(u["committed"]).lower(),
                 "confidence": f"{float(u['answer'].get('confidence', 0) or 0):.3f}",
                 **_probs(u["answer"]), "p_committed_calibrated": f"{u['posterior']:.4f}",
@@ -385,7 +382,8 @@ def publish(conn, data, *, corpus=None, log=print, with_views=True):
                                       ("commitment_package_links", STRENGTH_COLS, strengths),
                                       ("commitments", COMMITMENT_COLS, groups),
                                       ("commitment_members", MEMBER_COLS, members)):
-                written[table] = postgres.load_rows(conn, table, cols, rows, "decide")[0]
+                written[table], bad = postgres.load_rows(conn, table, cols, rows, "decide")
+                postgres.refuse_unparseable(table, bad)
             if with_views:
                 views.finish(conn, log=log)
         # The reads above opened a transaction on this connection, so the block's

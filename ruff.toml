@@ -1,5 +1,12 @@
 # The checks run `ruff check .` with these rules only: a name that does not exist, an import
-# or a variable nothing uses (F). The pages under src/wbg_portfolio/web/ are also linted with
-# the applications repository's rules, by its own checks.
+# or a variable nothing uses (F); a default argument that is shared between calls (B006); a
+# function made in a loop that reads the loop's variable later (B023); a catch of every error
+# (BLE001), which needs its reason on the line. The pages under src/wbg_portfolio/web/ are also
+# linted with the applications repository's rules, by its own checks.
 [lint]
-select = ["F"]
+select = ["F", "B006", "B023", "BLE001"]
+
+[lint.per-file-ignores]
+# The PDF reader's cache key is made from this file's constants, and the file is left byte for
+# byte as it is so no PDF is read again; its one closure is called inside its own loop turn.
+"src/wbg_portfolio/prepare/pdf_layout.py" = ["B023"]

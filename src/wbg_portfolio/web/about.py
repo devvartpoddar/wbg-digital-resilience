@@ -8,6 +8,9 @@ from __future__ import annotations
 import html
 import textwrap
 
+from wbg_portfolio.reader import lists
+from wbg_portfolio.web import display, format
+
 CSS = """
 .wbg-about{--paper:var(--bs-body-bg,#fff);--ink:var(--bs-body-color,#1b1f24);--mist:var(--bs-light,#f4f5f7);
   --line:var(--bs-border-color,#d9dde3);--soft:var(--k-ink2);--faint:var(--k-muted);--blue:var(--bs-primary,#2458b3);
@@ -24,6 +27,7 @@ CSS = """
 .wbg-about dd{margin:2px 0 0;color:var(--soft);font-size: var(--k-fs-b)}
 .wbg-about figure{margin:0}
 .wbg-about .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--paper)}
+/* the pipeline figure is a drawing too wide to read on a phone: it scrolls inside its own box, the page does not */
 .wbg-about .scroll svg{display:block;width:100%;min-width:1040px;height:auto}
 .wbg-about svg .band{fill:var(--mist)}
 .wbg-about svg .bl{font-size:10.5px;letter-spacing:.12em;font-weight:600;fill:var(--faint)}
@@ -84,7 +88,9 @@ CSS = """
 .wbg-about ol.limits h4{margin:0 0 3px;font-size: var(--k-fs-h);font-weight:600}
 .wbg-about ol.limits p{color:var(--soft);font-size: var(--k-fs-b);margin:0}
 .wbg-about ol.limits .next{margin-top:5px;color:var(--ink);font-size: var(--k-fs-b)}
-"""
+@media (max-width:NARROW_PXpx){.wbg-about .scale .strip,.wbg-about .scale .brace{grid-template-columns:1fr 1fr}
+  .wbg-about .scale .brace div:empty{display:none}.wbg-about .scale .brace div:last-child{grid-column:1/3}}
+""".replace("NARROW_PX", str(display.NARROW))
 
 MISSING = "not available"
 
@@ -105,6 +111,23 @@ def _p(v):
 def _at(v):
     """'Kept at 0.80 or more.', or that the published data does not record the threshold."""
     return f"Kept at {_p(v)} or more." if v is not None else "Its threshold is not in the published data."
+
+
+def _ipf(n):
+    """Whether only Investment Project Financing operations count (the published copy of dashboard.ipf_only);
+    None when the published data does not say."""
+    return (n.get("settings") or {}).get("ipf_only")
+
+
+def _kept_operations(n):
+    """The sentence on which operations are counted, as the published setting has it; empty when it has none."""
+    ipf = _ipf(n)
+    if ipf is None:
+        return ""
+    return "Only investment project financing is kept." if ipf else "Operations of every financing type are kept."
+
+
+_NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
 
 
 def _grade(v):
@@ -233,7 +256,7 @@ def figure(n: dict) -> str:
           "DECISION MODEL")
     # No stage tests a sentence kept by two measures against each other; the box says so until one does.
     f.box(BX, 1100, BW, 120, "mod", "C5", "Resolve overlaps",
-          "Not run in this release. A sentence kept by two measures of one group stays under both; the limits "
+          "No step removes a sentence kept by two measures of one family: it stays under both. The limits "
           "below give how many.", "DECISION MODEL")
     f.box(BX, 1254, BW, 92, "mod", "C6", "Assign types",
           f"Each sentence takes every type of its measure it fits at {f_type} or more.", "DECISION MODEL")
@@ -274,8 +297,8 @@ def figure(n: dict) -> str:
     f.box(MX, 892, MW, 104, "mod", "C7", "Propose types", "Proposes further types for sentences that fit none.",
           "GENERATIVE MODEL")
     f.box(MX, 1290, MW, 106, "man", None, "Types",
-          (f"{td} defined manually. {tp} proposed in C7 and accepted manually." if td and tp
-           else "Defined manually, or proposed in C7 and accepted manually."))
+          (f"{td} defined manually. {tp} proposed in C7 and shown as proposed." if td and tp
+           else "Defined manually, or proposed in C7 and shown as proposed."))
     for y in (482, 656, 815, 1322):
         f.arrow([(MX + MW, y), (BX - 1, y)], dash=True)
     f.arrow([(BX, 1276), (BX - 14, 1276), (BX - 14, 944), (MX + MW + 1, 944)])
@@ -283,7 +306,7 @@ def figure(n: dict) -> str:
     # packages
     buys = _n(g("procurement", "with_asset"), "packages")
     f.box(DX, 430, DW, 166, "mod", "C8", "Assign assets",
-          f"The four assets closest to the package are tested: does it buy or build this asset? Assigned at {f_pkg} or more."
+          f"The assets closest to the package are tested: does it buy or build this asset? Assigned at {f_pkg} or more."
           + (f" {buys} buy or build a digital asset." if buys else ""), "DECISION MODEL")
     f.arrow([(dx, 356), (dx, 430)], packages, "l")
     f.arrow([(dx, 596), (dx, 1388)], packages, "l", at=(dx - 9 - 115, 1224))
@@ -296,7 +319,7 @@ def figure(n: dict) -> str:
     # combination
     f.box(AX, 1514, CX + CW - AX, 96, "rule", "O1", "Assemble commitments",
           "Kept sentences are joined to their asset and their project, then grouped: one commitment for each project, "
-          "measure, type and asset. Only investment project financing is kept. The same wording within a project counts once.")
+          "measure, type and asset. " + _kept_operations(n) + " The same wording within a project counts once.")
     f.box(DX, 1504, DW, 134, "mod", "O2", "Link packages",
           f"Each commitment is tested against its project’s packages: would this package deliver it? Linked at {f_link} or more.",
           "DECISION MODEL")
@@ -321,11 +344,13 @@ def figure(n: dict) -> str:
 
 
 def _sets_note(p: dict) -> str:
-    """The cohort row's note: how many projects each of the three sets holds (empty when a count is missing)."""
-    d, c, s = p.get("set_digital"), p.get("set_digital_contributor"), p.get("set_sectoral")
-    if d is None or c is None or s is None:
+    """The cohort row's note: how many projects each of the sets holds (empty when a count is missing)."""
+    counts = [p.get(f"set_{key}") for key in lists.COHORT_NAMES]
+    if None in counts:
         return ""
-    return f"{int(d):,} digital-led, {int(c):,} digital contributor and {int(s):,} sectoral projects."
+    names = [name.removesuffix(" projects").lower() for name in lists.COHORT_NAMES.values()]
+    parts = [f"{int(n):,} {name}" for n, name in zip(counts, names)]
+    return f"{', '.join(parts[:-1])} and {parts[-1]} projects."
 
 
 def _scope(n: dict) -> str:
@@ -340,7 +365,7 @@ def _scope(n: dict) -> str:
             (p.get("with_document"), "With a document read",
              "" if None in out else (f"Excluded: {out[0]:,} not yet approved, {out[1]:,} policy loans and "
                                      f"results-based programmes without one, {out[2]:,} with no document found.")),
-            (p.get("in_scope"), "Investment project financing",
+            (p.get("in_scope"), "Investment project financing" if _ipf(n) else "Operations counted",
              "" if p.get("other_with_document") is None
              else f"Excluded: {p['other_with_document']:,} other operations with a document."),
             ((n.get("measures") or {}).get("commitment_projects"), "With at least one commitment", "")]
@@ -393,8 +418,8 @@ carried out. This page sets out the definitions, the scope, the pipeline, the mo
 <div><dt>Commitment</dt><dd>A statement in a project document that the project will or may finance, deliver or require a
 measure. The unit of count is one project, measure, type and digital asset, supported by at least one sentence.</dd></div>
 <div><dt>Measure</dt><dd>One of {measures} defined categories of action, for example backup power, early
-warning, or cloud strategy. Measures are kept in groups (climate resilience; cloud, datacenters and data; digital access solutions), chosen on
-the Home page; a group's counts never include another's.</dd></div>
+warning, or cloud strategy. Measures are kept in families ({'; '.join(v[0].lower() for v in format.FAMILIES.values())}), chosen on
+the Home page; a family's counts never include another's.</dd></div>
 <div><dt>Type</dt><dd>A subcategory of a measure, for example cell broadcast within early warning. {types} types;
 a sentence may hold more than one.</dd></div>
 <div><dt>Digital asset</dt><dd>One of {assets} defined categories of digital infrastructure or system a project finances, from
@@ -411,10 +436,10 @@ country counts or on the map.</dd></div>
 </dl></section>
 
 <section><h3>Scope</h3>
-<p class="sub">The cohort has three sets. Digital-led projects, whose object is a digital asset, and digital contributor
+<p class="sub">The cohort has {_NUMBER_WORDS.get(len(lists.COHORT_NAMES), len(lists.COHORT_NAMES))} sets. Digital-led projects, whose object is a digital asset, and digital contributor
 projects, where a digital asset serves another sector's objective, were selected manually. Sectoral projects are the
 {_sectors(n.get("sectors"))}, read in full whatever they say about
-digital. The app reports on those that are investment project financing and have a disclosed appraisal document or
+digital. The app reports on those {'that are investment project financing and ' if _ipf(n) else ''}that have a disclosed appraisal document or
 project paper.</p>
 {_scope(n)}</section>
 
@@ -434,7 +459,7 @@ sentences. Every answer of the decision model is stored with the model version, 
 and is reused on later runs.</figcaption></figure></section>
 
 <section><h3>Models</h3>
-<p class="sub">Three models are used. Versions are fixed, so a later run uses the same model.</p>
+<p class="sub">The models are these. Versions are fixed, so a later run uses the same model.</p>
 <div class="models">
 <div class="model"><div class="role">Similarity</div><h4>Embedding model</h4><code>{html.escape(str(embedding))}</code>
 <p>Represents each sentence, search phrase and package description as a vector of {dimensions} dimensions. Used in P2, P4, C1
@@ -445,8 +470,8 @@ those already graded 2 or 3. It takes no decision.</p></div>
 and the digital question (C4), in C5, C6, C8 and O2: wherever the pipeline grades or tests.</p></div>
 <div class="model"><div class="role">Second look and types</div><h4>Chat model</h4><code>{html.escape(str(chat))}</code>
 <p>Grades every sentence from {band_low} up on the same 0 to 3 scale, gives a second opinion on a sentence's and a
-package's asset, and proposes further types for sentences that fit none (C7). A proposed type is used only once
-accepted manually.</p></div>
+package's asset, and proposes further types for sentences that fit none (C7). A proposed type is used as soon as it
+is stored and is shown as "(proposed)"; no person approves it first.</p></div>
 </div>
 <div class="scale"><div class="strip">
 <div class="g"><b>0</b>Not described</div>
@@ -464,13 +489,12 @@ It is kept when the mean with its paragraph-aware probability reaches {band_cont
 {f'{int(graded):,}' if graded else 'a sample of'} graded sentences; no model was trained. Each measure's page in Explore gives
 its precision on the graded sample and says which sample that is. Recall is lower and is undercounted: the sample can only
 measure what the pipeline asked about.</p></li>
-<li><h4>Asset attribution is conservative</h4><p>A commitment carries a digital asset only when its own sentence names
-one, and a sentence keeps one asset. Inheritance from the surrounding paragraph is switched off. Many commitments
-therefore carry no asset; the Overview counts them as "No asset named".</p><p class="next"><b>Next:</b> improve asset recall without loosening precision.</p></li>
+<li><h4>Asset attribution is conservative</h4><p>A commitment carries a digital asset only when a sentence of it names
+one. Many commitments therefore carry no asset; the Overview counts them as "No asset named".</p><p class="next"><b>Next:</b> improve asset recall without loosening precision.</p></li>
 <li><h4>A re-asked sentence can change grade</h4><p>The decision model does not return the identical answer every time.
 Stored answers are reused, so published figures are stable, but a full re-run would move a small share of decisions.</p></li>
-<li><h4>Package links are low confidence</h4><p>The link between a commitment and a package ranked only modestly above
-chance on the graded sample, and most commitments have no linked package. Treat a link as a lead.</p>
+<li><h4>Package links are low confidence</h4><p>A link between a commitment and a package is the model's reading of the package's description,
+and most commitments have no linked package. Treat a link as a lead.</p>
 <p class="next"><b>Next:</b> revise the link question and grade a larger sample.</p></li>
 <li><h4>Types are incomplete</h4><p>A grader assigns types the method does not find, so many commitments show no
 type.</p></li>

@@ -44,10 +44,6 @@ from wbg_portfolio.shared.paths import file_sha256 as _sha_file  # noqa: E402
 from wbg_portfolio.shared.files import write_csv as _write
 
 
-def _active(r):
-    return (r.get("active") or "true").strip().lower() == "true"
-
-
 def load_queries(name, folder=TAXONOMY):
     """[{query_id, label_id, kind, text, text_sha256, type_ids}] for a label
     set: each active label's definition, then its active phrases. A phrase
@@ -63,7 +59,7 @@ def load_queries(name, folder=TAXONOMY):
     name_col = next((c for c in rows[0] if c.endswith("_name")), None)
     if not id_col or not name_col or "definition" not in rows[0]:
         raise SystemExit(f"search: {path} needs an *_id, a *_name and a definition column")
-    active = [r for r in rows if _active(r)]
+    active = [r for r in rows if labels.is_active(r)]
     if not active:
         raise SystemExit(f"search: {path} has no active label")
     ids = [r[id_col].strip() for r in active]
@@ -79,7 +75,7 @@ def load_queries(name, folder=TAXONOMY):
     if os.path.exists(qpath):
         seen = set()
         for r in _rows(qpath):
-            if not _active(r):
+            if not labels.is_active(r):
                 continue
             lid = r[id_col].strip()
             if lid not in ids:
@@ -155,9 +151,9 @@ def run_version(queries, model, dim, index_path):
 
 # ----------------------------------------------------------------- the scoring
 
-def query_vectors(queries, data, model, dim, base_url, api_key, log=print):
+def query_vectors(queries, data, model, dim, base_url, api_key, log=print, label_set=""):
     """(Q, dim) unit vectors for the query texts, from the cache or embedded
-    now (and cached)."""
+    now (and cached); what is embedded is recorded in the ledger under `label_set`."""
     root = embed.cache_root(data, model, dim)
     unique = {q["text_sha256"]: q["text"] for q in queries}
     todo = [s for s in unique if not embed.is_cached(root, s, dim)]
@@ -169,7 +165,7 @@ def query_vectors(queries, data, model, dim, base_url, api_key, log=print):
         # Paid like the sentences' vectors: checked against --max-spend and in the ledger.
         with db.connect() as conn:
             db.ensure(conn)
-            with Spend(conn, "search", "", model) as sp:
+            with Spend(conn, "search", label_set, model) as sp:
                 sp.check(embed.estimate_usd(sum(len(unique[s]) for s in todo)))
                 _stats, failures = embed.fetch_missing(todo, unique, root, dim, model=model,
                                                        api_key=api_key, base_url=base_url, log=log,
@@ -208,6 +204,15 @@ def run_folder(name, data, model=embed.DEFAULT_MODEL, dim=None,
     return where(data, "search", f"{name}-{run_version(queries, model, dim, idx)}"), queries
 
 
+def _to_embed(queries, data, model, dim):
+    """What a dry run says of the query texts not yet embedded: their number and the estimate."""
+    root = embed.cache_root(data, model, dim)
+    todo = {q["text_sha256"]: q["text"] for q in queries
+            if not embed.is_cached(root, q["text_sha256"], dim)}
+    return (f"{len(todo)} query text(s) to embed "
+            f"(about US${embed.estimate_usd(sum(len(t) for t in todo.values())):.4f})")
+
+
 def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
            base_url=embed.DEFAULT_BASE, api_key="", taxonomy=TAXONOMY, dry_run=False,
            log=print):
@@ -220,23 +225,19 @@ def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
         queries = load_queries(name, taxonomy)
         for line in coverage_lines(name, queries, taxonomy):
             log(line)
-        root = embed.cache_root(data, model, dim)
-        new = sum(1 for q in queries if not embed.is_cached(root, q["text_sha256"], dim))
         log(f"{name}: {len({q['label_id'] for q in queries})} labels, {len(queries)} queries; "
-            f"--dry-run: {new} query text(s) to embed once sentences are embedded")
+            f"--dry-run: {_to_embed(queries, data, model, dim)} once the search units are embedded")
         return None
     out, queries = run_folder(name, data, model, dim, taxonomy)
-    labels = len({q["label_id"] for q in queries})
-    log(f"{name}: {labels} labels, {len(queries)} queries -> {out}")
+    n_labels = len({q["label_id"] for q in queries})
+    log(f"{name}: {n_labels} labels, {len(queries)} queries -> {out}")
     for line in coverage_lines(name, queries, taxonomy):
         log(line)
     if os.path.exists(os.path.join(out, "manifest.json")):
         log("  already scored")
         return out
     if dry_run:
-        root = embed.cache_root(data, model, dim)
-        new = sum(1 for q in queries if not embed.is_cached(root, q["text_sha256"], dim))
-        log(f"  --dry-run: {new} query text(s) to embed; nothing written")
+        log(f"  --dry-run: {_to_embed(queries, data, model, dim)}; nothing written")
         return None
     npy, idx = _paths(data)
     matrix = numpy.load(npy, mmap_mode="r")
@@ -244,14 +245,14 @@ def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
         n_units = sum(1 for _ in csv.DictReader(fh))
     if matrix.shape[0] != n_units:
         raise SystemExit("search: sentence_emb.npy and sentence_index.csv disagree on rows")
-    scores = score_all(matrix, query_vectors(queries, data, model, dim, base_url, api_key, log))
+    scores = score_all(matrix, query_vectors(queries, data, model, dim, base_url, api_key, log, label_set=name))
     part = out + ".part"
     os.makedirs(part, exist_ok=True)
     _write(os.path.join(part, "queries.csv"), QUERY_COLS, queries)
     numpy.save(os.path.join(part, "scores.npy"), scores)
     with open(os.path.join(part, "manifest.json"), "w", encoding="utf-8") as fh:
         json.dump({"label_set": name, "version": os.path.basename(out).rsplit("-", 1)[1],
-                   "labels": labels, "queries": len(queries), "units": n_units,
+                   "labels": n_labels, "queries": len(queries), "units": n_units,
                    "index_sha256": _sha_file(idx),
                    "model": model, "dimensions": dim, "created_at":
                    utc_stamp()},
@@ -334,7 +335,7 @@ def hits(folder, data, min_score=None, min_percentile=None, top=None, labels=Non
         best_col = sub.argmax(axis=1)
         best = sub[numpy.arange(len(sub)), best_col]
         best_pct = pct[:, cols].max(axis=1)
-        agree = (pct[:, cols] >= (min_percentile or 100.0)).sum(axis=1) \
+        agree = (pct[:, cols] >= min_percentile).sum(axis=1) \
             if min_percentile is not None else numpy.zeros(len(sub), dtype=int)
         keep = numpy.ones(len(sub), dtype=bool)
         if min_score is not None:

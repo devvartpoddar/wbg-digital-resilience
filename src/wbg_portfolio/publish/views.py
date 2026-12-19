@@ -1,27 +1,43 @@
-""""""
-import glob, hashlib, os, re
+"""The views the app reads: keys and comments on the published tables, every file of sql/views in order,
+and the About page's counts stored once per publish (docs/method/postgres.md). The lists the view files
+share (package stages, cancelled statuses, link levels) are written once here and put into them."""
+import glob, os, re
 
 from wbg_portfolio.publish import postgres, schema as S
 from wbg_portfolio.shared import db
-from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import REPO as ROOT
+from wbg_portfolio.shared.selection import COHORT_SETS
 
 
-# Where a package's procurement stands, in the words the app shows (the stage), from its package status
-# (wbg.package_status). Written once here: the views' wbg.package_stage is made from it at publish and
-# the reader (reader/lists.py) reads it, so a page, a download and the views agree on what is Coming up.
-DROPPED = "Package dropped"
-STAGES = ("Completed", "Under way", "Coming up", DROPPED, "No package linked")
-STAGE_OF_STATUS = {
-    "Contract completed": "Completed",
-    "Under implementation": "Under way", "Contract signed": "Under way",
-    "Overdue": "Coming up", "Planned": "Coming up", "Tendered": "Coming up",
-    "Not in latest plan": DROPPED, "Cancelled": DROPPED,
-    "No package found": "No package linked",
+# The package status words (wbg.package_status), written once with the stage each falls in (the words the
+# app shows), in the order a commitment with several linked packages takes its status (rank = position;
+# wbg.package_status_order). The views' package_status_on(), package_stage() and package_status_order are
+# made from it at publish ({{status:<key>}}, {{stage_of_status}}, {{status_order}}), and the reader
+# (reader/lists.py) reads the stage, so a page, a download and the views agree on what is Coming up.
+COMPLETED, UNDER_WAY, COMING_UP, DROPPED, NO_LINK = ("Completed", "Under way", "Coming up", "Package dropped",
+                                                      "No package linked")
+# The stages in the order a page lists them, and in the order a commitment or sentence at several takes one
+# (reader/lists.py STAGE_URGENCY: the first of these that it has): two jobs, so two orders of the same words.
+STAGES = (COMPLETED, UNDER_WAY, COMING_UP, DROPPED, NO_LINK)
+STAGE_URGENCY = (COMING_UP, UNDER_WAY, COMPLETED, DROPPED, NO_LINK)
+STATUSES = {
+    "overdue": ("Overdue", COMING_UP), "planned": ("Planned", COMING_UP), "tendered": ("Tendered", COMING_UP),
+    "implementing": ("Under implementation", UNDER_WAY), "signed": ("Contract signed", UNDER_WAY),
+    "completed": ("Contract completed", COMPLETED),
+    "not_in_plan": ("Not in latest plan", DROPPED), "cancelled": ("Cancelled", DROPPED),
 }
+# What a commitment with no linked package reads (wbg.commitment_summary.status): the one status outside the order.
+NO_PACKAGE = "No package found"
+STAGE_OF_STATUS = {**{word: stage for word, stage in STATUSES.values()}, NO_PACKAGE: NO_LINK}
+# What the dashboards call a commitment's asset or type when it names none (the views' asset_id, type_id,
+# asset_name and type_name; the reader's frames and filters read the same words).
+NO_ASSET = "(no asset)"
+NO_TYPE = "(no type)"
 # Still ahead, the list to act on: these statuses with a next date (wbg.is_still_ahead). Coming up adds
 # Overdue, whose date has passed.
-STILL_AHEAD = ("Planned", "Tendered")
+STILL_AHEAD = (STATUSES["planned"][0], STATUSES["tendered"][0])
+# The plan's own words for a package (STEP's status) that settle it before any notice or award is read.
+PLAN_STATUS = {"completed": "Completed", "signed": "Signed", "implementing": "Under Implementation"}
 
 
 def _cancelled_sql():
@@ -34,7 +50,12 @@ def _cancelled_sql():
 def _stage_sql():
     """STAGE_OF_STATUS as the SQL expression wbg.package_stage returns."""
     whens = " ".join(f"WHEN {_lit(k)} THEN {_lit(v)}" for k, v in STAGE_OF_STATUS.items())
-    return f"CASE package_status {whens} ELSE 'No package linked' END"
+    return f"CASE package_status {whens} ELSE {_lit(NO_LINK)} END"
+
+
+def _status_order_sql():
+    """The rows of wbg.package_status_order: the rank and the word of each status, in the order of STATUSES."""
+    return ", ".join(f"({rank}, {_lit(word)})" for rank, (word, _) in enumerate(STATUSES.values(), 1))
 
 
 def _placeholders():
@@ -42,28 +63,38 @@ def _placeholders():
     from wbg_portfolio.decide import links
     return {"{{cancelled_statuses}}": _cancelled_sql(),
             "{{stage_of_status}}": _stage_sql(),
+            "{{status_order}}": _status_order_sql(),
+            "{{no_package_status}}": _lit(NO_PACKAGE),
+            "{{no_asset}}": _lit(NO_ASSET),
+            "{{no_type}}": _lit(NO_TYPE),
+            "{{plan_finished_statuses}}": ", ".join(_lit(x) for x in PLAN_STATUS.values()),
             "{{still_ahead_statuses}}": ", ".join(_lit(x) for x in STILL_AHEAD),
-            "{{link_levels}}": ", ".join(_lit(x) for x in links.LINK_LEVELS)}
+            "{{link_levels}}": ", ".join(_lit(x) for x in links.LINK_LEVELS),
+            **{f"{{{{status:{key}}}}}": _lit(word) for key, (word, _) in STATUSES.items()},
+            **{f"{{{{plan_status:{key}}}}}": _lit(word) for key, word in PLAN_STATUS.items()}}
 
 
 # ---------------------------------------------------------------- the views
 
-def views_key(conn=None):
-    """A hash of what finish() builds the views from: the view files, the
-    panel values they read, and the schema's comments."""
-    from wbg_portfolio.shared import control_panel
-    h = hashlib.sha256()
-    for f in sorted(glob.glob(os.path.join(ROOT, "sql", "views", "*.sql"))):
-        with open(f, "rb") as fh:
-            h.update(os.path.basename(f).encode() + b"\0" + fh.read())
-    h.update(repr(sorted(control_panel.settings().items())).encode())
-    h.update(file_sha256(S.__file__).encode())
-    h.update(repr(sorted(_placeholders().items())).encode())
-    return h.hexdigest()[:24]
-
-
 def _lit(text):
     return "'" + text.replace("'", "''") + "'"
+
+
+def _add_key(conn, table, key):
+    """The primary key the schema promises, or a stop that names the table and a duplicate: a table
+    published without its key would break the promise on every join."""
+    import psycopg
+    cols = ", ".join(f'"{c}"' for c in key)
+    try:
+        with conn.transaction():
+            conn.execute(f"ALTER TABLE {postgres.ident(table)} ADD PRIMARY KEY ({cols})")
+    except psycopg.Error as exc:
+        dup = conn.execute(f"SELECT {cols}, count(*) FROM {postgres.ident(table)} GROUP BY {cols} "
+                           "HAVING count(*) > 1 LIMIT 1").fetchone()
+        why = (f"{dup[-1]} rows share the key {dict(zip(key, dup))}" if dup
+               else str(exc).splitlines()[0])
+        raise SystemExit(f"views: the primary key ({', '.join(key)}) of {table} could not be added: {why}; "
+                         "fix the stage that writes the table, then publish again") from exc
 
 
 def finish(conn, log=print):
@@ -79,29 +110,19 @@ def finish(conn, log=print):
         if spec["key"] and all(c in present for c in spec["key"]) and not conn.execute(
                 "SELECT 1 FROM pg_constraint WHERE conrelid = %s::regclass AND contype = 'p'",
                 (postgres.ident(table),)).fetchone():
-            try:
-                with conn.transaction():
-                    conn.execute(f'ALTER TABLE {postgres.ident(table)} ADD PRIMARY KEY ('
-                                 + ", ".join(f'"{c}"' for c in spec["key"]) + ")")
-            except Exception as exc:                                  # noqa: BLE001
-                log(f"  key {table}: not added ({str(exc).splitlines()[0]})")
+            _add_key(conn, table, spec["key"])
         conn.execute(f"COMMENT ON TABLE {postgres.ident(table)} IS {_lit(spec['comment'])}")
         for col, text in spec["columns"].items():
             if col in present:
                 conn.execute(f'COMMENT ON COLUMN {postgres.ident(table)}."{col}" IS {_lit(text)}')
-    vec = None
-    if db.exists(conn, postgres.ident("sentence_vectors")):
-        vec = conn.execute("SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE "
-                           "attrelid = %s::regclass AND attname = 'embedding'",
-                           (postgres.ident("sentence_vectors"),)).fetchone()[0]
+    has_vectors = db.exists(conn, postgres.ident("sentence_vectors"))
     for path in sorted(glob.glob(os.path.join(ROOT, "sql", "views", "*.sql"))):
         with open(path, encoding="utf-8") as fh:
             sql = fh.read()
         if "sentence_vectors" in sql or "similar_units(" in sql:
-            if not vec:
+            if not has_vectors:
                 log(f"  {os.path.basename(path)}: skipped (no sentence_vectors yet)")
                 continue
-            sql = sql.replace("{VECTOR}", vec)
         sql = re.sub(r"\{\{panel:([a-z0-9_.]+)\}\}", lambda m: control_panel.sql_value(m.group(1)), sql)
         for key, value in _placeholders().items():
             sql = sql.replace(key, value)
@@ -112,8 +133,6 @@ def finish(conn, log=print):
         except Exception as exc:                                      # noqa: BLE001
             raise SystemExit(f"{os.path.basename(path)}: {str(exc).splitlines()[0]}")
     store_about(conn, log=log)
-    conn.execute(f"INSERT INTO {postgres.loads()} (table_name, source_sha256, row_count, loaded_at) VALUES "
-                 f"('views', %s, 0, %s)", (views_key(), postgres.now()))
 
 
 # ---------------------------------------------------------------- the About page
@@ -128,14 +147,13 @@ _SCOPE = """
 
 # The About page's groups that count every sentence, score or package of the store: they change only at
 # a publish, so the publish counts them once into wbg.about_counts (store_about) and the reader's about()
-# reads that row (counting them live took about 12 s on 2026-12-02). The cheap groups are the reader's
+# reads that row (counted live they took seconds on every page view). The cheap groups are the reader's
 # own and stay live (src/wbg_portfolio/reader/about.py).
+_SET_COUNTS = ",\n               ".join(f"count(*) FILTER (WHERE i.cohort_set = {_lit(key)}) AS set_{key}" for key in COHORT_SETS)
 ABOUT_COUNTS = {
-    "projects": """
+    "projects": f"""
         SELECT count(*) AS cohort,
-               count(*) FILTER (WHERE i.cohort_set = 'digital') AS set_digital,
-               count(*) FILTER (WHERE i.cohort_set = 'digital_contributor') AS set_digital_contributor,
-               count(*) FILTER (WHERE i.cohort_set = 'sectoral') AS set_sectoral,
+               {_SET_COUNTS},
                count(*) FILTER (WHERE h.documents_read > 0) AS with_document,
                count(*) FILTER (WHERE c.project_id IS NOT NULL) AS in_scope,
                count(*) FILTER (WHERE h.documents_read = 0 AND i.status = 'Pipeline') AS not_approved,
@@ -168,8 +186,10 @@ ABOUT_COUNTS = {
                count(*) FILTER (WHERE similarity) AS by_similarity,
                count(*) FILTER (WHERE pattern) AS by_pattern FROM sc""",
     "measures": "WITH" + _SCOPE + """
-        -- at_threshold: the sentences that pass the measure rule (the band rule), before the digital rule;
-        -- kept: those that are also digital and count on the dashboards
+        -- at_threshold: the sentences that pass the measure rule (the band rule), before the digital rule,
+        -- over the documents of a project that counts (a regional document shared with a project that does
+        -- not count is taken whole); kept: those that are also digital, by project that counts
+        -- (wbg.commitment_units). The two bases differ on a shared document, so read them as two counts.
         SELECT (SELECT count(DISTINCT f.unit_id) FROM wbg.measure_findings f JOIN docs USING (document_id)
                  WHERE f.was_sent_to_model AND f.passes_measure_rule) AS at_threshold,
                (SELECT count(DISTINCT unit_id) FROM wbg.commitment_units) AS kept,

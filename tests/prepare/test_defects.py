@@ -144,23 +144,20 @@ def test_every_block_value_is_known(scanned):
 
 # ---------------------------------------------------------------- embeddings
 #
-# These skip until src/wbg_portfolio/search/embed.py has run. Once it has, they are what stops the
-# matrix and the index drifting apart. emb_index.csv is the ONLY record of
-# which row holds which paragraph: if the two disagree, every downstream
-# lookup returns a real vector for the wrong text, which looks like nothing
-# being wrong at all.
+# The run embeds sentences (search/embed.py, default unit), so these read the sentence matrix and
+# its index, and skip until that has run. sentence_index.csv is the ONLY record of which row
+# holds which sentence: if the two disagree, every downstream lookup returns a real vector for
+# the wrong text, which looks like nothing being wrong at all.
 #
-# The matrix is opened with mmap_mode="r" on purpose. At this cohort it is
-# ~415 MB; at the ten-to-twenty-times cohort it is 4-8 GB, and a plain
-# numpy.load() pulls all of it into memory. This is the access pattern every
-# reader of the file should copy.
+# The matrix is opened with mmap_mode="r" on purpose: at a ten-to-twenty-times cohort it is
+# gigabytes, and a plain numpy.load() pulls all of it into memory.
 
 def _embeddings():
-    idx = os.path.join(DATA, "embeddings", "emb_index.csv")
-    npy = os.path.join(DATA, "embeddings", "paragraph_emb.npy")
+    idx = os.path.join(DATA, "embeddings", "sentence_index.csv")
+    npy = os.path.join(DATA, "embeddings", "sentence_emb.npy")
     if not (os.path.exists(idx) and os.path.exists(npy)):
-        pytest.skip("no embeddings on disk; run src/wbg_portfolio/search/embed.py first")
-    numpy = pytest.importorskip("numpy")
+        pytest.skip("no sentence embeddings on disk; run src/wbg_portfolio/search/embed.py first")
+    import numpy
     with open(idx, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     return rows, numpy.load(npy, mmap_mode="r"), numpy
@@ -169,7 +166,7 @@ def _embeddings():
 def test_matrix_and_index_have_the_same_length():
     index, arr, _np = _embeddings()
     assert arr.shape[0] == len(index), (
-        f"paragraph_emb.npy has {arr.shape[0]} rows but emb_index.csv lists "
+        f"sentence_emb.npy has {arr.shape[0]} rows but sentence_index.csv lists "
         f"{len(index)} - one of them was written from a different run")
 
 
@@ -178,24 +175,24 @@ def test_index_rows_are_contiguous_from_zero():
     assert [int(r["row"]) for r in index] == list(range(len(index)))
 
 
-def test_every_indexed_paragraph_exists(scanned):
+def test_every_indexed_sentence_belongs_to_a_paragraph_that_exists(scanned):
     rows, _h, _s = scanned
     index, _arr, _np = _embeddings()
     known = {r["paragraph_id"] for r in rows}
-    unknown = [r["paragraph_id"] for r in index if r["paragraph_id"] not in known][:5]
-    assert not unknown, f"emb_index.csv names paragraphs that do not exist: {unknown}"
+    unknown = [r["unit_id"] for r in index if r["paragraph_id"] not in known][:5]
+    assert not unknown, f"sentence_index.csv names sentences of paragraphs that do not exist: {unknown}"
 
 
-def test_no_paragraph_is_indexed_twice():
+def test_no_sentence_is_indexed_twice():
     index, _arr, _np = _embeddings()
-    ids = [r["paragraph_id"] for r in index]
-    assert len(ids) == len(set(ids)), "a paragraph holds two rows in the matrix"
+    ids = [r["unit_id"] for r in index]
+    assert len(ids) == len(set(ids)), "a sentence holds two rows in the matrix"
 
 
 def test_no_row_is_a_zero_vector():
-    """A zeroed row would sit in the matrix looking like a vector and quietly
-    corrupt every similarity computed against it. src/wbg_portfolio/search/embed.py omits a failed
-    paragraph rather than filling it; this asserts that it did."""
+    """A zeroed row would sit in the matrix looking like a vector and quietly corrupt every
+    similarity computed against it; search/embed.py omits a failed sentence rather than filling
+    it, and this asserts that it did."""
     index, arr, numpy = _embeddings()
     if arr.shape[0] == 0:
         pytest.skip("matrix is empty")
@@ -203,7 +200,7 @@ def test_no_row_is_a_zero_vector():
     bad = [i for i in range(len(norms)) if not 0.9 <= norms[i] <= 1.1][:5]
     assert not bad, (f"rows {bad} are not unit vectors "
                      f"(first norm {norms[bad[0]]:.4f}) - "
-                     f"{index[bad[0]]['paragraph_id']}")
+                     f"{index[bad[0]]['unit_id']}")
 
 
 # ------------------------------------------------------- the checks themselves
@@ -250,3 +247,10 @@ def test_the_appraisal_defects_report_is_written(tmp_path, capsys):
     with pytest.raises(SystemExit, match="prepare/packages"):
         A.main(["--procurement", "--data", str(tmp_path)])
     assert A.main(["--data", str(tmp_path)]) == 0           # both: the absent one is skipped
+
+
+def test_an_award_amount_that_is_not_a_number_is_reported_not_skipped():
+    fn = _fn("procurement", "supplier amount exceeds the contract amount")
+    assert fn({"total_amount": "100", "supplier_amount": "abc"}) == ["amount is not a number"]
+    assert fn({"total_amount": "100", "supplier_amount": "150"}) == ["over"]
+    assert fn({"total_amount": "100", "supplier_amount": "50"}) == []

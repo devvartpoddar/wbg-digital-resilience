@@ -16,7 +16,7 @@ def say(line):
 
 # The exit status of a stage that finished but left items out (a PDF that could not be read
 # in time): ./wbg_portfolio run goes on with what it has, and does not record the stage as up
-# to date, so the next run tries those items again (pipeline.bring_up_to_date).
+# to date, so the next run tries those items again (corpus_update.bring_up_to_date).
 PARTIAL = 3
 SKIPPED = []          # (what, item, why) of every item a Progress in this process skipped
 
@@ -29,7 +29,7 @@ def exit_status(code=0):
 
 # How often a long step says where it is, at most and at least while items finish: often
 # enough that a watcher can tell a step that works from one that is stuck.
-PROGRESS_SECONDS = 60
+PROGRESS_SECONDS = int(control_panel.require("progress.seconds"))
 
 
 class Progress:

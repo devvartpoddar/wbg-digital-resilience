@@ -75,8 +75,7 @@ def commitment_names():
         shown = labels.type_resolution(name)[1]
         types.update({(name, t): v["type_name"] for (_, t), v in shown.items()})
         for t in Q.oth_types(name):
-            n = t["type_name"][len(Q.OTH):].strip() if t["type_name"].startswith(Q.OTH) else t["type_name"]
-            types.setdefault((name, t["type_id"]), f"{n} (proposed)")
+            types.setdefault((name, t["type_id"]), f"{Q.readable_type_name(t['type_name'])} (proposed)")
     return ({a["id"]: a["name"] for a in assets},
             {(a, s["id"]): s["name"] for a, v in subtypes.items() for s in v}, types)
 

@@ -32,21 +32,83 @@ def n_in_unit(df, unit):
     return int(df["project_id"].nunique()) if unit == "projects" else len(df)
 
 
+def n_projects(frame):
+    """How many projects a frame holds, each once: the N of "of N projects read" (frame: lists.projects, or
+    part of it, or counts.by_project's)."""
+    return int(frame["project_id"].nunique())
+
+
+def n_commitments(df):
+    """How many commitments a frame of commitments holds (one row each)."""
+    return len(df)
+
+
+def n_sentences(sent):
+    """How many sentences a frame of drill_sentences holds (one row per project and sentence)."""
+    return len(sent)
+
+
+def n_packages(pk):
+    """How many packages a frame of packages_detail holds (one row each)."""
+    return len(pk)
+
+
+def n_distinct(names):
+    """How many different names a list holds (the measures of a project, the types of a card)."""
+    return len(set(names))
+
+
+def places(df):
+    """How many places (countries, or the region of a regional project) a frame of commitments is in."""
+    return int(df["place"].nunique())
+
+
+def regional(df, unit):
+    """What df holds, in the unit, in regional projects (no single country, so not on the map)."""
+    return n_in_unit(df[df["is_regional"].fillna(False).astype(bool)], unit)
+
+
+def without_approval_year(df, unit):
+    """What df holds, in the unit, with no approval year."""
+    return n_in_unit(df[df["approval_fiscal_year"].isna()], unit)
+
+
+def measures_in(family_table, family=None):
+    """How many measures a family holds (every family's when family is None), from lists.families: each
+    measure once, whichever families it is in."""
+    rows = family_table if not family else family_table[family_table["family"] == family]
+    return int(rows["label_set"].nunique())
+
+
+def instrument_n(df, instrument, unit):
+    """What df holds, in the unit, made for one instrument ('investment' or 'policy')."""
+    return n_in_unit(lists.of_instrument(df, instrument), unit)
+
+
+def undated(pk):
+    """How many linked packages of pk have no date (lists.package_dates)."""
+    return int(pk["date"].isna().sum())
+
+
 def instruments(df):
     """(investment, policy): the commitments of df made for each instrument."""
-    inv = int((df["instrument"] == "investment").sum())
-    return inv, int((df["instrument"] == "policy").sum())
+    return tuple(int((df["instrument"] == i).sum()) for i in (lists.INVESTMENT, lists.POLICY))
 
 
 def linked_share(df, unit):
     """The one definition of the share with a linked package: of the commitments, or of the projects with a
     commitment (a project counts when any of its commitments has a package). None for an empty frame."""
-    if df.empty:
-        return None
-    linked = df["stage"] != "No package linked"
+    linked, total = linked_count(df, unit)
+    return None if not total else linked / total
+
+
+def linked_count(df, unit):
+    """(with a linked package, of all) in the unit: commitments, or projects with a commitment (a project
+    counts as linked when any of its commitments has a package)."""
+    linked = df["stage"] != lists.NO_LINK
     if unit == "projects":
-        return df.loc[linked, "project_id"].nunique() / df["project_id"].nunique()
-    return float(linked.mean())
+        return int(df.loc[linked, "project_id"].nunique()), int(df["project_id"].nunique())
+    return int(linked.sum()), len(df)
 
 
 def split_counts(df, by, unit):
@@ -59,7 +121,7 @@ def split_counts(df, by, unit):
     for r in t.itertuples(index=False):
         inv, pol = out.get(getattr(r, by), (0, 0))
         n = int(r.n)
-        out[getattr(r, by)] = (inv + n, pol) if r.instrument == "investment" else (inv, pol + n)
+        out[getattr(r, by)] = (inv + n, pol) if r.instrument == lists.INVESTMENT else (inv, pol + n)
     return out
 
 
@@ -77,7 +139,7 @@ def by_project(df):
     cols = ["project_id", "project_name", "place", "commitments", "investment", "policy", "measures"]
     if df.empty:
         return pd.DataFrame(columns=cols)
-    g = (df.assign(_inv=df["instrument"] == "investment", _pol=df["instrument"] == "policy")
+    g = (df.assign(_inv=df["instrument"] == lists.INVESTMENT, _pol=df["instrument"] == lists.POLICY)
            .groupby(["project_id", "project_name", "place"], dropna=False)
            .agg(commitments=("commitment_id", "size"), investment=("_inv", "sum"), policy=("_pol", "sum"),
                 measures=("measure_name", lambda v: sorted(set(v))))
@@ -126,7 +188,7 @@ def coming_up(pk):
 def coming_counts(pk):
     """Of the linked packages at the stage Coming up: those still ahead, those not ahead that carry a date
     (past their planned date or bid deadline with no contract recorded) and those with no date."""
-    c = pk[pk["stage"] == "Coming up"]
+    c = pk[pk["stage"] == lists.COMING_UP]
     ahead = c["is_still_ahead"].fillna(False).astype(bool)
     return {"ahead": int(ahead.sum()), "past": int((~ahead & c["date"].notna()).sum()),
             "undated": int((~ahead & c["date"].isna()).sum())}
@@ -153,6 +215,15 @@ def sentences_by(df, sentences, col):
     return (s.drop_duplicates(["project_id", "text", col]).groupby(col, dropna=False).size()
              .rename("sentences").reset_index()
              .sort_values(["sentences", col], ascending=[False, True]).reset_index(drop=True))
+
+
+def sentence_total(df, sentences):
+    """Distinct sentences behind a frame of commitments, each counted once (told apart by project and text):
+    the base of sentences_by's counts."""
+    if df.empty or sentences.empty:
+        return 0
+    s = sentences[["commitment_id", "text"]].merge(df[["commitment_id", "project_id"]], on="commitment_id")
+    return len(s.drop_duplicates(["project_id", "text"]))
 
 
 UNITS = ("commitments", "projects")

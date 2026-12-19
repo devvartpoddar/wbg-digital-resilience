@@ -1,6 +1,7 @@
-"""The draw: the tasks a person or an agent grades (docs/method/decisions.md, "Grading and evaluation").
+"""The tasks a person or an agent grades (`check draw`; the graded sample is sample.py)
+(docs/method/decisions.md, "Grading and evaluation").
 
-  draw(conn, data, corpus, seed, design)   -> data/review/tasks_s<seed>.jsonl
+  draw_tasks(conn, data, corpus, seed, design)   -> data/review/tasks_s<seed>.jsonl
 
 A task is one decision on one item, self-contained: the sentence (or
 package), its passage, project, section and component, the label's name
@@ -16,6 +17,8 @@ from wbg_portfolio.shared import control_panel, labels
 from wbg_portfolio.shared.paths import where
 
 
+# Design exception (docs/method/evaluation.md, "The design numbers"): the strata sizes and bands below are the
+# draw's design, fixed so drawn tasks stay comparable; they are not settings a person tunes.
 NEAR = 0.2                       # "near" a floor: within this of it
 ELUSION_BAND = 0.10              # "near" a gate: within this much below it
 TRAIN = {"measure": {"train:near": 30, "train:far": 10}, "asset": {"train:near": 15, "train:far": 5},
@@ -33,6 +36,12 @@ def measure_floor():
     return float(control_panel.require("floor.default"))
 
 
+def counts_as_right(grade):
+    """Whether a 0-3 grade counts as right: the lowest grade the panel adds up (read.grades). The one rule the
+    model graders' truth, the person-graded sheets and the fits read."""
+    return int(grade) >= min(control_panel.grades())
+
+
 def sha(text):
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
 
@@ -42,7 +51,7 @@ def uniform(seed, item):
     return int(h[:15], 16) / 16 ** 15
 
 
-def inclusion(members, targets):
+def stratum_chances(members, targets):
     """{item: chance}: each stratum's target over its size, the largest over
     an item's strata, at most 1."""
     size = defaultdict(int)
@@ -289,7 +298,7 @@ def build_tasks(f, corpus, drawn, items, design, seed, scale):
     return out
 
 
-def draw(conn, data, corpus, seed, design="train", names=None, log=print, dry_run=False):
+def draw_tasks(conn, data, corpus, seed, design="train", names=None, log=print, dry_run=False):
     """Write the tasks for a seed. Refuses a seed already drawn."""
     path = tasks_path(data, seed)
     if os.path.exists(path) and not dry_run:
@@ -299,7 +308,7 @@ def draw(conn, data, corpus, seed, design="train", names=None, log=print, dry_ru
     if not f["measures"]:
         raise SystemExit("check: no measure has scores; run the measure stage first")
     items, targets = items_and_targets(f, corpus, design, data)
-    chances = line_chances(inclusion(items, targets), f)
+    chances = line_chances(stratum_chances(items, targets), f)
     drawn = draw_lines(chances, seed)
     scale = Q.load(next(iter(f["measures"])))[1]
     tasks = build_tasks(f, corpus, drawn, items, design, seed, scale)

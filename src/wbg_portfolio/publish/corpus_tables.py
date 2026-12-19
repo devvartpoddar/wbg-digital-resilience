@@ -65,7 +65,7 @@ def load_corpus_table(conn, data, table, rel):
             rows, cols = _component_rows(reader), ["component_id"] + cols
         elif table == "documents":
             # A document belongs to the operations its parts belong to (the same
-            # reading as brief.tables): its listing, unless its data sheet names another.
+            # reading as project_summary.cleaned_tables): its listing, unless its data sheet names another.
             parts = where(data, "appraisal", "document_parts.csv")
             if os.path.exists(parts):
                 rows = _document_rows(parts, reader)
@@ -135,12 +135,12 @@ def search_rollup(data):
     """(key, rows) of search_paragraphs: per label and paragraph, the best
     unit of every set's current search run."""
     from wbg_portfolio.search import score
+    npy, idx = where(data, "embeddings", "sentence_emb.npy"), where(data, "embeddings", "sentence_index.csv")
+    if not (os.path.exists(npy) and os.path.exists(idx)):
+        return None, []                       # no embeddings, so no search run to roll up
     folders = []
     for name in labels.label_sets():
-        try:
-            folder, _ = score.run_folder(name, data)
-        except SystemExit:
-            continue
+        folder, _ = score.run_folder(name, data)      # a label set that cannot be read stops the load
         if os.path.exists(os.path.join(folder, "manifest.json")):
             folders.append((name, folder))
     if not folders:
@@ -171,7 +171,7 @@ def load_vectors(conn, data, force):
         index = list(csv.DictReader(fh))
     if len(index) != matrix.shape[0]:
         raise SystemExit("load: sentence_emb.npy and sentence_index.csv disagree on rows")
-    half = tuple(int(x) for x in ver[0].split(".")[:2]) >= (0, 7)
+    half = tuple(int(x) for x in ver[0].split(".")[:2]) >= (0, 7)     # pgvector's halfvec type exists from 0.7
     kind = f"{'halfvec' if half else 'vector'}({matrix.shape[1]})"
     rows = ({"unit_id": r["unit_id"], "paragraph_id": r["paragraph_id"], "doc_id": r["doc_id"],
              "project_ids": r["project_ids"], "text_sha256": r["text_sha256"],
@@ -184,15 +184,6 @@ def load_vectors(conn, data, force):
 
 
 # ---------------------------------------------------------------- main
-
-def refuse_unparseable(table, bad):
-    """Stop the load when a column held values its type cannot read: loaded, they would be NULL, and a
-    NULL date or amount reads as "not given" on every page."""
-    if bad:
-        raise SystemExit(f"load: {table} has values that do not parse as their column's type ("
-                         + ", ".join(f"{k}: {v:,}" for k, v in sorted(bad.items()))
-                         + "); fix the cleaning stage that writes them, then load again")
-
 
 def load(conn, data, *, force=False, log=print):
     """The corpus tables, the derived tables, the vectors, the release row and
@@ -214,9 +205,10 @@ def load(conn, data, *, force=False, log=print):
             log(f"  {table:<20} unchanged")
         else:
             n, bad = postgres.load_rows(conn, table, cols, rows, sha, **kw)
-            refuse_unparseable(table, bad)
+            postgres.refuse_unparseable(table, bad)
             log(f"  {table:<20} {n:>8} rows  ({time.time() - t0:.0f}s)")
-    release_id = release.cut(data)
+    m = release.manifest(data)
+    release_id = release.cut(data, m=m)
     with postgres.transaction(conn):
         tables.prepare(conn)
         for table, rel in CORPUS:
@@ -228,7 +220,7 @@ def load(conn, data, *, force=False, log=print):
             else:
                 t0 = time.time()
                 n, bad = load_corpus_table(conn, data, table, rel)
-                refuse_unparseable(table, bad)
+                postgres.refuse_unparseable(table, bad)
                 log(f"  {table:<20} {n:>8} rows  ({time.time() - t0:.0f}s)")
         sha, rows = paragraph_projects(data)
         write("paragraph_projects", sha, ["paragraph_id", "project_id", "doc_id"], rows)
@@ -237,9 +229,8 @@ def load(conn, data, *, force=False, log=print):
         sha, rows = search_rollup(data)
         write("search_paragraphs", sha, ROLLUP_COLS, rows)
         log(f"  {'sentence_vectors':<20} {load_vectors(conn, data, force)}")
-        m = release.manifest(data)
         fetched = {k: v.get("latest", "") for k, v in m["fetched"].items()}
-        postgres.load_rows(conn, "data_release", ["release_id", "commit", "code_dirty", "loaded_at",
+        _, bad = postgres.load_rows(conn, "data_release", ["release_id", "commit", "code_dirty", "loaded_at",
                                          "appraisal_fetched_date", "procurement_fetched_date",
                                          "projects_fetched_date"],
                   [{"release_id": release_id, "commit": m["code"]["commit"][:12],
@@ -247,6 +238,7 @@ def load(conn, data, *, force=False, log=print):
                     "appraisal_fetched_date": fetched.get("appraisal", ""),
                     "procurement_fetched_date": fetched.get("procurement", ""),
                     "projects_fetched_date": fetched.get("projects", "")}], release_id)
+        postgres.refuse_unparseable("data_release", bad)
         views.finish(conn, log=log)
     log(f"  release {release_id}; load took {time.time() - t_all:.0f}s")
 

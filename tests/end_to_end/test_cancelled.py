@@ -4,18 +4,17 @@ component names are one component (join_keys.same_component and wbg.same_compone
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import links
 
-import demo_seed
+from fixtures import publish_demo
 
 
-def test_the_python_rule():
+def test_the_python_list_names_canceled_and_terminated():
     assert links.CANCELLED == ("Canceled", "Terminated")
     assert links.is_cancelled("Terminated") and links.is_cancelled("Canceled")
     assert not any(links.is_cancelled(s) for s in ("Pending", "Signed", "Completed", "", None))
 
 
 def test_the_views_read_the_same_list(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=6).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
+    publish_demo(pg, 5, 6)
     for status in ("Canceled", "Terminated", "Pending", "Signed", None):
         got = db.one(pg, f"SELECT {db.SCHEMA}.is_cancelled(%s)", (status,))[0]
         assert got == links.is_cancelled(status), status
@@ -23,8 +22,7 @@ def test_the_views_read_the_same_list(pg):
 
 def test_the_views_name_rule_is_the_component_readers(pg):
     from wbg_portfolio.shared import join_keys
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=6).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
+    publish_demo(pg, 5, 6)
     for a, b in (("projectmanagement", "projectmanagementandinstitutions"), ("roads", "roadsandbridges"),
                  ("datacentre", "datacentre"), ("", ""), ("abcdefghijkl", "abcdefghijklm"),
                  ("abcdefghijk", "abcdefghijkm")):

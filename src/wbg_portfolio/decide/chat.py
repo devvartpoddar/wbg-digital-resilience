@@ -51,7 +51,7 @@ from wbg_portfolio.decide import questions as Q
 
 PATH = "/v1/chat/completions"
 EMPTY_TRIES = int(control_panel.require("second.empty_tries"))   # requests an empty reply (HTTP 200, no content) is tried in one run
-# The request of a generative answer (types.generate: type proposals, a scratch expansion): a reply is a
+# The request of a generative answer (chat.generate: type proposals, a scratch expansion): a reply is a
 # JSON list of up to eight types with definitions and examples, far longer than a grade, so it has its own
 # size and is never cut at second.max_tokens; reasoning off, as for the short forms.
 GENERATE_REQUEST = {"max_tokens": int(control_panel.require("second.generate_max_tokens")),
@@ -63,16 +63,16 @@ def model():
     return str(control_panel.require("second.model"))
 
 
-def max_tokens(q, request=None):
-    """Most tokens a reply to this question may hold: second.max_tokens; `request` (a step's
+def max_tokens(request=None):
+    """Most tokens a reply may hold: second.max_tokens; `request` (a step's
     own request, {"max_tokens", "reasoning"}) overrides it."""
     if request:
         return int(request["max_tokens"])
     return int(control_panel.require("second.max_tokens"))
 
 
-def reasoning(q, request=None):
-    """Whether the chat model may reason before it answers this question: second.reasoning (read
+def reasoning(request=None):
+    """Whether the chat model may reason before it answers: second.reasoning (read
     through control_panel.require); `request` overrides it."""
     if request:
         return bool(request["reasoning"])
@@ -84,26 +84,26 @@ def request_body(mdl, q, content, request=None):
     a question with a "system" text sends it as the system message."""
     messages = ([{"role": "system", "content": q["system"]}] if q.get("system") else []) + \
         [{"role": "user", "content": content}]
-    body = {"model": mdl, "temperature": 0, "max_tokens": max_tokens(q, request), "messages": messages}
-    if not reasoning(q, request):
+    body = {"model": mdl, "temperature": 0, "max_tokens": max_tokens(request), "messages": messages}
+    if not reasoning(request):
         body["reasoning"] = {"enabled": False}
     return body
 
 
-def estimate(prompt_text, q, request=None):
+def estimate(prompt_text, request=None):
     """US$ an item may cost: its prompt (spend.tokens) at second.price_in_per_mtok plus a
     reply of up to max_tokens at second.price_out_per_mtok. An upper bound, so a cap is not passed
     by an estimate that is too low."""
     return (tokens(len(prompt_text)) * float(control_panel.require("second.price_in_per_mtok"))
-            + max_tokens(q, request) * float(control_panel.require("second.price_out_per_mtok"))) / 1e6
+            + max_tokens(request) * float(control_panel.require("second.price_out_per_mtok"))) / 1e6
 
 
-def cost_of(response, prompt_text, q, request=None):
+def cost_of(response, prompt_text, request=None):
     """What a response cost (spend.call_cost at the panel's chat prices, else this item's upper bound)."""
     return call_cost(response.get("usage") if isinstance(response, dict) else None,
                      float(control_panel.require("second.price_in_per_mtok")),
                      float(control_panel.require("second.price_out_per_mtok")),
-                     upper_bound=estimate(prompt_text, q, request))
+                     upper_bound=estimate(prompt_text, request))
 
 
 def reply_text(reply):
@@ -122,7 +122,7 @@ def prompt(state, q):
     """The one message sent: the question, the item's fields, the reply format. A question with a
     "template" (the evaluation's graders, questions.grader_question) is that text with the item's
     fields put in its {places}; it says how to reply itself. A generative question (type "generate",
-    types.generate) sends its state's prompt as it is."""
+    chat.generate) sends its state's prompt as it is."""
     if q.get("type") == "generate":
         return state["prompt"]
     if q.get("template"):
@@ -233,7 +233,7 @@ def _store_failure(conn, mdl, s_sha, q_sha, raw, reason, state, q):
     with conn.transaction():
         conn.execute(f"INSERT INTO {db.STORE}.chat_failures (model, state_sha, question_sha, raw, reason, at) "
                      f"VALUES (%s, %s, %s, %s, %s, now())", (mdl, s_sha, q_sha, raw, reason))
-        asker._insert_context(conn, {s_sha: state}, {q_sha: q})
+        asker.insert_context(conn, {s_sha: state}, {q_sha: q})
     conn.commit()
 
 
@@ -248,6 +248,8 @@ def failure_counts(conn, mdl, keys):
               f"GROUP BY f.state_sha, f.question_sha", (mdl,))}
 
 
+# Exception to the 100-line rule: the plan, the one-item request and the run share the store, the attempts and
+# the stats, and the order of paid requests is set here; a split would pass them all around.
 def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=asker.WORKERS,
         log=print, mdl=None, request=None, price=None):
     """Answers for every item: ({item: answer}, stats). Asks only what the
@@ -262,6 +264,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
     keys = sorted({(s, qs) for _, _, s, _, qs in keyed})
     have = asker.stored(conn, mdl, keys)
     # an answer an older version stored as a failure is not an answer: it counts as one attempt
+    # kept: an insert-only store may still hold such rows (stored with "failed" before failures had their own table)
     legacy = {k for k, v in have.items() if v.get("failed")}
     attempts = failure_counts(conn, mdl, keys)
     limit = int(control_panel.require("second.max_attempts"))
@@ -289,7 +292,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
         basis = "nothing to ask"
     stats = {"stored": sum(1 for k, v in have.items() if k not in legacy), "to_ask": len(todo),
              "estimate_usd": (price * len(todo) if price is not None
-                              else sum(estimate(sent[k], todo[k][1], request) for k in todo)),
+                              else sum(estimate(sent[k], request) for k in todo)),
              "estimate_basis": "estimate " + basis,
              "gave_up": len(gave_up),
              "calls": 0, "cost_usd": 0.0, "failures": [], "refused": [], "unparsed": 0, "seconds": 0.0}
@@ -301,13 +304,17 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
             body = request_body(mdl, q, sent[key], request)
             cost = 0.0
             try:
-                for _ in range(EMPTY_TRIES):
+                for attempt in range(EMPTY_TRIES):
+                    if attempt:                      # an empty reply asked again is a request of its own
+                        asker.hold_again(price if price is not None else estimate(sent[key], request))
                     try:
-                        r = openrouter.post(PATH, body, api_key, timeout=control_panel.require("second.timeout_seconds"))
+                        r = openrouter.post(PATH, body, api_key, timeout=control_panel.require("second.timeout_seconds"),
+                                            before_retry=lambda: asker.hold_again(
+                                                price if price is not None else estimate(sent[key], request)))
                     except http.Refused as exc:
                         exc.items = [key]
                         raise
-                    cost += cost_of(r, sent[key], q, request)
+                    cost += cost_of(r, sent[key], request)
                     try:
                         text = r["choices"][0]["message"]["content"]
                     except (KeyError, IndexError, TypeError):
@@ -335,7 +342,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
                 return cost
             at = utc_stamp()
             with lock:
-                asker._store(conn, mdl, [(key[0], key[1], answer, served, cost, Q.sha(body), at)],
+                asker.store_answers(conn, mdl, [(key[0], key[1], answer, served, cost, Q.sha(body), at)],
                              {key[0]: state}, {key[1]: q})
                 have[key] = dict(answer, served=served)
                 legacy.discard(key)
@@ -345,7 +352,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
         asker.run_requests(conn, mdl, [(k,) for k in jobs], one, stats, stage=stage,
                            label_set=label_set, api_key=api_key, workers=workers, log=log,
                            tail=lambda: f", {stats['unparsed']} unreadable", lock=lock,
-                           estimates=[price if price is not None else estimate(sent[k], todo[k][1], request)
+                           estimates=[price if price is not None else estimate(sent[k], request)
                                       for k in jobs])
     skipped = set(stats["refused"]) | set(known)
     if stats["refused"] and not dry_run:        # the run had answers from this model: it was refused for itself
@@ -360,6 +367,23 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
         if usable(a) and (s_sha, q_sha) not in legacy:
             out[item] = a
     return out, stats
+
+
+def generate(conn, prompt, api_key, dry_run, stage="types:generate", label_set="", log=print):
+    """A generative answer to one prompt (a type proposal, a gap proposal, a scratch expansion), asked
+    through the chat asker like every chat question: the chat model (second.model), the same answer
+    store (keyed on the prompt and the model), the spend cap and ledger, an empty reply asked again. Its
+    own request size (GENERATE_REQUEST), so a long proposal is never cut. Returns the text; None on
+    a dry run with nothing stored; http.Transport when the request failed or was refused."""
+    mdl = model()
+    state, q = {"prompt": prompt}, {"type": "generate", "model": mdl}
+    got, st = ask(conn, [("g", state, q)], stage=stage, label_set=label_set, api_key=api_key,
+                       dry_run=dry_run, workers=1, log=log, mdl=mdl, request=GENERATE_REQUEST)
+    if "g" in got:
+        return got["g"]["text"]
+    if dry_run:
+        return None
+    raise http.Transport("; ".join(st["failures"][:1]) or "the provider refused it or gave no usable reply")
 
 
 def estimate_line(stage, stats):

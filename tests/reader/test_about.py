@@ -6,15 +6,7 @@ from wbg_portfolio.publish import views
 from wbg_portfolio.reader import about
 from wbg_portfolio.shared import control_panel, db
 
-import demo_seed
 from fixtures import query
-
-
-@pytest.fixture
-def demo(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
 
 
 def _same(a, b):
@@ -53,13 +45,7 @@ def test_the_page_reads_its_models_sectors_and_overlap_from_the_store(demo):
     assert p["no_document_found"] == p["cohort"] - p["with_document"] - p["not_approved"] - p["other_instrument"]
 
 
-def test_the_strength_marker_reads_the_published_band():
-    levels = about.strength_levels({"band.low": 0.5, "band.context": 0.8})
-    assert about.strength(0.85, levels)[0] == 3 and about.strength(0.8, levels)[0] == 3
-    assert about.strength(0.6, levels)[0] == 2 and about.strength(0.2, levels)[0] == 1
-    assert "0.80" in about.strength(0.9, levels)[1] and about.strength(None, levels) is None
-    moved = about.strength_levels({"band.low": 0.5, "band.context": 0.9})
-    assert about.strength(0.85, moved)[0] == 2                          # the marker moves with the panel
+
 
 
 def test_the_thresholds_are_the_ones_the_published_data_was_made_with(demo, monkeypatch):

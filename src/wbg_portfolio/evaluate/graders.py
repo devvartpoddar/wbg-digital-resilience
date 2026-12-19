@@ -1,9 +1,10 @@
 """Three grader models mark every item of an evaluation sample (docs/method/evaluation.md).
 
   grade(conn, data, seed, graders, api_key, ...)   asks what the store lacks, under --max-spend
-  answers(conn, data, seed, graders)              -> {item: {grader: fields}} read from the store, no call
+  answers(conn, data, seed, graders)              -> ({kind: [(item_id, row, {grader: fields})]}, left out) read from the
+                                                    store, no call
   truth(kind, by_grader)                          -> the truth rules, computed, never stored
-  export_for_person(data, seed, n) / read_person(conn, data, seed, path, graders)
+  export_agreement_sheet(data, seed, n) / read_agreement_sheet(conn, data, seed, path, graders)
 
 Each item is asked through the chat asker (src/wbg_portfolio/decide/chat.py), so every answer is stored once in
 <store>.answers under the grader, the item's state and the question, the ledger records what it cost, a
@@ -27,6 +28,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate import sample
+from wbg_portfolio.evaluate import draws
 from wbg_portfolio.evaluate.draws import uniform
 
 GRADERS = tuple(g for g in str(control_panel.require("evaluation.graders")).split("|") if g)
@@ -72,12 +74,9 @@ class _Questions:
     def _build(kind, name):
         if kind == "asset":
             return Q.grader_asset_question(*Q.asset_catalogue())
-        try:
-            labs, scale = Q.load(name)
-        except SystemExit:
+        if name not in labels.label_sets():         # the one case left out; any other load failure stops the run
             return None
-        if not labs:
-            return None
+        labs, scale = Q.load(name)
         lab = labs[0]
         if kind == "measure":
             return Q.grader_measure_question(lab, scale)
@@ -214,12 +213,6 @@ def answers(conn, data, seed, graders=GRADERS):
 
 # ------------------------------------------------------------------ the truth rules
 
-def counts(grade):
-    """Whether a 0-3 grade counts as right: the lowest grade the panel adds up (read.grades), the rule the
-    person-graded sheets read."""
-    return grade >= min(control_panel.grades())
-
-
 def _votes(values, yes, strict_yes, bad=()):
     n = len(values)
     if n < 2:
@@ -239,13 +232,13 @@ def truth(kind, by_grader):
     digital and general_aim are None (no truth) when fewer than two graders answered them."""
     vals = list(by_grader.values())
     if kind == "measure":
-        t = _votes([v["grade"] for v in vals], counts, lambda g: g == 3)
+        t = _votes([v["grade"] for v in vals], draws.counts_as_right, lambda g: g == 3)
         if t:
             # from the graders that answered the second request only; fewer than two: no truth (None),
             # never "not digital" or "not a general aim"
             dig = [v["digital"] for v in vals if isinstance(v.get("digital"), int) and not isinstance(v["digital"], bool)]
             aim = [v["general_aim"] for v in vals if v.get("general_aim") in ("yes", "no")]
-            t["digital"] = sum(1 for d in dig if counts(d)) >= 2 if len(dig) >= 2 else None
+            t["digital"] = sum(1 for d in dig if draws.counts_as_right(d)) >= 2 if len(dig) >= 2 else None
             t["general_aim"] = sum(1 for a in aim if a == "yes") >= 2 if len(aim) >= 2 else None
             t["grades"] = sorted(v["grade"] for v in vals)
         return t
@@ -267,20 +260,20 @@ def truth(kind, by_grader):
             "strict": sorted(t for t, n in c.items() if n == len(vals)), "readable": len(vals)}
 
 
-# ------------------------------------------------------------------ a person's grades
+# ------------------------------------------------------------------ the sheet the owner grades (kept as person.csv)
 
-PERSON_COLS = ["item_id", "region", "measure", "definition", "scale", "section", "component", "lead_in", "paragraph",
+AGREEMENT_COLS = ["item_id", "region", "measure", "definition", "scale", "section", "component", "lead_in", "paragraph",
                "grade", "digital", "general_aim", "note"]
 
 
-def person_path(data, seed):
+def agreement_sheet_path(data, seed):
     return os.path.join(sample.folder(data, seed), "person.csv")
 
 
-def export_for_person(data, seed, n=100, log=print):
+def export_agreement_sheet(data, seed, n=100, log=print):
     """n measure items across the regions (round robin, in hash order within a region) with blank grade
     columns and no model grade, for the owner to grade. Refuses to overwrite a file that may hold grades."""
-    path = person_path(data, seed)
+    path = agreement_sheet_path(data, seed)
     if os.path.exists(path):
         raise SystemExit(f"check grade: {path} exists and may hold grades; read it back with --read-person")
     rows = sample.read(data, seed, "measure")
@@ -301,14 +294,16 @@ def export_for_person(data, seed, n=100, log=print):
                     "scale": " / ".join(f"{i}: {g.replace('{name}', lab['name'])}" for i, g in enumerate(scale)),
                     "section": r.get("section", ""), "component": r.get("component", ""),
                     "lead_in": r.get("lead_in", ""), "paragraph": r.get("paragraph", "")})
-    files.write_csv(path, PERSON_COLS, out)
+    files.write_csv(path, AGREEMENT_COLS, out)
     log(f"check grade: {len(out)} item(s) for a person to grade -> {path} (fill grade 0-3, digital yes/no, "
         f"general_aim yes/no; leave a row blank to skip it)")
     return path
 
 
-def read_person(conn, data, seed, path, graders=GRADERS, log=print):
+def read_agreement_sheet(conn, data, seed, path, graders=GRADERS, log=print):
     """How the graders agree with a person's grades in the export file. Returns the figures."""
+    if not os.path.exists(path):
+        raise SystemExit(f"check grade: {path} does not exist; export the file with --export-for-person first")
     person = {r["item_id"]: r for r in files.read_csv(path) if (r.get("grade") or "").strip() != ""}
     got, _ = answers(conn, data, seed, graders)
     model = {i: by for i, _, by in got["measure"]}
@@ -323,20 +318,20 @@ def read_person(conn, data, seed, path, graders=GRADERS, log=print):
     res["items"] = len(rows)
     for gr in graders:
         pairs = [(g, by[gr]["grade"]) for _, g, _, by in rows if gr in by]
-        dig = [(d, "yes" if counts(by[gr].get("digital", -1)) else "no") for _, _, d, by in rows
+        dig = [(d, "yes" if draws.counts_as_right(by[gr].get("digital", -1)) else "no") for _, _, d, by in rows
                if gr in by and d in ("yes", "no") and "digital" in by[gr]]
         res["graders"][gr] = {
             "n": len(pairs), "exact": sum(a == b for a, b in pairs),
-            "lenient_agree": sum(counts(a) == counts(b) for a, b in pairs),
-            "more_generous": sum(not counts(a) and counts(b) for a, b in pairs),
-            "less_generous": sum(counts(a) and not counts(b) for a, b in pairs),
+            "lenient_agree": sum(draws.counts_as_right(a) == draws.counts_as_right(b) for a, b in pairs),
+            "more_generous": sum(not draws.counts_as_right(a) and draws.counts_as_right(b) for a, b in pairs),
+            "less_generous": sum(draws.counts_as_right(a) and not draws.counts_as_right(b) for a, b in pairs),
             "digital_n": len(dig), "digital_agree": sum(a == b for a, b in dig)}
     for _, g, _, by in rows:
         t = truth("measure", by)
         if t is None:
             res["truth"]["no truth"] += 1
         else:
-            res["truth"][("person right" if counts(g) else "person not right") + ", "
+            res["truth"][("person right" if draws.counts_as_right(g) else "person not right") + ", "
                          + ("graders right" if t["lenient"] else "graders not right")] += 1
     log(f"check grade: {res['items']} item(s) graded by a person in {path}")
     for gr, x in res["graders"].items():

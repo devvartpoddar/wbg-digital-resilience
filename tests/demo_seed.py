@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""An invented dataset, published into its own Postgres schema, to build and try the dashboard on.
+"""Exception to one-file-one-place: this is both the demo command (named in docs/method/dashboards.md) and the dataset many tests import as a fixture, so it stays in tests/ rather than move every importer and the document.
+
+An invented dataset, published into its own Postgres schema, to build and try the dashboard on.
 
   WBG_PG="postgresql:///work?host=/tmp" python3 tests/demo_seed.py --schema wbg_demo
 

@@ -4,7 +4,7 @@
 The generated part of a plan is always the same five sections (WORKS, GOODS, NON
 CONSULTING SERVICES, CONSULTING FIRMS, INDIVIDUAL CONSULTANTS) with fixed English
 column headings, so the tables are located exactly and the borrower's narrative
-around them is ignored. A rendition either keeps column gutters (fetch_procurement
+around them is ignored. A rendition either keeps column gutters (plan_rows.py
 reads those rows by their closed value sets) or is collapsed, one cell per line
 (read here, as a token stream). The vocabularies are in procurement_vocab.json.
 """
@@ -222,15 +222,13 @@ def _atoms(band):
                 yield "text", piece
 
 
-def read_collapsed_table(table, has_estimated=None):
+def read_collapsed_table(table):
     """Rows out of a rendition that threw its column positions away."""
-    if has_estimated is None:
-        # Presence, not position. solve_columns orders the headings by x and a collapsed
-        # band has no meaningful x - every label sits at the left margin on its own line -
-        # so the increasing-x constraint there rejects almost every column and would report
-        # the Estimated Amount heading missing on a table that prints it.
-        band = "\n".join(table.header)
-        has_estimated = bool(_label_positions([band], "Estimated Amount (US$)"))
+    # Presence, not position. solve_columns orders the headings by x and a collapsed
+    # band has no meaningful x - every label sits at the left margin on its own line -
+    # so the increasing-x constraint there rejects almost every column and would report
+    # the Estimated Amount heading missing on a table that prints it.
+    has_estimated = has_column(table, ESTIMATED_LABEL)
 
     bands, cur = [], None
     for line in table.data:
@@ -253,7 +251,6 @@ def read_collapsed_table(table, has_estimated=None):
         amounts = [i for i, (k, _) in enumerate(stream) if k == "amount"]
         row = {"section": table.section, "estimated_amount": "", "actual_amount": "",
                "status_raw": "", "loan": "", "dates": [], "block": "\n".join(band)}
-        row["interleaved"] = interleaved
         if amounts and not interleaved:
             values = [stream[i][1] for i in amounts[:2]]
             if has_estimated and len(values) >= 2:

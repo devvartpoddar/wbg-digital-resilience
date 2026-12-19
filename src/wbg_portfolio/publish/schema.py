@@ -10,17 +10,23 @@ rules:
     was_, ids as <thing>_id with the same name on both sides of a join;
   - real types: date, timestamptz, numeric, boolean, integer, text[] for a
     pipe-joined list; never a date or a flag as text;
-  - a PRIMARY KEY on every table and a FOREIGN KEY on every join column
-    (declared NOT VALID: an orphan row is reported by the defect counts, not fatal);
+  - a PRIMARY KEY on every table that has one (views.finish adds it after the load and stops, naming the
+    table and a duplicate, when it cannot); no FOREIGN KEY is declared: an orphan row is reported by the
+    defect counts;
   - COMMENT ON every table and every column a reader could misread;
   - everything a dashboard reads lives in one schema, wbg; the record
     (answers, grades, fits, spend) lives in wbg_store (src/wbg_portfolio/shared/db.py) and is
     never dropped. loads, data_release and paragraph_projects are
     bookkeeping.
 
-Every wbg table is recreated on load or publish, so nothing here survives
-unless the loader applies it.
+Every wbg table is recreated on load or publish, so nothing here survives unless the loader applies it;
+measure_quality is the exception: it is changed in place (tables.replace_quality), because views read it.
 """
+from wbg_portfolio.shared.selection import COHORT_SETS
+
+# The cohort's sets with what each holds, as the cohort_set column's comment reads them (shared/selection.py).
+_SET_ITEMS = [f"{key} ({what})" for key, (_, what) in COHORT_SETS.items()]
+_SETS = f"{', '.join(_SET_ITEMS[:-1])} or {_SET_ITEMS[-1]}"
 
 
 # Column renames applied to every table (csv name -> column name).
@@ -144,7 +150,7 @@ def rename(table, csv_name):
 
 # ---------------------------------------------------------------- the tables
 #
-# schema, primary key, foreign keys [(column, table, column)], comments.
+# primary key and comments (a table's columns and types come from the names above).
 # Table names are the ones a person sees; the loader maps its sources to them.
 
 PROBABILITY_GRADES = {
@@ -159,11 +165,11 @@ PROBABILITY_GRADES = {
 
 TABLES = {
     "projects": dict(
-        key=("project_id",), foreign=[],
+        key=("project_id",),
         comment="One row per cohort project: the projects interface record plus the managing "
                 "unit read from its most recent appraisal document.",
         columns={
-            "cohort_set": "Which hand-kept set of the cohort the project is in, the first that applies: digital (its object is a digital asset), digital_contributor (a digital asset contributes to another sector's object) or sectoral (an investment project of a sector read in full, whatever it says about digital). The filter every report should carry.",
+            "cohort_set": "Which hand-kept set of the cohort the project is in, the first that applies: " + _SETS + ". The filter every report should carry.",
             "sector": "The sector lists the project came from, joined by |: energy, education, health, urban. Blank for a digital or digital contributor project on no sector list.",
             "in_projects_interface": "Whether the projects interface had a record for this id.",
             "commitment_usd_millions": "Total commitment, US$ millions, from the projects interface: its v3 form where it gives one, else v2. Not always the current Bank financing: the two forms can disagree, and v3 can show a cancelled amount. See the two columns below.",
@@ -180,7 +186,7 @@ TABLES = {
             "managing_unit_as_of_date": "That document's disclosure date.",
         }),
     "documents": dict(
-        key=("document_id",), foreign=[],
+        key=("document_id",),
         comment="One appraisal document (Project Appraisal Document or Project Paper) fetched "
                 "as PDF; project_ids lists every operation it belongs to.",
         columns={
@@ -196,7 +202,6 @@ TABLES = {
         }),
     "paragraphs": dict(
         key=("paragraph_id",),
-        foreign=[("document_id", "documents", "document_id")],
         comment="One cleaned unit of a document (a paragraph, heading, table row or footnote) "
                 "with its text and the component heading it sits under.",
         columns={
@@ -227,8 +232,6 @@ TABLES = {
         }),
     "search_units": dict(
         key=("unit_id",),
-        foreign=[("paragraph_id", "paragraphs", "paragraph_id"),
-                 ("document_id", "documents", "document_id")],
         comment="One unit the search embeds and scores: a sentence, a whole footnote or a prose "
                 "table row, with its text and the list lead-in it is read with. Every "
                 "unit_id elsewhere points here.",
@@ -247,7 +250,6 @@ TABLES = {
         }),
     "components": dict(
         key=("component_id",),
-        foreign=[("document_id", "documents", "document_id")],
         comment="One component or sub-component as one document states it, with its cost; the "
                 "most recent document's list is the project's current one.",
         columns={
@@ -265,8 +267,6 @@ TABLES = {
         }),
     "packages": dict(
         key=("package_id",),
-        foreign=[("project_id", "projects", "project_id"),
-                 ("component_document_id", "documents", "document_id")],
         comment="One procurement-plan package, as its newest plan version states it. A planned "
                 "date already past is what the plan records, not evidence of delay.",
         columns={
@@ -299,7 +299,7 @@ TABLES = {
             "planned_date": "What the plan records.",
             "revised_date": "The revised date the plan records.",
             "estimated_amount_usd": "The plan's estimated amount; see amount_source. US$ when currency is USD.",
-            "amount_source": "plan (the Estimated Amount cell), description (a figure inside the description) or plan_pdf (neither of those; the plan PDF's Estimated Amount column).",
+            "amount_source": "plan (the Estimated Amount cell) or plan_pdf (that cell is blank; the plan PDF's Estimated Amount column). A figure inside the description is never used.",
             "actual_amount_usd": "The plan's actual amount, newest version; a blank stays blank and a zero stays zero.",
             "plan_document_id": "The newest plan version that lists the package.",
             "plan_disclosure_date": "That plan's disclosure date.",
@@ -307,8 +307,6 @@ TABLES = {
         }),
     "notices": dict(
         key=("notice_id",),
-        foreign=[("project_id", "projects", "project_id"),
-                 ("package_id", "packages", "package_id")],
         comment="One procurement notice from the notices interface, linked to its plan package "
                 "where the borrower reference identifies one.",
         columns={
@@ -321,8 +319,6 @@ TABLES = {
         }),
     "awards": dict(
         key=("award_id",),
-        foreign=[("project_id", "projects", "project_id"),
-                 ("package_id", "packages", "package_id")],
         comment="One signed contract from the contract awards interface, linked to its plan "
                 "package where the borrower reference identifies one.",
         columns={
@@ -337,13 +333,11 @@ TABLES = {
         }),
     "paragraph_projects": dict(
         key=("paragraph_id", "project_id"),
-        foreign=[("paragraph_id", "paragraphs", "paragraph_id"),
-                 ("project_id", "projects", "project_id")],
         comment="Pipeline bookkeeping: one row per paragraph and project, unpacked from "
                 "paragraphs.project_ids so a paragraph joins its project by key.",
         columns={}),
     "labels": dict(
-        key=("label_set", "label_id"), foreign=[],
+        key=("label_set", "label_id"),
         comment="One label of one label set: the assets (inputs/taxonomy) and each measure "
                 "set (analysis/labels), with its definition.",
         columns={
@@ -358,7 +352,6 @@ TABLES = {
         }),
     "search_paragraphs": dict(
         key=("label_set", "label_id", "paragraph_id"),
-        foreign=[("paragraph_id", "paragraphs", "paragraph_id")],
         comment="One paragraph per label with its best-scoring search unit: where the search "
                 "says the label is talked about. No cut-off is applied.",
         columns={
@@ -372,7 +365,6 @@ TABLES = {
         }),
     "paragraph_grades": dict(
         key=("label_set", "label_id", "unit_id"),
-        foreign=[("paragraph_id", "paragraphs", "paragraph_id")],
         comment="The asset map: one row per sentence and asset with the decision model's "
                 "probability of each grade (0 not about it, 1 background, 2 supported, "
                 "3 financed) and the posterior probability of grades 2 and 3. Which asset a "
@@ -382,12 +374,10 @@ TABLES = {
             "was_asked": "False when the skip rule's gate (the asset's fitted gate, else the control panel's asset.gate_cosine) kept the question from being asked of this sentence; the grades are then NULL.",
             "best_cosine": "The sentence's cosine against the asset's phrases.",
             "route": "Why the asset's question was asked: embedding (the cosine reached the gate), pattern (a word pattern of the asset matched), both, or feedback (a relevance-feedback round below the gate); NULL when not asked.",
-            "round": "0 for the first pass; 1 and up for the feedback round that asked it.",
+            "feedback_round": "0 for the first pass; 1 and up for the feedback round that asked it.",
         })),
     "measure_findings": dict(
         key=("label_set", "label_id", "unit_id"),
-        foreign=[("unit_id", "search_units", "unit_id"),
-                 ("paragraph_id", "paragraphs", "paragraph_id")],
         comment="One unit seen by a measure run: the decision model's answer (the probability "
                 "of each grade: 0 not described, 1 background, 2 the project may finance it, 3 it explicitly "
                 "does), the probability of grades 2 and 3 every decision reads, whether it "
@@ -396,15 +386,12 @@ TABLES = {
         columns=dict(PROBABILITY_GRADES, **{
             "route": "pattern, embedding, both, or feedback (found by a relevance-feedback round).",
             "feedback_round": "0 for the candidate pool; 1 and up for relevance-feedback rounds.",
-            "embedding_rank": "Rank for the label by best cosine (round 0) or by closeness to the feedback query.",
             "embedding_score": "Best cosine over the label's queries, or to the feedback query.",
             "matched_patterns": "Pattern ids that matched.",
             "firmness": "activity, outcome or none, from wording lists.",
             "was_sent_to_model": "False when a gate kept the unit from being graded.",
             "is_committed": "Kept: the sentence passes the measure rule (passes_measure_rule) and is digital (is_digital). This is what every table, view, download and count of commitments reads.",
             "passes_measure_rule": "The band rule alone: a first-pass score of band.low or more, with both second looks present, the mean of the first score and the context score at band.context or more and the chat grade at band.second_grade or more (control panel inputs/config/control_panel.csv, band.*). True for a sentence that is not digital too; those are listed in not_digital_findings and are not kept.",
-            "paragraph_best_asset_id": "For a sentence whose own best asset is under the control panel's asset.floor: the asset with the highest sum of its own score and the earlier sentences' scores in its paragraph, each weighted by asset.decay per sentence back; empty otherwise.",
-            "paragraph_best_asset_probability": "That decayed sum (at most 1).",
             "unit_best_asset_id": "The sentence asset map's best asset for the sentence itself.",
             "unit_best_asset_probability": "Its probability (grades 2 and 3, through the asset's probability layer when fitted).",
             "asset_ids_above_threshold": "The sentence's own assets at the control panel's asset.floor, best first (every one with asset.multiple, else the best).",
@@ -418,7 +405,6 @@ TABLES = {
             "is_digital": "True when the digital question (the sentence with its paragraph beside it, asked once whatever the measure) scores digital.floor or more. A sentence is kept (is_committed) only when this is true.",
             "digital_p": "The digital question's score: P(2)+P(3) on the taxonomy's 0-3 scale (how far the sentence, read with its paragraph, is about a digital technology); empty when not asked. It is asked of every sentence with a first-pass score of band.ask_low or more for some measure.",
             "instrument": "investment or policy, the chat model's reading of the kept sentence (flags.csv, policy); empty when not asked yet. Policy is not an asset, but a policy sentence can be about an asset and then carries it.",
-            "model_cost_usd": "What the stored answers for this unit cost, US$.",
             "type_ids_above_threshold": "The unit's types (one fit question per type in analysis/labels/<set>_types.csv: yes, unsure or no): every type whose P(yes), through the types' layer once fitted, reaches the control panel's floor.types (the likeliest only without types.multiple); empty when none does or no list exists yet.",
             "best_type_id": "The likeliest type.",
             "best_type_probability": "Its probability.",
@@ -429,7 +415,7 @@ TABLES = {
             "text": "The unit's text with its list lead-in.",
         })),
     "measure_types": dict(
-        key=("label_set", "label_id", "type_id"), foreign=[],
+        key=("label_set", "label_id", "type_id"),
         comment="A measure's types: the list a person wrote in analysis/labels/<set>_types.csv, or, where "
                 "there is none, the list the chat model proposed from the kept sentences "
                 "(data/types/<set>_types.csv), used as soon as it is stored; no person approves it first. "
@@ -443,7 +429,7 @@ TABLES = {
                  "merged_from": "Type ids the file merges into this one (merge_into), "
                                 "pipe-separated; their yes answers count as this type's."}),
     "asset_subtypes": dict(
-        key=("asset_id", "subtype_id"), foreign=[],
+        key=("asset_id", "subtype_id"),
         comment="The types of each asset (inputs/taxonomy/assets_subtypes.csv, kept by a person), "
                 "one row per asset and type with its name and definition, so unit_assets.subtype_id "
                 "can be read by name. Inactive types are listed too, marked.",
@@ -454,7 +440,7 @@ TABLES = {
                  "is_active": "Whether the type is offered to the chat model.",
                  "version": "The hand-kept version of the row."}),
     "flags": dict(
-        key=("flag_id",), foreign=[],
+        key=("flag_id",),
         comment="The two flags of a sentence, whatever its measure (inputs/taxonomy/flags.csv, kept by "
                 "a person): digital, graded 0-3 by the decision model (how far the sentence is about a "
                 "digital technology; it counts at digital.floor), and policy, investment or policy "
@@ -464,7 +450,7 @@ TABLES = {
                  "definition": "The definition the model was given.",
                  "version": "The hand-kept version of the row."}),
     "measure_quality": dict(
-        key=("label_set", "question_sha256", "sheet"), foreign=[],
+        key=("label_set", "question_sha256", "sheet"),
         comment="How well the pipeline decides a measure, against a sheet a person graded "
                 "(./wbg_portfolio check evaluate): one row per measure, exact question wording "
                 "and kind of sheet, the latest evaluation. Precision and recall are of the "
@@ -491,7 +477,7 @@ TABLES = {
                            "pipeline counts (within the graded pool).",
                  "report_path": "The evaluation report under data/reports/."}),
     "label_queries": dict(
-        key=("label_set", "label_id", "query_id"), foreign=[],
+        key=("label_set", "label_id", "query_id"),
         comment="A copy of each set's search phrases (<set>_queries.csv, kept by a person): "
                 "the sentences the search ranks units against. Inactive rows are kept.",
         columns={"query_id": "The phrase's id.", "query": "The phrase.",
@@ -499,7 +485,7 @@ TABLES = {
                  "version": "The label's version (its set file's version column).",
                  "file_sha256": "SHA-256 of the file the row was copied from."}),
     "label_patterns": dict(
-        key=("label_set", "label_id", "pattern_id"), foreign=[],
+        key=("label_set", "label_id", "pattern_id"),
         comment="A copy of each set's word patterns (<set>_patterns.csv, kept by a person): "
                 "regular expressions that add units to a measure's pool. Inactive rows are "
                 "kept.",
@@ -509,7 +495,7 @@ TABLES = {
                  "version": "The label's version (its set file's version column).",
                  "file_sha256": "SHA-256 of the file the row was copied from."}),
     "label_scale": dict(
-        key=("label_set", "label_id", "grade"), foreign=[],
+        key=("label_set", "label_id", "grade"),
         comment="A copy of the grade scale each set uses (analysis/labels/scale.csv, kept by a person), one row "
                 "per label and grade with the label's name filled in: the grades the decision "
                 "model chooses among.",
@@ -519,8 +505,6 @@ TABLES = {
                  "file_sha256": "SHA-256 of the file the row was copied from."}),
     "package_assets": dict(
         key=("package_id", "label_id"),
-        foreign=[("package_id", "packages", "package_id"),
-                 ("project_id", "projects", "project_id")],
         comment="Which digital asset a procurement package is for: one row per package and "
                 "asset asked (its best few by cosine over the asset taxonomy's phrases), with the "
                 "decision model's score (how far the package is for the asset, P(grades 2, 3)) and "
@@ -539,8 +523,6 @@ TABLES = {
         }),
     "unit_assets": dict(
         key=("unit_id", "asset_rank"),
-        foreign=[("unit_id", "search_units", "unit_id"),
-                 ("paragraph_id", "paragraphs", "paragraph_id")],
         comment="The assets of every sentence the search reads, one row per asset (asset_rank "
                 "1 the best; with asset.multiple every asset at its floor; rank 0 a sentence "
                 "with none), decided as the measure stage "
@@ -561,9 +543,6 @@ TABLES = {
                  "second_look_asset_id": "The assets the chat model named for this sentence (asset.ask_high: asked also where the first pass has an asset), joined by |, in the order it named them; empty where it was not asked or named none. Read it against asset_id to measure how often the two agree; it decides nothing where the first pass has an asset."}),
     "commitment_package_links": dict(
         key=("label_set", "unit_id", "package_id"),
-        foreign=[("package_id", "packages", "package_id"),
-                 ("unit_id", "search_units", "unit_id"),
-                 ("project_id", "projects", "project_id")],
         comment="Which procurement packages a kept sentence is linked to, and how firmly: one row per "
                 "sentence, measure and package of the same project. strength strong: the package, asked "
                 "on its own, is about the sentence's measure (strong_p reaches link.strong_yes). strength "
@@ -591,7 +570,6 @@ TABLES = {
         }),
     "commitments": dict(
         key=("commitment_id",),
-        foreign=[("project_id", "projects", "project_id")],
         comment="The commitments: the kept sentences of a project and measure grouped by what they commit to, "
                 "with no model call (src/wbg_portfolio/decide/commitments.py commitment_rows). An investment sentence "
                 "belongs to one commitment per asset type it has (asset_id and subtype_id; a sentence with "
@@ -611,7 +589,7 @@ TABLES = {
             "paragraph_id": "The paragraph, for a commitment keyed on paragraph.",
             "commitment_label": "A plain name: the asset and its type, the measure type, or 'Sentences of one paragraph'.",
             "type_ids": "Tags: every measure type of its sentences.",
-            "sentences": "Its kept sentences (distinct units).",
+            "sentences": "Its kept sentences, counted as distinct units: a word-for-word copy in another document counts again (wbg.commitment_summary.sentences counts distinct wordings, so it can be smaller).",
             "paragraphs": "The paragraphs they sit in.",
             "documents": "The documents they come from.",
             "components": "The component numbers its sentences sit under.",
@@ -622,21 +600,20 @@ TABLES = {
         }),
     "commitment_members": dict(
         key=("commitment_id", "unit_id"),
-        foreign=[("unit_id", "search_units", "unit_id"), ("project_id", "projects", "project_id")],
         comment="The sentences of each commitment: one row per commitment and kept sentence.",
         columns={"unit_id": "A kept sentence of the commitment."}),
     "sentence_vectors": dict(
-        key=("unit_id",), foreign=[("unit_id", "search_units", "unit_id")],
+        key=("unit_id",),
         comment="Pipeline bookkeeping: one embedding per search unit (3,072 dimensions), used "
                 "by wbg.similar_units() and wbg.similar_projects().",
         columns={}),
     "data_release": dict(
-        key=("release_id",), foreign=[],
+        key=("release_id",),
         comment="Pipeline bookkeeping: the single release this database holds, and when each "
                 "kind of record was last fetched. wbg.data_as_of shows it.",
         columns={}),
     "loads": dict(
-        key=None, foreign=[],
+        key=None,
         comment="Pipeline bookkeeping: one row per table load, with the source file's SHA-256 "
                 "(an unchanged source is not reloaded).",
         columns={}),

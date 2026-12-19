@@ -4,7 +4,7 @@ the tagger that walks a document's blocks and gives each paragraph the component
 component a paragraph sits under, and the component numbers it names."""
 import re
 
-from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, ROMAN, normal_number, number_key
+from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, ROMAN_NUMBER, normal_number, number_key
 
 
 COMP_WORD = r"(?:Component|Composante|Componente|Komponen)"
@@ -39,7 +39,7 @@ def real_number(m):
     if m is None:
         return None
     n = m.group(1)
-    return m if n.isdigit() or len(n) == 1 or ROMAN.match(n) else None
+    return m if n.isdigit() or len(n) == 1 or ROMAN_NUMBER.match(n) else None
 
 
 def comp_match(text):
@@ -64,7 +64,10 @@ def sub_bare_match(text):
 
 
 COST_IN_TEXT = re.compile(
-    r"\(\s*(?:US\$|USD|\$|EUR|€|SDR)\s*([\d.,]+)\s*(million|m|billion)?", re.I)
+    r"\(\s*(?P<currency>US\$|USD|\$|EUR|€|SDR)\s*(?P<amount>[\d.,]+)\s*(?P<unit>million|m|billion)?", re.I)
+# A heading or run-in title of at most this many words is a title; a longer paragraph only opens
+# a component when it runs in under a title (the rule itself, not a setting).
+SHORT_WORDS = 30
 _SEP = r"\s*(?:,|and|&|et|e|y|or|to|-|–)\s*"
 _LID = r"(?-i:[A-Z])(?:\.?\d{1,2})?(?![A-Za-z\d])"
 MENTION = re.compile(
@@ -126,7 +129,7 @@ def document_letters(units):
     for text, block in units:
         if block not in TAGGED_BLOCKS:
             continue
-        short = len(text.split()) <= 30
+        short = len(text.split()) <= SHORT_WORDS
         if not short and block in ("narrative", "annex"):
             head = RUN_IN_NUMBER.sub("", text, count=1)
             for m in (sub_word_match(head[:200]), real_number(run_in_match(head))):
@@ -201,7 +204,7 @@ class Tagger:
             self._close()
         if block not in TAGGED_BLOCKS:
             return "", ""
-        short = len(text.split()) <= 30
+        short = len(text.split()) <= SHORT_WORDS
         # A run-in title opening a long numbered paragraph: '31. Subcomponent 2.2: Data
         # centre. This subcomponent will finance ...'.
         if not short and block in ("narrative", "annex"):

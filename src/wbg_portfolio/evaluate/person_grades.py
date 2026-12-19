@@ -11,7 +11,7 @@ from collections import defaultdict
 
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate import draws
-from wbg_portfolio.shared import control_panel, db, labels
+from wbg_portfolio.shared import db, labels
 from wbg_portfolio.shared.paths import where
 from wbg_portfolio.shared.dates import utc_stamp
 
@@ -63,7 +63,6 @@ def grade_rows(tasks, fills, source, grader_default=""):
         by_block[t["block"]].append(t)
     rows = []
     now = utc_stamp()
-    lo = min(control_panel.grades())
     qsha = {}
 
     def q_of(kind, label_set, label_id):
@@ -97,7 +96,7 @@ def grade_rows(tasks, fills, source, grader_default=""):
                 rows.append(row(t, "measure", t["label_set"], t["label_id"], g))
             elif t["kind"] == "type":
                 parent = measures.get(t["label_set"])
-                if parent and parent[0] >= lo:
+                if parent and draws.counts_as_right(parent[0]):
                     rows.append(row(t, "type", t["label_set"], t["label_id"], g))
             elif t["kind"] in ("asset", "package_asset"):
                 rows.append(row(t, t["kind"], t["label_set"], t["label_id"], g))
@@ -165,15 +164,14 @@ def spotcheck(data, seed, fills_path, out_path):
     return out_path
 
 
-# ---------------------------------------------------------------- legacy import
+# ---------------------------------------------------------------- import of the file sheets
 
-def import_legacy(conn, data, log=print):
+def import_file_grades(conn, data, log=print):
     """The grades of the file-based sheets (data/labels/*_units.csv,
     package_assets.csv) into the store, once."""
     import glob
     rows = []
     now = utc_stamp()
-    lo = min(control_panel.grades())
     for path in sorted(glob.glob(where(data, "labels", "*_units.csv"))):
         name = os.path.basename(path)[:-len("_units.csv")]
         types = {t["type_id"] for t in labels.load_types(name)} if name != Q.ASSETS else set()
@@ -187,13 +185,13 @@ def import_legacy(conn, data, log=print):
                         "stratum": r.get("stratum", ""), "weight": float(r.get("weight") or 1.0),
                         "note": "", "graded_at": r.get("graded_on") or now}
                 if (r.get("stratum") or "").endswith("outside"):
-                    if int(r["grade"]) >= lo:
+                    if draws.counts_as_right(r["grade"]):
                         rows.append(dict(base, kind="other", label_set=name, label_id="", grade="yes"))
                     continue
                 rows.append(dict(base, kind="asset" if name == Q.ASSETS else "measure", label_set=name,
                                  label_id=r["label_id"], grade=r["grade"]))
                 t = (r.get("type") or "").strip()
-                if t and int(r["grade"]) >= lo and types:
+                if t and draws.counts_as_right(r["grade"]) and types:
                     yes = set(t.split("|")) - {"", "none"}
                     for tid in sorted(types):
                         rows.append(dict(base, kind="type", label_set=name, label_id=tid,

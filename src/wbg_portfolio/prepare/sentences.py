@@ -29,11 +29,11 @@ BOUNDARY = re.compile(r"[.!?][\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9])")
 # whitespace, so 'U.S.', 'e.g.' and '3.2' are not markers, and a capital is never one ('J.
 # Smith'). The bare forms count only where a list can open: the start of a line or sentence,
 # or after ':' or ';'.
-ROMAN = r"(?:xx|x?(?:ix|iv|v?i{1,3}|v)|x)"
-MARK = rf"(?:[a-z]|{ROMAN}|\d{{1,2}})"
+LIST_NUMERAL = r"(?:xx|x?(?:ix|iv|v?i{1,3}|v)|x)"
+MARK = rf"(?:[a-z]|{LIST_NUMERAL}|\d{{1,2}})"
 PAREN_MARKER = rf"\((?:{MARK})\)"             # (a) (iv) (1)
 CLOSE_MARKER = rf"(?:{MARK})\)"               # a) iv) 1)
-DOT_MARKER = rf"(?:[a-z]|{ROMAN})\."          # a. ii.   (never '1.')
+DOT_MARKER = rf"(?:[a-z]|{LIST_NUMERAL})\."          # a. ii.   (never '1.')
 MARKER = rf"(?:{PAREN_MARKER}|{CLOSE_MARKER}|{DOT_MARKER})"
 # A sentence or line opening with a marker is a list item: the one definition, used here and
 # by units.lead_ins.
@@ -51,6 +51,7 @@ SEQ_BOUNDARY = re.compile(rf"[,.](?:\s+(?:and|or))?\s+(?=(?:{PAREN_MARKER}|{CLOS
 OPEN_MARKER = re.compile(rf"(?<!\S){PAREN_MARKER}\s")
 MARKER_VALUE = re.compile(rf"\(?({MARK})[.)]")
 FIRST_MARKERS = {"a", "i", "1"}
+# A list of more than twenty items is not printed in the documents, so markers stop at xx.
 ROMAN_SEQ = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii",
              "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "xix", "xx"]
 WORD_BEFORE = re.compile(r"([A-Za-z][A-Za-z.]*)$")

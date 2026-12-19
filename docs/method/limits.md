@@ -17,7 +17,7 @@ Part of the method (`docs/methodology.md` is the index). Measured results and tr
 - **Status is a fact at a date.** `status_as_of` is the date of the plan or contract that stated it, not today. A package whose newest plan prints no status stays `unknown` unless a signed contract matches it.
 - **Only Investment Project Financing.** Policy loans and results programmes are not fetched, by choice, and the commitments views count only IPF operations.
 - **Section headings in title case are not read.** A paper whose sections read "II. Project Description" rather than "II. PROJECT DESCRIPTION" is filed wholly as front matter and yields no unit.
-- **Short activities are dropped**: a unit under five words and a sentence whose words, counted without digits, fall under four.
+- **Short activities are dropped**: a unit under `units.min_words` and a sentence whose words, counted without digits, fall under `sentences.min_words`.
 - **Copies ignore digits**: two sentences differing only in figures or component numbers are one text, searched through the first.
 - **The skip rule sees only graded yes some earlier step found.** A fitted gate can rise above sentences no person has seen; the elusion draw is what looks below it.
 - **Spanish and French sentences are searched and asked against English definitions**; how well they are read is unmeasured.

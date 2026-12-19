@@ -4,11 +4,14 @@ checksum that lets an unchanged table be skipped (docs/method/postgres.md)."""
 import contextlib, re
 
 from wbg_portfolio.publish import schema as S
-from wbg_portfolio.shared import db
+from wbg_portfolio.shared import control_panel, db
 from wbg_portfolio.shared.dates import utc_stamp
 
 
-LOCK_TIMEOUT = "2min"
+# Tables the pipeline itself makes in its own schema: a schema holding tables but none of these is
+# somebody else's, and a publish drops tables.
+MARKER_TABLES = ("loads", "scores")
+SYSTEM_SCHEMAS = ("public", "information_schema")
 
 
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -25,6 +28,25 @@ def ident(table):
 
 def now():
     return utc_stamp()
+
+
+# ---------------------------------------------------------------- the schema it may drop in
+
+def refuse_foreign_schema(conn):
+    """Stop (SystemExit) unless the schema a publish drops tables in is one this pipeline made: never
+    public or a system schema, and an existing schema must hold the pipeline's own marker table
+    (MARKER_TABLES). A new or empty schema is ours to fill. (The store is refused in shared/db.py.)"""
+    schema = db.SCHEMA
+    if schema in SYSTEM_SCHEMAS or schema.startswith("pg_"):
+        raise SystemExit(f"WBG_SCHEMA={schema} is a system schema; a publish drops tables in its schema, "
+                         "so it is refused. Choose another name, for example WBG_SCHEMA=wbg_v2.")
+    held = {name for (name,) in conn.execute(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = %s AND c.relkind IN ('r', 'p', 'v', 'm')", (schema,))}
+    if held and not held & set(MARKER_TABLES):
+        raise SystemExit(f"WBG_SCHEMA={schema} holds {len(held)} table(s) or view(s) but none of this "
+                         f"pipeline's own ({', '.join(MARKER_TABLES)}); a publish drops tables in its schema, "
+                         "so it is refused. Choose a schema this pipeline made, or a new name.")
 
 
 # ---------------------------------------------------------------- locks
@@ -46,15 +68,16 @@ def report_lock_wait(conn, log=print):
 
 @contextlib.contextmanager
 def transaction(conn):
-    """One transaction with LOCK_TIMEOUT: a load behind a reader never hangs
+    """One transaction with the panel's publish.lock_timeout: a load behind a reader never hangs
     silently; it rolls back, says who holds the lock and exits non-zero."""
     import psycopg.errors as pg_errors
+    timeout = str(control_panel.require("publish.lock_timeout"))
     try:
         with conn.transaction():
-            conn.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
+            conn.execute("SELECT set_config('lock_timeout', %s, true)", (timeout,))
             yield conn
     except pg_errors.LockNotAvailable:
-        print(f"load: no lock within {LOCK_TIMEOUT}; nothing was written. Who holds one:")
+        print(f"load: no lock within {timeout}; nothing was written. Who holds one:")
         report_lock_wait(conn)
         raise SystemExit(1)
 
@@ -89,9 +112,20 @@ def convert(name, value, bad, kind):
     return value
 
 
+def refuse_unparseable(table, bad):
+    """Stop the load when a column held values its type cannot read: loaded, they would be NULL, and a
+    NULL date or amount reads as "not given" on every page. bad is load_rows' {column: count}."""
+    if bad:
+        raise SystemExit(f"load: {table} has values that do not parse as their column's type ("
+                         + ", ".join(f"{k}: {v:,}" for k, v in sorted(bad.items()))
+                         + "); fix the stage that writes them, then load again")
+
+
 def create_table(conn, table, cols, types=None):
     """CREATE (dropping what was there) with the schema's names and types.
-    Returns the column names."""
+    Returns the column names and types."""
+    if db.exists(conn, ident(table)):
+        refuse_foreign_schema(conn)           # only a table that is there is dropped
     types = types or {}
     names = [S.rename(table, c) for c in cols]
     kinds = [types.get(c) or S.col_type(n) for c, n in zip(cols, names)]
@@ -131,4 +165,4 @@ def load_rows(conn, table, cols, rows, source_sha, types=None, after=(), recreat
 def last_sha(conn, table):
     row = conn.execute(f"SELECT source_sha256 FROM {loads()} WHERE table_name = %s "
                        "ORDER BY loaded_at DESC LIMIT 1", (table,)).fetchone()
-    return row[0] if row and (not row[0] or db.exists(conn, ident(table)) or table == "views") else None
+    return row[0] if row and (not row[0] or db.exists(conn, ident(table))) else None

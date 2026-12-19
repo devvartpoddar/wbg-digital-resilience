@@ -12,11 +12,8 @@ import pandas as pd
 from shiny import ui as cui
 
 from wbg_portfolio.reader import counts, lists
-from wbg_portfolio.web import format
+from wbg_portfolio.web import display, format
 
-# A window narrower than this (a phone) puts each bar's label above it and the investment and policy marks
-# under it, so the bar keeps its length (look.CSS and look.SCRIPT use the same width).
-NARROW = 576
 BASE_WORDS = {"country": "{noun} read here", "project": "projects", "asset": "projects with this asset",
               "measure": "projects with this measure"}
 
@@ -80,7 +77,7 @@ class Count:
     def empty(self, what="commitments"):
         """What an empty chart says: what is empty and why."""
         among = f"{self.instrument} " if self.instrument else ""
-        return cui.p(f"No {among}{what} of this group among the {self.cohort_noun} under the filters set now.",
+        return cui.p(f"No {among}{what} of this family among the {self.cohort_noun} under the filters set now.",
                      class_="wbg-bar-note")
 
 
@@ -106,7 +103,7 @@ def bar_chart(view, df, col, *, where=None, of=None, label=lambda v: v, go=None,
     """Bars as rows, one per value of col, in the view's unit. A click opens the commitments behind the bar in
     the side panel; with go (a lens), a click on the name opens that country, project, asset or measure.
     split: investment and policy beside each count. order: the values to show, in order, zero where none.
-    narrow: the window is a phone's (below NARROW), so the count keeps little room beside the bar."""
+    narrow: the window is a phone's (below display.NARROW), so the count keeps little room beside the bar."""
     if df.empty:
         return view.empty()
     c = view.tally(df, col, of=of)
@@ -131,13 +128,13 @@ def bar_chart(view, df, col, *, where=None, of=None, label=lambda v: v, go=None,
                      "payload": drill_payload(title_prefix + label(k), where, **{col: k}),
                      "nav": go_payload(go, k) if go and k != lists.NO_ASSET else None,
                      "color": (colors or {}).get(k)})
-    value_w = (120 if view.by_projects else 72) if narrow else (250 if sp else 110)
+    value_w = (display.VALUE_W_PHONE_PROJECTS if view.by_projects else display.VALUE_W_PHONE) if narrow else (display.VALUE_W_SPLIT if sp else display.VALUE_W)
     note = cui.p(format.base_line(c["of"].dropna().iloc[0], view.base_what(of)), class_="wbg-bar-note") if same else None
     return cui.div(kit.bar_rows(rows, label_w=label_w, value_w=value_w), note)
 
 
 def heat_chart(view, df, rows, cols, *, where=None, of=None, xlab=lambda v: v, xtip=None, ylab=lambda v: v,
-               row_go=None, col_go=None, label_w=250, cell_w=56, narrow=False):
+               row_go=None, col_go=None, label_w=250, cell_w=display.WIDE_CELL, narrow=False):
     """A rows x cols grid in the view's unit as an HTML table with totals; investment and policy as a second
     column group unless the filter has chosen one. xtip: a column name's full form (a region's name), written
     under the grid. A click on a cell, a total or a name opens what is behind it. Counting projects, a total
@@ -173,8 +170,8 @@ def heat_chart(view, df, rows, cols, *, where=None, of=None, xlab=lambda v: v, x
             inv, pol = sp_row.get(y, (0, 0))
             zr += [inv or None, pol or None]
             tr += [None, None]
-            kr += [drill_payload(f"{ylab(y)} · Investment", where, **{rows: y, "instrument": "investment"}),
-                   drill_payload(f"{ylab(y)} · Policy", where, **{rows: y, "instrument": "policy"})]
+            kr += [drill_payload(f"{ylab(y)} · Investment", where, **{rows: y, "instrument": lists.INVESTMENT}),
+                   drill_payload(f"{ylab(y)} · Policy", where, **{rows: y, "instrument": lists.POLICY})]
             hr += [f"{ylab(y)} · investment\n{inv:,} {view.word(inv)}", f"{ylab(y)} · policy\n{pol:,} {view.word(pol)}"]
         z.append(zr)
         text.append(tr)
@@ -189,9 +186,9 @@ def heat_chart(view, df, rows, cols, *, where=None, of=None, xlab=lambda v: v, x
     if sp_row is not None:
         names += ["Investment", "Policy"]
         groups = [("Digital asset" if cols == "asset_name" else None, len(c_order)), ("Instrument", 2)]
-        col_tot += [view.n(df[df["instrument"] == "investment"]), view.n(df[df["instrument"] == "policy"])]
-        col_keys += [drill_payload("Investment", where, instrument="investment"),
-                     drill_payload("Policy", where, instrument="policy")]
+        col_tot += [counts.instrument_n(df, lists.INVESTMENT, view.unit), counts.instrument_n(df, lists.POLICY, view.unit)]
+        col_keys += [drill_payload("Investment", where, instrument=lists.INVESTMENT),
+                     drill_payload("Policy", where, instrument=lists.POLICY)]
         col_nav += [None, None]
         col_tip += ["Investment", "Policy"]
     row_tot = [int(r_t.set_index(rows).loc[y, "n"]) for y in r_order]
@@ -200,8 +197,8 @@ def heat_chart(view, df, rows, cols, *, where=None, of=None, xlab=lambda v: v, x
         keys=keys, row_keys=[drill_payload(ylab(y), where, **{rows: y}) for y in r_order], col_keys=col_keys,
         grand_key=drill_payload("All of these", where),
         row_nav=[(go_payload(row_go, y) if row_go else None) for y in r_order], col_nav=col_nav, col_hover=col_tip,
-        hover=hover, text=text, groups=groups, label_w=min(label_w, 120) if narrow else label_w,
-        cell_w=min(cell_w, 48) if narrow else cell_w, tot_label="All")
+        hover=hover, text=text, groups=groups, label_w=min(label_w, display.NARROW_LABEL) if narrow else label_w,
+        cell_w=min(cell_w, display.NARROW_CELL) if narrow else cell_w, tot_label="All")
     # a column name shortened on the page (a region's code) is written out under the grid, not only on hover
     legend = "; ".join(f"{xlab(x)}: {xtip(x).removesuffix(f' ({xlab(x)})')}" for x in c_order
                        if xtip and xtip(x) != xlab(x))
@@ -221,9 +218,9 @@ def stand(df, where):
         rows = b[b["stage"] == s]
         items = [kit.card(r.project_name, [f"{r.place} · {format.plural(int(r.commitments), 'commitment')}",
                                            "; ".join(format.short_type(t) for t in r.types[:2])
-                                           + (f" and {len(r.types) - 2} more" if len(r.types) > 2 else "")],
+                                           + (f" and {counts.n_distinct(r.types) - 2} more" if counts.n_distinct(r.types) > 2 else "")],
                           input_id="card", payload=drill_payload(f"{r.project_name} · {s}", where,
                                                                  project_id=r.project_id, stage=s))
                  for r in rows.itertuples()]
         columns.append((s, format.STAGE_STYLE.get(s, ""), items))
-    return kit.board(columns, limit=8)
+    return kit.board(columns, limit=display.BOARD_ROWS)

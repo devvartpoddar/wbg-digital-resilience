@@ -44,3 +44,14 @@ def test_each_paid_command_refuses_an_empty_store(name, pg, corpus, fake_model, 
     with pytest.raises(SystemExit) as e:
         cli.main(["--data", corpus, *START[name]])
     assert "holds no answers" in str(e.value) and "--fresh-store" in str(e.value), (name, str(e.value))
+
+
+def test_measures_with_no_value_is_refused_not_read_as_every_measure(capsys):
+    for command in (["run", "--measures"], ["run", "--measures", "--dry-run"]):
+        with pytest.raises(SystemExit) as stop:
+            cli._parser().parse_args(command)
+        assert stop.value.code == 2
+    assert "--measures" in capsys.readouterr().err
+    assert cli._parser().parse_args(["run", "--measures", "cra", "tech"]).measures == ["cra", "tech"]
+    assert cli._parser().parse_args(["run"]).measures is None
+

@@ -7,7 +7,7 @@ import pytest
 from wbg_portfolio.shared import db
 from wbg_portfolio.publish import views
 
-import demo_seed
+from fixtures import publish_demo
 
 
 STAND_IN = """
@@ -40,8 +40,7 @@ def demo(pg, monkeypatch):
         return finish(conn, log=log)
     monkeypatch.setattr(views, "finish", with_vectors)
     logged = []
-    demo_seed.publish(pg, demo_seed.Demo(seed=3, n_projects=14).build().finish_tables(), log=logged.append)
-    pg.commit()
+    publish_demo(pg, 3, 14, log=logged.append)           # not the shared `demo`: views.finish is patched above to add vectors
     assert not any("skipped (no sentence_vectors" in line for line in logged)
     return pg
 
@@ -74,9 +73,7 @@ def test_has_same_commitment_is_true_for_a_project_with_the_same_key(demo):
 
 @pytest.fixture
 def plain(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
+    return publish_demo(pg)
 
 
 def test_the_lists_written_once_in_python_are_the_views_functions(plain):
@@ -142,9 +139,112 @@ def test_a_store_holding_a_retired_view_loses_it_at_publish(plain):
     assert left == []
 
 
+@pytest.mark.parametrize("name", ["commitment_package_status", "commitment_summary"])
+def test_a_store_that_holds_a_view_materialized_is_published_over(plain, name):
+    """The store on the box was published when these two were materialized views; DROP VIEW refuses one."""
+    s = db.SCHEMA
+    plain.execute(f"DROP VIEW {s}.{name} CASCADE")
+    plain.execute(f"CREATE MATERIALIZED VIEW {s}.{name} AS SELECT 1 AS one")
+    views.finish(plain, log=lambda *_: None)
+    kind = db.one(plain, "SELECT relkind FROM pg_class WHERE oid = %s::regclass", (f"{s}.{name}",))[0]
+    assert kind == "v"
+
+
 def test_the_dashboard_settings_hold_only_what_something_reads(plain):
     cols = {r[0] for r in db.rows(plain, "SELECT attname FROM pg_attribute WHERE attrelid = %s::regclass "
                                          "AND attnum > 0 AND NOT attisdropped", (f"{db.SCHEMA}.dashboard_settings",))}
     assert cols == {"ipf_only", "package_link_min_probability", "near_copy_share", "band_low", "band_context",
                     "band_second_grade", "digital_floor", "link_asset_yes", "floor_default", "floor_types",
                     "asset_floor", "embedding_model", "embedding_dimensions", "chat_model"}
+
+
+def test_a_key_that_cannot_be_added_stops_the_publish_naming_the_table_and_the_duplicate(pg):
+    s = db.SCHEMA
+    pg.execute(f"CREATE TABLE {s}.flags (flag_id text)")
+    pg.execute(f"INSERT INTO {s}.flags VALUES ('a'), ('a'), ('b')")
+    with pytest.raises(SystemExit, match=r"primary key \(flag_id\) of flags.*2 rows share the key.*'a'"):
+        views._add_key(pg, "flags", ("flag_id",))
+    pg.execute(f"DELETE FROM {s}.flags WHERE flag_id = 'a'")
+    views._add_key(pg, "flags", ("flag_id",))
+
+
+# ---------------------------------------------------------------- one definition of each word
+
+def _view_sql_lines():
+    """(file, line) of every line of sql/views that is not a comment."""
+    import glob, os
+    for path in sorted(glob.glob(os.path.join(views.ROOT, "sql", "views", "*.sql"))):
+        for line in open(path, encoding="utf-8"):
+            if not line.lstrip().startswith(("--", "'")):          # a COMMENT ON text starts with a quote
+                yield os.path.basename(path), line
+
+
+def test_no_view_file_spells_a_status_a_stage_or_a_no_asset_word_the_lists_hold():
+    words = [w for w, _ in views.STATUSES.values()] + [views.NO_PACKAGE, views.NO_ASSET, views.NO_TYPE,
+                                                       *views.PLAN_STATUS.values(), *views.STAGES]
+    spelt = [(f, w) for f, line in _view_sql_lines() for w in words if f"'{w}'" in line]
+    assert spelt == []
+
+
+def test_every_package_status_the_rule_returns_is_in_the_one_list_and_the_order_view_follows_it(plain):
+    import itertools
+    s = db.SCHEMA
+    day = "2026-06-01"
+    got = set()
+    for ps, lp, due, hn, sg in itertools.product(
+            ["Completed", "Signed", "Under Implementation", "Canceled", "Terminated", "Pending", "", None],
+            [True, False, None], [None, "2026-01-01", "2027-01-01"], [True, False], [None, "2026-02-02"]):
+        got.add(db.one(plain, f"SELECT {s}.package_status_on(%s, %s, %s::date, %s, %s::date, %s::date)",
+                       (ps, lp, due, hn, sg, day))[0])
+    assert got == {word for word, _ in views.STATUSES.values()}
+    order = db.rows(plain, f"SELECT status_rank, package_status FROM {s}.package_status_order ORDER BY 1")
+    assert order == [(rank, word) for rank, (word, _) in enumerate(views.STATUSES.values(), 1)]
+    stages = {r[0] for r in db.rows(plain, f"SELECT DISTINCT status FROM {s}.commitment_summary")}
+    assert stages <= {word for word, _ in views.STATUSES.values()} | {views.NO_PACKAGE}
+
+
+def test_the_no_asset_and_no_type_words_of_the_views_are_the_lists(plain):
+    s = db.SCHEMA
+    assert db.one(plain, f"SELECT count(*) FROM {s}.commitment_summary WHERE asset_id = %s", (views.NO_ASSET,))[0] > 0
+    assert db.one(plain, f"SELECT count(*) FROM {s}.commitment_summary WHERE type_id = %s", (views.NO_TYPE,))[0] > 0
+    assert db.one(plain, f"SELECT count(*) FROM {s}.commitment_summary WHERE asset_id IN ('(no asset)') "
+                         "AND %s <> '(no asset)'", (views.NO_ASSET,))[0] == 0
+
+
+def test_the_stage_orders_hold_the_same_five_words_and_the_status_map_names_only_those():
+    assert set(views.STAGE_URGENCY) == set(views.STAGES) and len(views.STAGES) == 5
+    assert set(views.STAGE_OF_STATUS.values()) <= set(views.STAGES)
+
+
+def test_the_cohort_sets_are_written_once_and_the_about_counts_and_the_column_comment_read_them(plain):
+    from wbg_portfolio.shared.selection import COHORT_SETS
+    s = db.SCHEMA
+    counts = db.one(plain, f"SELECT counts FROM {s}.about_counts WHERE grp = 'projects'")[0]
+    assert {f"set_{key}" for key in COHORT_SETS} <= set(counts)
+    comment = db.one(plain, "SELECT col_description(%s::regclass, (SELECT attnum FROM pg_attribute "
+                            "WHERE attrelid = %s::regclass AND attname = 'cohort_set'))",
+                     (f"{s}.projects", f"{s}.projects"))[0]
+    assert all(f"{key} ({what})" in comment for key, (_, what) in COHORT_SETS.items())
+
+
+def test_the_summary_re_picks_a_package_s_notice_and_award_as_the_published_view_does(plain):
+    """project_summary reads the cleaned tables (any selection, any day, before a publish), so it picks a
+    package's latest notice and award itself; on the same rows and the same day it gives the view's status."""
+    import datetime
+    from wbg_portfolio.publish import project_summary
+    s = db.SCHEMA
+    text = lambda v: "" if v is None else str(v)                                    # noqa: E731
+    packages = [{"package_id": r[0], "status": r[1], "in_latest_plan": {True: "true", False: "false", None: ""}[r[2]],
+                 "planned_date": text(r[3]), "revised_date": text(r[4])}
+                for r in db.rows(plain, f"SELECT package_id, status, in_latest_plan, planned_date, revised_date "
+                                        f"FROM {s}.packages")]
+    notices = [{"package_id": r[0], "notice_id": r[1], "publication_date": text(r[2]), "deadline_date": text(r[3])}
+               for r in db.rows(plain, f"SELECT package_id, notice_id, publication_date, deadline_date FROM {s}.notices")]
+    awards = [{"package_id": r[0], "contract_id": r[1], "signed_date": text(r[2])}
+              for r in db.rows(plain, f"SELECT package_id, award_id, signed_date FROM {s}.awards")]
+    today = datetime.date.today().isoformat()
+    mine = project_summary.package_stages(packages, notices, awards, today, conn=plain)
+    view = {r[0]: (r[1], text(r[2])) for r in db.rows(plain, f"SELECT package_id, package_status, next_date "
+                                                              f"FROM {s}.package_status")}
+    assert len(mine) == len(view) > 100
+    assert {k: (v[0], text(v[3])) for k, v in mine.items()} == view

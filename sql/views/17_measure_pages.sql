@@ -52,10 +52,8 @@ COMMENT ON VIEW wbg.measure_summary IS
 
 -- How many kept units two measures share, over the commitments' own sentences
 -- (wbg.commitment_units: kept, in a project that counts): a report, not a
--- correction. A unit can be a commitment to several measures (on 2026-10-20
--- 42 per cent of committed units counted under two or more; energy
--- efficiency and green data centres shared 207), and every count above
--- counts it under each.
+-- correction. A unit can be a commitment to several measures, and every count above counts it under
+-- each.
 DROP VIEW IF EXISTS wbg.measure_overlap CASCADE;
 CREATE VIEW wbg.measure_overlap AS
 WITH u AS (

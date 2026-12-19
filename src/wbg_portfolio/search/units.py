@@ -38,6 +38,9 @@ FIRM = re.compile(r"\b(?:will|shall)\b", re.I)
 NUMBERED = re.compile(r"^(?:\d+(?:\.\d+)*\.?|\(?[ivxlc]+\)|\(?[a-z]\)|[A-Z]\.)\s")
 MINOR = {"and", "or", "of", "the", "for", "to", "in", "on", "a", "an", "with", "by", "at", "from"}
 MIN_WORDS = int(control_panel.require("units.min_words"))   # fewer words than this is a scrap
+# What follows to CITATION_WORDS, and the prose and table-split limits below, define what a
+# reference, a title, a prose row and a long row are: part of the algorithm, not settings. A
+# change moves units in or out of the search and is a new design (docs/method/search.md).
 TITLE_WORDS = 10        # a title is at most this many words, nearly all capitalised
 TITLE_CAPITALISED = 0.8 # ...this share of its content words capitalised
 UNVERBED_NOTE = 12      # a footnote this short with no verb is a citation or a caption
@@ -167,13 +170,15 @@ def component_keys(data):
 
 
 def _text(cache, data, doc_id):
+    """The cleaned text of a document; a missing file stops the run, since read as empty it would turn
+    every one of the document's sentences into a cached fragment."""
     if doc_id not in cache:
         path = where(data, "text", f"{doc_id}.txt")
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as fh:
-                cache[doc_id] = fh.read()
-        else:
-            cache[doc_id] = None
+        if not os.path.exists(path):
+            raise SystemExit(f"search: the cleaned text {path} is missing, and the units of {doc_id} are "
+                             f"cut from it; run ./wbg_portfolio run --from prepare")
+        with open(path, encoding="utf-8") as fh:
+            cache[doc_id] = fh.read()
     return cache[doc_id]
 
 
@@ -183,7 +188,7 @@ def lead_ins(para, sents, text):
     (a list set out line by line) or one opening with an enumerator (an
     inline list). Its lead-in is the last sentence before it that is not
     itself an item; a paragraph that opens with a list has none."""
-    if text is None or para.get("list_item") == "true":
+    if para.get("list_item") == "true":
         return {}
     start = int(para["char_start"])
     first_break = text.find("\n", start, int(para["char_end"]))
@@ -210,7 +215,9 @@ def search_units(data):
                                                 "shared/files.py")]
     key = hashlib.sha256(("\n".join(file_sha256(f, remember=not f.endswith(".py"))
                                     if os.path.exists(f) else "-"
-                                    for f in inputs) + f"\nshingle={TEMPLATE_SHINGLE}")
+                                    for f in inputs)
+                          + f"\nshingle={TEMPLATE_SHINGLE}\nmin_projects={TEMPLATE_MIN_PROJECTS}"
+                          f"\nmin_words={MIN_WORDS}")
                          .encode()).hexdigest()[:16]
     cache = where(data, "cache", f"search_units-{key}.json")
     try:
@@ -224,8 +231,9 @@ def search_units(data):
         with open(cache + ".part", "w", encoding="utf-8") as fh:
             json.dump(out, fh, ensure_ascii=False)
         os.replace(cache + ".part", cache)
-    except OSError:
-        pass
+    except OSError as exc:
+        raise SystemExit(f"search: the units could not be cached at {cache} ({exc}); every stage would "
+                         f"work them out again. Free the space or fix the folder's permissions") from None
     return out
 
 
@@ -272,7 +280,7 @@ def _search_units(data):
     for p in every:
         if p["block"] == "table" and not BOILERPLATE_SECTION.search(p.get("section_title", "")):
             text = _text(texts, data, p["doc_id"])
-            if text is not None and prose_row(text[int(p["char_start"]):int(p["char_end"])]):
+            if prose_row(text[int(p["char_start"]):int(p["char_end"])]):
                 rows = [dict(context(p), **u) for u in table_units(p, text)]
                 out.extend(rows)
                 if RESULTS_SECTION.search(p.get("section_title", "")):
@@ -280,7 +288,7 @@ def _search_units(data):
     out.sort(key=lambda u: (u["doc_id"], u["unit_id"]))
     first = {}
     for u in out:
-        text = _text(texts, data, u["doc_id"]) or ""
+        text = _text(texts, data, u["doc_id"])
         body = text[int(u["char_start"]):int(u["char_end"])]
         lead = text[int(u["lead_in_start"]):int(u["lead_in_end"])] if u["lead_in_start"] else ""
         # A table sentence's caption is context, not a list lead-in: a scrap of a cell
@@ -294,7 +302,7 @@ def _search_units(data):
             if u["copy_of"] == u["unit_id"]:
                 u["copy_of"] = ""
     del every, paras, by_para, first, indicator      # not needed again, and large
-    template_scores(out, lambda d: _text(texts, data, d) or "")
+    template_scores(out, lambda d: _text(texts, data, d))
     return out
 
 

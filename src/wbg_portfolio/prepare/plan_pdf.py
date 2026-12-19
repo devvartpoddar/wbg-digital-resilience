@@ -5,15 +5,16 @@ The text rendition the Bank publishes (fetch/plan_table.py, fetch/plan_rows.py) 
 table's column structure; the PDF keeps it. pdfplumber's table extraction reads the plan's
 own Component and Estimated Amount columns on most plans. This module only reads; what to do
 with the cells (fill what the text reading left blank, never overwrite) is
-packages.merge_plan_pdf. No model is called.
+plan_pdf_merge.merge_plan_pdf. No model is called.
 
 A table's header row is found by the text of its cells (variants in procurement_vocab.json,
 "plan_pdf_headers"), whitespace and case ignored: the PDF breaks a heading mid-word at the
 column edge ("Estimated Am / ount (US$)"). A table that continues on the next page repeats
 no header, so the last header with the same number of columns is used.
 
-Rows are cached in data/procurement/plan_pdf_rows.csv, keyed on each PDF's checksum, so a
-PDF is read once however often the stage runs.
+Rows are cached in data/procurement/plan_pdf_rows.csv, keyed on each PDF's checksum and on
+READER_VERSION, so a PDF is read once however often the stage runs, and read again when the
+reading itself changes.
 """
 import argparse
 import glob
@@ -22,7 +23,6 @@ import re
 import sys
 import unicodedata
 
-from wbg_portfolio.prepare.amounts import DOT_THOUSANDS, money_value
 from wbg_portfolio.shared import files
 from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared.paths import data_root, file_sha256, where
@@ -31,8 +31,14 @@ from wbg_portfolio.fetch.plan_table import VOCAB
 HEADERS = VOCAB["plan_pdf_headers"]
 SECTIONS = {re.sub(r"\W", "", s.lower()) for s in VOCAB["plan_sections"]}
 
-ROW_COLS = ["doc_id", "pdf_sha256", "row_index", "page", "ref_printed", "ref_key",
-            "component_cell", "amount", "has_amount_column"]
+# Set by hand: raise it whenever a change to the reading above (headers, references, amounts,
+# what a row is) should make every cached plan be read again. The version is stored with each
+# cached plan; a plan stored with none is taken to be of the current version, so adding the
+# version re-reads nothing.
+READER_VERSION = "plan-pdf-1"
+
+ROW_COLS = ["doc_id", "pdf_sha256", "reader_version", "row_index", "page", "ref_printed",
+            "ref_key", "component_cell", "amount", "unread"]
 
 # A borrower reference followed by the slash that opens the description; read with every
 # space removed, since a clipped cell breaks the reference anywhere ("GO-R / FQ"). Text the
@@ -40,13 +46,19 @@ ROW_COLS = ["doc_id", "pdf_sha256", "row_index", "page", "ref_printed", "ref_key
 # upper case, so the match starts at the reference's own first capital.
 REF_IN_CELL = re.compile(r"([A-Z][A-Z0-9]*(?:[-–—]{1,2}[A-Za-z0-9.()]+){2,7})(?:/|$)")
 AMOUNT = re.compile(r"^\d[\d,]*(?:\.\d+)?$")
+# A dot is a thousands separator, not a decimal point, in a figure whose every dot is followed
+# by exactly three digits ('1.500', '12.500', '1.500.000'); '1.5', '12.50' and '0.500' keep a
+# decimal point.
+DOT_THOUSANDS = re.compile(r"[1-9]\d{0,2}(?:\.\d{3})+")
 
 
-def _flat(text):
+def _squeezed(text):
+    """The cell with every space removed and case ignored: the form headings are compared in."""
     return re.sub(r"\s+", "", unicodedata.normalize("NFC", text or "")).lower()
 
 
-def collapse(text):
+def cell_text(text):
+    """The cell on one line, its whitespace runs made single spaces."""
     return " ".join((text or "").split())
 
 
@@ -66,10 +78,10 @@ def ref_in_cell(cell):
 def parse_amount(cell):
     """'21,828.00' as '21828.00' (the form the text reading stores), or '' when the cell is
     not a plain number. A dot before exactly three digits is a thousands separator
-    ('1.500' is 1500.00, amounts.DOT_THOUSANDS)."""
+    ('1.500' is 1500.00, DOT_THOUSANDS)."""
     s = re.sub(r"\s+", "", cell or "")
     if DOT_THOUSANDS.fullmatch(s):
-        return f"{money_value(s):.2f}"
+        return f"{float(s.replace('.', '')):.2f}"
     if not AMOUNT.match(s):
         return ""
     try:
@@ -81,7 +93,7 @@ def parse_amount(cell):
 def header_map(row):
     """{'ref': i, 'component': j, 'amount': k} when the row is a table's heading row (its
     reference column is named), else None. A column the table lacks is not in the map."""
-    cells = [_flat(c) for c in row]
+    cells = [_squeezed(c) for c in row]
     ref = next((i for i, c in enumerate(cells) if c and any(c.startswith(v) for v in HEADERS["reference"])), None)
     if ref is None:
         return None
@@ -98,7 +110,7 @@ def rows_from_tables(tables):
 
     tables: a list of (page, table), a table being a list of rows of cell strings (what
     pdfplumber's extract_tables returns). Returns (rows, unread): rows are dicts with
-    ref_printed, ref_key, component_cell, amount, has_amount_column and page; unread counts
+    ref_printed, ref_key, component_cell, amount and page; unread counts
     the data rows whose reference could not be read (they count against the plan in the
     merge's guard)."""
     maps, rows, unread = {}, [], 0
@@ -115,19 +127,18 @@ def rows_from_tables(tables):
             first = row[hm["ref"]] if hm and hm["ref"] < len(row) else None
             if not hm or not (first or "").strip():
                 continue                          # no heading seen yet, or a sub-heading line
-            if _flat(first) in SECTIONS:
+            if _squeezed(first) in SECTIONS:
                 continue                          # the section's name row
             ref = ref_in_cell(first)
             if not ref:
                 unread += 1
                 continue
 
-            def cell(k):
-                return collapse(row[hm[k]]) if k in hm and hm[k] < len(row) else ""
+            def cell(k, row=row, hm=hm):
+                return cell_text(row[hm[k]]) if k in hm and hm[k] < len(row) else ""
             rows.append({"ref_printed": ref, "ref_key": ref_key(ref), "page": page,
                          "component_cell": cell("component"),
-                         "amount": parse_amount(cell("amount")),
-                         "has_amount_column": "true" if "amount" in hm else "false"})
+                         "amount": parse_amount(cell("amount"))})
     return rows, unread
 
 
@@ -155,9 +166,9 @@ def cache_rows(write):
     flat = []
     for doc in sorted(write):
         d = write[doc]
-        flat.append({"doc_id": doc, "pdf_sha256": d["sha"], "row_index": -1,
-                     "ref_printed": d["unread"]})
-        flat.extend(dict(r, doc_id=doc, pdf_sha256=d["sha"]) for r in d["rows"])
+        stamp = {"doc_id": doc, "pdf_sha256": d["sha"], "reader_version": d["version"]}
+        flat.append(dict(stamp, row_index=-1, unread=d["unread"]))
+        flat.extend(dict(r, **stamp) for r in d["rows"])
     return flat
 
 
@@ -181,7 +192,7 @@ def read_all(data, log=long_steps.say, only=None, read_new=True):
     counted and left for a later run (control panel plan_pdf.read_new: a bundled plan of several
     hundred pages takes ten minutes or more, and a cohort can list hundreds of them).
 
-    Returns {doc_id: {"rows": [...], "unread": n, "sha": ...}} for every PDF read; the
+    Returns {doc_id: {"rows": [...], "unread": n, "sha": ..., "version": READER_VERSION}} for every PDF read; the
     cache file holds them and is rewritten as each plan is read, so a run that stops part way
     through (reading a few hundred plans takes about an hour) keeps every plan already read
     and the next run reads only the rest. Each plan is read in a child process with a time
@@ -190,14 +201,21 @@ def read_all(data, log=long_steps.say, only=None, read_new=True):
     logged as plans are read (long_steps.Progress)."""
     cache = {}
     path = _cache_path(data)
+    unversioned = False
     if os.path.exists(path):
         for r in files.read_csv(path):
-            d = cache.setdefault(r["doc_id"], {"sha": r["pdf_sha256"], "rows": [], "unread": 0})
+            d = cache.setdefault(r["doc_id"], {"sha": r["pdf_sha256"], "rows": [], "unread": 0,
+                                               "version": r.get("reader_version") or ""})
             if r["row_index"] == "-1":
-                d["unread"] = int(r["ref_printed"] or 0)
+                d["unread"] = int(r.get("unread") or r.get("ref_printed") or 0)
             else:
                 d["rows"].append(r)
-    out, changed, todo = {}, False, []
+        # A plan stored with no version is of the current one, and is written with it now: left
+        # blank, a later version would again call it current and never read it again.
+        for d in cache.values():
+            unversioned |= not d["version"]
+            d["version"] = d["version"] or READER_VERSION
+    out, changed, todo = {}, unversioned, []
     pdfs = sorted(glob.glob(where(data, "plan_pdf", "*.pdf")))
     if only is not None:
         pdfs = [p for p in pdfs if os.path.splitext(os.path.basename(p))[0] in only]
@@ -205,7 +223,7 @@ def read_all(data, log=long_steps.say, only=None, read_new=True):
         doc = os.path.splitext(os.path.basename(p))[0]
         sha = file_sha256(p, remember=False)
         old = cache.get(doc)
-        if old and old["sha"] == sha:
+        if old and old["sha"] == sha and old["version"] == READER_VERSION:
             out[doc] = old
         else:
             todo.append((doc, p, sha))
@@ -223,7 +241,7 @@ def read_all(data, log=long_steps.say, only=None, read_new=True):
         rows, unread = got
         for i, r in enumerate(rows):
             r.update(doc_id=doc, pdf_sha256=sha, row_index=i)
-        out[doc] = {"sha": sha, "rows": rows, "unread": unread}
+        out[doc] = {"sha": sha, "rows": rows, "unread": unread, "version": READER_VERSION}
         changed = True
         files.write_csv(path, ROW_COLS, cache_rows(cache_kept(out, cache)))
         progress.step(f"{doc} read, {len(rows)} rows")

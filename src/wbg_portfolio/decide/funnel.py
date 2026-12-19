@@ -155,6 +155,8 @@ def write_scores(conn, t, kind, name, rows, scope, projects, this_run, fingerpri
     conn.commit()
 
 
+# Exception to the 100-line rule: round 0, the feedback rounds and the write share the answers, the asked set and
+# the round record, and every paid request goes through one_ask in this order; a split would pass them all around.
 def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=False, workers=ask.WORKERS,
         log=print, projects=None):
     """The set through the funnel; writes its scores. Returns a summary dict
@@ -233,7 +235,8 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
         return None
     history = {lid: [] for lid in qs}
     going = set(qs) if s["max_rounds"] and s["gate"] else set()
-    if corpus.matrix is None:
+    if corpus.matrix is None and going:           # a Corpus(vectors=False): no vectors to rank by
+        log("  no sentence vectors loaded: the feedback rounds are skipped")
         going = set()
     # a sentence asked in an earlier run keeps the route and round it was first
     # asked by; and when round 0 asked nothing new of a set already scored, the
@@ -265,7 +268,7 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
         new = {}
         in_scope = set(scope)
         for lid, (order, sims) in zip(lids, feedback.ranked(corpus.matrix, queries)):
-            picked = feedback.next_rows(order, lambda i: corpus.index[i]["unit_id"] in in_scope and
+            picked = feedback.next_rows(order, lambda i, lid=lid, in_scope=in_scope: corpus.index[i]["unit_id"] in in_scope and
                                         lid not in asked.get(corpus.index[i]["unit_id"], ()), s["batch"])
             for i in picked:
                 u = corpus.index[i]["unit_id"]

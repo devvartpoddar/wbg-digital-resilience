@@ -74,16 +74,21 @@ def grades():
     return tuple(int(g) for g in str(require("read.grades")).split("|") if g.strip())
 
 
-def flag(key):
-    """An on/off setting, read one way everywhere: true, on, yes or 1 is on; false, off, no or 0 is
-    off; anything else is an error, so a value a person mistyped is never read as on."""
-    v = require(key)
+def read_flag(what, v):
+    """An on/off value, read one way everywhere (a panel line, a column of a file kept by people): true,
+    on, yes or 1 is on; false, off, no or 0 is off; anything else is an error naming `what`, so a value
+    a person mistyped is never read as on."""
     word = str(v).strip().lower()
     if word in ("true", "on", "yes", "1"):
         return True
     if word in ("false", "off", "no", "0"):
         return False
-    raise SystemExit(f"panel: {key} is {v!r}; write true or false")
+    raise SystemExit(f"{what} is {v!r}; write true or false")
+
+
+def flag(key):
+    """An on/off setting (read_flag)."""
+    return read_flag(f"panel: {key}", require(key))
 
 
 def sql_value(key):

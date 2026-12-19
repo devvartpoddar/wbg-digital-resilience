@@ -26,6 +26,17 @@ class Selection:
         return f"Selection({self.name!r}, {len(self)} projects)"
 
 
+# The cohort's own sets (the cohort_set column of inputs/config/cohort.csv): the name the app shows and what
+# the set holds. Written once here; the command line, the published column's comment, the About counts and
+# the reader read it. A set the file names that is missing here stops the publish's counts, not silently.
+COHORT_SETS = {
+    "digital": ("Digital-led projects", "its object is a digital asset"),
+    "digital_contributor": ("Digital contributor projects", "a digital asset contributes to another sector's object"),
+    "sectoral": ("Sectoral projects", "an investment project of a sector read in full, whatever it says about digital"),
+}
+SECTORAL = "sectoral"
+
+
 def _as_list(v):
     if v is None:
         return []
@@ -60,10 +71,7 @@ def select(project=None, country=None, region=None, fy=None, practice=None, unit
            cohort_set=None, path=None, data=None):
     """Cohort projects matching every filter given; all of them when none is.
 
-    cohort_set  the cohort's own set ('digital': operations whose object is a
-                digital asset; 'digital_contributor': operations where a
-                digital asset contributes to another sector's object; 'sectoral': an
-                investment project of a sector read in full)
+    cohort_set  the cohort's own set (COHORT_SETS: digital, digital_contributor or sectoral)
     project   project ids, a list or comma-separated ('P171528,P176932')
     country   country codes ('KE', '3W')
     region    region names, or part of one, without regard to case ('western')

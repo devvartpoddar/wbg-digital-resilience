@@ -1,9 +1,9 @@
 ---
 name: wbg
-description: Start here for any work on the wbg-digital-resilience pipeline (World Bank appraisal documents, the digital assets a project finances, the climate-resilience, cloud-and-data and solutions measures it commits to, and the procurement coming up against them). Use it for questions about what the published data shows (which projects or countries commit to a measure, what procurement is coming up, the evidence behind a commitment, how good a measure is), for "what is there on X" when X is not a measure, for adding or revising a measure, for changing pipeline code, for running a stage on the box, for the evaluation, and for the Shiny app's reader. Use it even when the request only names a country, a project id (P123456), a measure, a TTL, a PAD or "the WBG data", and for Claude, Hephaestus or any agent in this checkout.
+description: Start here for any work on WBG Portfolio Review, the wbg-portfolio pipeline (World Bank appraisal documents, the digital assets a project finances, the measures it commits to, and the procurement coming up against them). Use it for questions about what the published data shows (which projects or countries commit to a measure, what procurement is coming up, the evidence behind a commitment, how good a measure is), for "what is there on X" when X is not a measure, for adding or revising a measure, for changing pipeline code, for running a stage on the box, for the evaluation, and for the Shiny app's reader. Use it even when the request only names a country, a project id (P123456), a measure, a TTL, a PAD, "the WBG data" or the repository's earlier name, wbg-digital-resilience, and for Claude, Hephaestus or any agent in this checkout.
 ---
 
-# Working in wbg-digital-resilience
+# Working in wbg-portfolio
 
 This skill tells you where you are, what each word means, and the cheapest way to do each job. It holds definitions, not results: never quote a count, a precision or a spend figure from memory, a doc or this file. Read it fresh from the published data (`references/data.md`) or the status brief.
 
@@ -11,7 +11,7 @@ This skill tells you where you are, what each word means, and the cheapest way t
 
 | You are | You can | You cannot |
 |---|---|---|
-| **On the box** (`/ygg/projects/wbg-digital-resilience`, a card's worktree; Hephaestus) | everything: `./wbg_portfolio status`, run stages with a cap, `try`, publish | write `data/` by hand; edit code in the main checkout (use the card's worktree) |
+| **On the box** (the main checkout `AGENTS.md` names under "Where it runs", or a card's worktree; Hephaestus) | everything: `./wbg_portfolio status`, run stages with a cap, `try`, publish | write `data/` by hand; edit code in the main checkout (use the card's worktree) |
 | **Anywhere else** (a cloud session, a laptop; `./wbg_portfolio status` fails with no `psycopg` or no `data/`) | read the published data with the Raven `sql_query` tool (read-only, schemas `wbg` and `wbg_store`); edit code, label files and docs; run `python -m pytest`; open a pull request | run any stage, `try`, `add` or publish: there is no corpus and no store here. Ask for a board card for Hephaestus to run it on the box. |
 
 So the first move is: on the box, `./wbg_portfolio status`; anywhere else, the brief query in `references/data.md`. Either gives the release, what is published, and the spend. Do not re-derive it from `src/`.
@@ -20,7 +20,7 @@ Then read only what the task needs: `AGENTS.md` (the rules) once, and the one `d
 
 ## 2. What the words mean
 
-The pipeline answers four questions about a lending project: which digital assets it finances, which resilience measures its appraisal document commits to for them, how firm each commitment is, and what procurement is coming up against those assets.
+The pipeline answers four questions about a lending project: which digital assets it finances, which measures its appraisal document commits to for them, how firm each commitment is, and what procurement is coming up against those assets.
 
 - **Project Appraisal Document (PAD)**: the document the Board approves. **Task Team Leader (TTL)**: the staff member leading the project; the output tells an advisor whom to talk to and when. **STEP**: the system that publishes procurement plans.
 - **Cohort** (`inputs/config/cohort.csv`): the projects read, each in a `cohort_set` (`digital`, `digital_contributor`, `sectoral`). Filter on it when a question is about one kind of project.

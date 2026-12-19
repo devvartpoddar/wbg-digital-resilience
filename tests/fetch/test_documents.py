@@ -7,6 +7,7 @@ from wbg_portfolio.fetch import documents
 class _Page:
     def __init__(self, body):
         self.body = body
+        self.content = repr(body).encode()
 
     def json(self):
         return self.body
@@ -44,4 +45,4 @@ def test_a_listing_shorter_than_the_interfaces_total_is_an_error(monkeypatch):
 def test_fetching_uses_the_retry_policy_of_the_http_module():
     from wbg_portfolio.shared import http
     assert 403 in http.FETCH_RETRY and 403 not in http.RETRY
-    assert documents.get.__kwdefaults__["tries"] == http.FETCH_TRIES
+    assert http.get.__kwdefaults__["tries"] == http.FETCH_TRIES

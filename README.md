@@ -1,6 +1,6 @@
 # WBG Portfolio Review
 
-Reads World Bank appraisal documents for what each project commits to for the digital assets it finances (climate resilience, cloud and data, digital access), and links that to upcoming procurement. Repository `devvartpoddar/wbg-digital-resilience`; the package and the command are `wbg_portfolio`.
+Reads World Bank appraisal documents for what each project commits to for the digital assets it finances (measures grouped in families, such as climate resilience or cloud and data; `analysis/labels/`), and links that to upcoming procurement. Repository `devvartpoddar/wbg-portfolio`; the package and the command are `wbg_portfolio`.
 
 ```
 ./run.sh --max-spend 25                    # everything: fetch what is new, rebuild what changed, publish; at most US$25
@@ -10,6 +10,10 @@ Reads World Bank appraisal documents for what each project commits to for the di
 ./wbg_portfolio run --from classify --max-spend 5    # the asset map, the measures, the links, the publish; stop at US$5
 ./wbg_portfolio run --from search --measures cra --max-spend 1   # a changed measure, from its search to Postgres
 ./wbg_portfolio run --dry-run --from classify        # estimates only; nothing asked, nothing written
+./wbg_portfolio run --only search --jobs 2 --workers 5 --max-spend 1   # one stage; sets searched side by side; requests in flight
+./wbg_portfolio run --update --refresh-projects --to prepare       # fetch the selection again, every project record again
+./wbg_portfolio run --from classify --fresh-store --max-spend 5    # the answer store is meant to be empty (a new store)
+./wbg_portfolio prepare --project P171528            # the fetch and prepare stages (run --to prepare); --update fetches again
 ./wbg_portfolio add cra --max-spend 1                # a new measure: its search, first pass and later questions
                                                      # (search to measure; then run link and publish for its
                                                      # links and its place on the dashboards; analysis/README.md)
@@ -26,15 +30,19 @@ Reads World Bank appraisal documents for what each project commits to for the di
 ./wbg_portfolio check fill --seed 3 --file fills_s3.jsonl --grader <who>   # read the grades into the store
 ./wbg_portfolio check evaluate                       # precision and recall of every decision from those grades; fits the skip gates
 ./wbg_portfolio check import                         # once: the grades of the old file sheets into the store
+./wbg_portfolio check spotcheck --seed 3 --file fills_s3.jsonl     # a workbook for a person to check an agent's fills
 
 ./wbg_portfolio list    --region "South Asia"        # which cohort projects a selection covers
 ./wbg_portfolio summary --country KE                 # where each selected project stands
 ./wbg_portfolio status                               # one screen: release, what the store holds, spend
 ./wbg_portfolio defects                              # known defects counted in the text and the tables (data/reports/)
+./wbg_portfolio release                              # record the store's current data as a release
+./wbg_portfolio sensitivity --docs 10                # how much the cleaned text depends on its settings
+./wbg_portfolio --data /path/to/data status          # any command on another data folder (default: the main checkout's data/)
 python -m pytest                                     # tests (not on the box; every pull request runs them with Postgres)
 ```
 
-`./wbg_portfolio` finds the box's Python (`/opt/yggdrasil/venvs/work/bin/python`; `WBG_PY` overrides it). Every threshold is a line of `inputs/config/control_panel.csv`; no command-line option overrides one.
+`./wbg_portfolio` finds the box's Python (`/opt/yggdrasil/venvs/work/bin/python`; `WBG_PY` overrides it). Every threshold is a line of `inputs/config/control_panel.csv`. The options that carry a number say how much to run or spend (`--max-spend`, `--workers`, `--jobs`, `--seed`, `--docs`), not what a threshold is; `check tune --setting NAME=VALUE` reports another value of a setting on the holdout set and changes nothing. `docs/method/running.md` lists every command and option.
 
 Selections filter the cohort (`inputs/config/cohort.csv`): `--set` (`digital`, `digital_contributor` or `sectoral`), `--project`, `--country`, `--region` (part of the name is enough), `--fy` (2024, FY24 or FY2024), `--practice` and `--unit`, each repeatable or comma-separated, combined with "and".
 
@@ -44,7 +52,7 @@ The repository is two things. `src/wbg_portfolio/` is the pipeline (a Python pac
 
 ## On the box
 
-From `/ygg/projects/wbg-digital-resilience`, the order in `docs/method/running.md` ("Clean run on the box"). The key lives in `.secrets/wbg-openrouter-key`, readable only by the account that runs the pipeline:
+From the main checkout on the box (`AGENTS.md`, "Where it runs"), the order in `docs/method/running.md` ("Clean run on the box"). The key lives in `.secrets/wbg-openrouter-key`, readable only by the account that runs the pipeline:
 
 ```
 sudo mkdir -p .secrets && sudo chown svc-hermes .secrets && sudo chmod 700 .secrets

@@ -9,16 +9,16 @@ Writes data/raw/projects/{project_id}.json   the record, the fields in FIELDS
 Only the fields in FIELDS are requested. The interface also publishes the
 team's names and e-mail addresses; they are not requested and never stored.
 A record that changes between runs keeps its old copy beside the new one
-(procurement.store_keeping_old). src/wbg_portfolio/prepare/projects.py builds the table.
+(stored_files.store_keeping_old). src/wbg_portfolio/prepare/projects.py builds the table.
 """
 import argparse, json, os, sys, time
 import urllib.parse
 
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
-from wbg_portfolio.fetch.documents import get  # noqa: E402
+from wbg_portfolio.shared.http import get  # noqa: E402
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.cohort import included_rows
-from wbg_portfolio.fetch.procurement import store_keeping_old
+from wbg_portfolio.fetch.stored_files import store_keeping_old
 
 PROJECTS = control_panel.require("fetch.projects_url")
 
@@ -84,7 +84,7 @@ def fetch(project_ids, data, delay):
     for pid in project_ids:
         try:
             rec = fetch_record(pid)
-        except Exception as exc:
+        except Exception as exc:    # noqa: BLE001  one project that fails is noted and the rest go on
             failed.append((pid, str(exc)))
             continue
         # An empty record is stored too: "the interface has no such project" is an answer,

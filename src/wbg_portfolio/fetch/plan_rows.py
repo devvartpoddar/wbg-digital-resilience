@@ -166,7 +166,7 @@ def segment_for_project(text, project_id):
 
 
 def _parse_collapsed(tables, doc_meta):
-    """Rows out of a rendition that prints the table with no column positions."""
+    """The rows of a rendition that prints the table with no column positions."""
     rows, all_rows, refused = [], [], False
     per_table = []
     for table in tables:
@@ -215,7 +215,7 @@ def _parse_collapsed(tables, doc_meta):
                 "_layout": "collapsed_refused" if refused else "collapsed",
             })
             n += 1
-    return rows, []
+    return rows
 
 
 def _as_amount(value):
@@ -235,14 +235,16 @@ def parse_plan_text(text, doc_meta):
     tables = plan_table.find_tables(lines)
     if not tables:
         return [], lines
-    if sum(plan_table.is_collapsed(t) for t in tables) > len(tables) / 2:
-        return _parse_collapsed(tables, doc_meta)
-
-    out, n = [], 0
     covered = set()
     for table in tables:
         start, end = plan_table.table_span(table)
         covered.update(range(start, end))
+    free_text = [l for i, l in enumerate(lines) if i not in covered]
+    if sum(plan_table.is_collapsed(t) for t in tables) > len(tables) / 2:
+        return _parse_collapsed(tables, doc_meta), free_text
+
+    out, n = [], 0
+    for table in tables:
         # Asked of THIS table's heading band.
         has_estimated = plan_table.has_column(table, plan_table.ESTIMATED_LABEL)
         columns = "|".join(plan_table.present_columns(table))
@@ -252,7 +254,6 @@ def parse_plan_text(text, doc_meta):
             row["_no_est"] = not has_estimated
             out.append(row)
             n += 1
-    free_text = [l for i, l in enumerate(lines) if i not in covered]
     return out, free_text
 
 
@@ -325,8 +326,6 @@ def _plan_row(rec, section, has_estimated, doc_meta, index):
         "record_index": index,
         "_wrap_seams": seams,
         "_dates": len(numbers),
-        "_columns": "",
-        "_no_est": False,
     }
 
 
@@ -379,7 +378,8 @@ def _status_token(body):
 
 def _fold_same_length(text):
     """_match_form's folding, one character for one, so a match position in the
-    folded text is the same position in the printed text."""
+    folded text is the same position in the printed text. It differs from _match_form on
+    purpose: a ligature such as 'fi' stays one character here and becomes two there."""
     out = []
     for ch in text or "":
         base = unicodedata.normalize("NFKD", ch)[:1] or ch

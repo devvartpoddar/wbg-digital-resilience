@@ -6,6 +6,7 @@ import pandas as pd
 
 from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
+from wbg_portfolio.shared.selection import SECTORAL
 
 
 # The cheap groups, counted live each time the page is read; the rest are a publish's (wbg.about_counts).
@@ -29,10 +30,10 @@ _LIVE = {
 }
 
 # The sectors whose investment projects make up the sectoral set, by name (projects.sector, "a|b").
-_SECTORS = """
+_SECTORS = f"""
     SELECT DISTINCT trim(s) AS sector
     FROM wbg.projects p, unnest(string_to_array(p.sector, '|')) AS s
-    WHERE p.cohort_set = 'sectoral' AND trim(s) <> '' ORDER BY 1"""
+    WHERE p.cohort_set = {SECTORAL!r} AND trim(s) <> '' ORDER BY 1"""
 
 
 # The thresholds the page quotes, read from the copy the last publish took (wbg.dashboard_settings), so
@@ -54,9 +55,11 @@ def about(q):
     reads as a count of zero. Every count is of the projects that count (wbg.counted_projects) and
     their documents. The thresholds and the embedding and chat models are the published copy's (FLOORS,
     MODELS); the decision model is the findings' own; sectors is the sectoral set's sectors by name."""
-    row = q(lists.sql("SELECT " + ", ".join([*FLOORS.values(), *MODELS.values()]) + " FROM wbg.dashboard_settings"),
-            None).iloc[0]
-    out = {"floors": {key: float(row[col]) for key, col in FLOORS.items()}}
+    row = q(lists.sql("SELECT ipf_only, " + ", ".join([*FLOORS.values(), *MODELS.values()])
+                      + " FROM wbg.dashboard_settings"), None).iloc[0]
+    out = {"floors": {key: float(row[col]) for key, col in FLOORS.items()},
+           # dashboard.ipf_only as the publish held it: only Investment Project Financing operations count
+           "settings": {"ipf_only": None if pd.isna(row["ipf_only"]) else bool(row["ipf_only"])}}
     named = {key: (None if pd.isna(row[col]) else row[col]) for key, col in MODELS.items()}
     out.update({g: dict(c or {}) for g, c in q(lists.sql("SELECT grp, counts FROM wbg.about_counts"), None)
                 .itertuples(index=False)})
@@ -72,20 +75,3 @@ def about(q):
     # the cohort's projects with no document found: neither read, nor waiting for approval, nor another instrument
     p["no_document_found"] = None if None in parts else parts[0] - parts[1] - parts[2] - parts[3]
     return out
-
-
-def strength_levels(floors):
-    """How far a sentence's first-pass probability sits in the band rule, in the published thresholds
-    (about()["floors"]): ((at or above, bars, words), ...), highest first. The strength marker beside a
-    sentence reads this, so it moves with the panel at the next publish."""
-    low, context = floors["band.low"], floors["band.context"]
-    return ((context, 3, f"probability {context:.2f} or more"),
-            (low, 2, f"probability {low:.2f} to {context:.2f}"),
-            (0.0, 1, f"probability below {low:.2f}"))
-
-
-def strength(p, levels):
-    """(bars, words) for probability p under strength_levels; None when p is missing."""
-    if p is None or pd.isna(p):
-        return None
-    return next((bars, words) for at, bars, words in levels if p >= at)

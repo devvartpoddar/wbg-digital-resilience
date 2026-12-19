@@ -131,3 +131,31 @@ def test_every_repository_measure_names_a_family():
     assert every["rural_connectivity"] == {"solutions"}
     assert every["disaster_recovery"] == {"climate", "cloud_data"} and every["cra"] == {"climate"}
     assert labels.family("assets") == "" and labels.families("assets") == set()
+
+
+def test_two_labels_with_one_id_stop_the_load(tmp_path):
+    a = tmp_path / "analysis"
+    _set(a, "dup", "x,X,one,true\nx,Y,two,true\n")
+    with pytest.raises(SystemExit, match="more than one row"):
+        labels.load_set("dup", (str(a),))
+
+
+def test_flags_kept_in_two_folders_stop_the_load(tmp_path):
+    for d in ("inputs", "analysis"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "flags.csv").write_text("flag_id,flag_name,definition,version\ndigital,D,d,1\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="more than one folder"):
+        labels.load_flags((str(tmp_path / "inputs"), str(tmp_path / "analysis")))
+    assert labels.load_flags((str(tmp_path / "inputs"),))["digital"]["name"] == "D"
+
+
+def test_subtypes_are_read_under_the_sets_own_id_column(tmp_path):
+    a = tmp_path / "inputs"
+    _set(a, "assets", "fiber,Fiber,cables,true\n")
+    (a / "assets_subtypes.csv").write_text("x_id,subtype_id,subtype_name,definition,active,version\n"
+                                           "fiber,aerial,Aerial,on poles,true,1\n", encoding="utf-8")
+    assert labels.load_subtypes("assets", taxonomy=str(a))["fiber"][0]["id"] == "aerial"
+    (a / "assets_subtypes.csv").write_text("x_id,subtype_id,subtype_name,definition,active,version\n"
+                                           "ghost,aerial,Aerial,on poles,true,1\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="not an asset"):
+        labels.load_subtypes("assets", taxonomy=str(a))

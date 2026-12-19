@@ -2,15 +2,16 @@
 
 The note prints one row per pipeline stage and sums only those rows, so a ledger step
 left under its own name (`asset_second`, `second:cra:chat`, `policy`) is dropped from
-the table and the run's cost is understated. Found on the wbg_v2 full run of
-2026-11-20: US$5.998 of spend printed as US$1.70."""
+the table and the run's cost is understated."""
+import json
+
 import pytest
 
 from wbg_portfolio.publish import run_note
 from wbg_portfolio.publish.run_note import fold_spend
 from wbg_portfolio.shared import db
 
-import demo_seed
+from fixtures import publish_demo
 
 
 # the step names the wbg_v2 full run wrote to wbg_store.spend
@@ -58,14 +59,28 @@ def test_no_rows_is_no_table():
 
 
 def test_a_database_that_cannot_be_read_stops_the_note(monkeypatch):
-    """It used to say "No evaluation has been run" and US$0.00."""
-    monkeypatch.setattr(db, "DSN", "postgresql://nobody@127.0.0.1:1/none?connect_timeout=1")
-    with pytest.raises(SystemExit, match="could not read Postgres"):
+    """Not "No evaluation has been run" and US$0.00; and the address, which may carry a password, is not in the message."""
+    monkeypatch.setattr(db, "DSN", "postgresql://nobody:s3cret-pw@127.0.0.1:1/none?connect_timeout=1")
+    with pytest.raises(SystemExit, match="could not read Postgres") as stop:
         run_note.quality()
+    assert "s3cret-pw" not in str(stop.value)
+
+
+def test_a_missing_defects_report_is_not_read_as_no_defects(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_note, "quality", lambda: [])
+    monkeypatch.setattr(run_note, "spend_by_stage", lambda run: [])
+    note = run_note.build(str(tmp_path), "Test", "2026-12-19")
+    assert "no defects report" in note and "None: every defect check is at zero" not in note
+
+
+def test_spend_under_a_step_outside_the_table_is_still_shown():
+    assert run_note._unlisted_spend({"widget": (2, 0.5), "link": (1, 0.1)}, ["link"]) == [
+        "- Spend under steps outside the table: widget (2 calls, US$0.50)."]
+    assert run_note._unlisted_spend({"link": (1, 0.1)}, ["link"]) == []
 
 
 def test_the_note_quotes_the_sheet_the_measure_page_quotes(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
+    publish_demo(pg)
     s = db.SCHEMA
     sets = [r[0] for r in db.rows(pg, f"SELECT DISTINCT label_set FROM {s}.measure_summary ORDER BY 1")][:2]
     for sheet, p in (("evaluation", 0.7), ("holdout", 0.9)):
@@ -77,3 +92,16 @@ def test_the_note_quotes_the_sheet_the_measure_page_quotes(pg):
     page = {r[0]: (r[1], float(r[2])) for r in db.rows(
         pg, f"SELECT label_set, graded_sheet, precision FROM {s}.measure_summary WHERE graded_sheet IS NOT NULL")}
     assert got == page and {x: got[x] for x in sets} == {x: ("holdout", 0.9) for x in sets}
+
+
+def test_the_table_lists_the_stages_in_the_order_the_run_walked_them(tmp_path, monkeypatch):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "run_stages.jsonl").write_text(json.dumps(
+        {"started": "2026-12-19T01:00:00Z", "ended": "2026-12-19T02:00:00Z", "ended_early": False,
+         "seconds": {"prepare": 5.0, "classify": 7.0, "publish": 1.0}}) + "\n", encoding="utf-8")
+    monkeypatch.setattr(run_note, "quality", lambda: [])
+    monkeypatch.setattr(run_note, "spend_by_stage", lambda run: [])
+    note = run_note.build(str(tmp_path), "Test", "2026-12-19")
+    rows = [line.split(" | ")[0][2:] for line in note.splitlines() if line.startswith("| ") and " s | " in line]
+    assert rows == ["prepare", "classify", "publish", "all"]

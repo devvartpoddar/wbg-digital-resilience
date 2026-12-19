@@ -1,10 +1,10 @@
 [project]
 name = "wbg_portfolio"
 version = "0.1.0"
-description = "Which digital assets World Bank projects finance, which climate resilience measures their appraisal documents commit to, and the procurement linked to them."
+description = "WBG Portfolio Review: which digital assets World Bank projects finance, which measures their appraisal documents commit to for them, and the procurement linked to them."
 readme = "README.md"
 requires-python = ">=3.12"
-# What the Shiny app imports (wbg_portfolio.reader.app): the database and data frames.
+# What the Shiny app imports (wbg_portfolio.reader and wbg_portfolio.web): the database and data frames.
 dependencies = [
   "psycopg[binary]>=3.2",
   "pandas>=2.2",
@@ -22,7 +22,8 @@ pipeline = [
 ]
 
 [dependency-groups]
-dev = ["pytest==9.1.1"]
+# reportlab writes the real PDFs three tests read (tests/prepare/test_pdf_layout.py, test_plan_pdf.py).
+dev = ["pytest==9.1.1", "reportlab==4.5.1"]
 
 [build-system]
 requires = ["hatchling"]

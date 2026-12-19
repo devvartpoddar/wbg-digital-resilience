@@ -8,13 +8,14 @@ from wbg_portfolio.shared import control_panel
 
 # A component's number as a document prints it: 2, 2.1, or lettered (A, B.1, A1) or roman
 # (II, III). A lone capital letter or a run of I, V, X only: "Component ICT" has no number.
-_COMPONENT_PREFIX = re.compile(
+COMPONENT_PREFIX = re.compile(
     r"^(?:Component|Sub-?component)\s*(?:\d+(?:\.\d+)?|(?-i:[A-Z]|[IVX]{2,4})(?:\.?\d+)?"
     r"(?![A-Za-z]))\s*[.:\-–]?\s*", re.I)
-COMPONENT_PREFIX = _COMPONENT_PREFIX
 
-ROMAN = re.compile(r"^X{0,3}(?:IX|IV|V?I{0,3})$")
-_ROMAN = ROMAN
+# A whole roman numeral, upper case, up to 39. (Not prepare/text_rules.ROMAN, a heading line like
+# "II. TITLE", nor sentences.LIST_NUMERAL, a lower-case list marker up to xx: other ideas, and
+# text_rules.py stays as it is because its constants key the PDF reader's cache.)
+ROMAN_NUMBER = re.compile(r"^X{0,3}(?:IX|IV|V?I{0,3})$")
 
 
 def normal_number(number):
@@ -30,7 +31,7 @@ def uses_roman(numbers):
     """Whether a document's component numbers are roman (II, III, IV...) rather than
     letters (A, B, C...): decided by the document's own sequence. A lone I, V or X is
     ambiguous by itself; a number of two or more such letters ('II', 'IV') is not."""
-    return any(len(p) > 1 and p.isalpha() and _ROMAN.match(p)
+    return any(len(p) > 1 and p.isalpha() and ROMAN_NUMBER.match(p)
                for n in numbers for p in (n or "").split("."))
 
 
@@ -59,7 +60,7 @@ def top_component(x):
     if m:
         return str(int(m.group(1)))
     m = _TOP_ROMAN.match(t)
-    if m and ROMAN.match(m.group(1).upper()):
+    if m and ROMAN_NUMBER.match(m.group(1).upper()):
         return str(_roman_value(m.group(1).upper()))
     m = _TOP_LETTER.match(t)
     return m.group(1).upper() if m else ""
@@ -93,7 +94,7 @@ def number_key(number, roman=False):
     for part in (number or "").split("."):
         if part.isdigit():
             out.append((0, int(part), ""))
-        elif roman and part.isalpha() and _ROMAN.match(part):
+        elif roman and part.isalpha() and ROMAN_NUMBER.match(part):
             out.append((0, _roman_value(part), ""))
         else:
             out.append((1, 0, part))
@@ -105,7 +106,7 @@ def name_key(name):
     prefix dropped, accents, case and everything but letters and digits removed.
     'Sub-component 2.1: Data Centre' and 'Data centre' give 'datacentre'.
     components.csv carries it, and procurement matches component names on it."""
-    text = _COMPONENT_PREFIX.sub("", " ".join((name or "").split()))
+    text = COMPONENT_PREFIX.sub("", " ".join((name or "").split()))
     text = "".join(c for c in unicodedata.normalize("NFKD", text)
                    if not unicodedata.combining(c))
     return re.sub(r"[\W_]+", "", text.casefold())

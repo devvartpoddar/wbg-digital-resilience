@@ -4,12 +4,11 @@ pdfplumber's extract_tables returns (lists of cell strings); one test draws a sm
 PDF with reportlab when it is installed (a test-only dependency)."""
 import csv
 import os
-from collections import Counter
 import pytest
 
-from wbg_portfolio.prepare import packages as P
+from wbg_portfolio.prepare import description_text
 from wbg_portfolio.prepare import state
-from wbg_portfolio.fetch import procurement as FP
+from wbg_portfolio.fetch import plan_files as FP
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.prepare import plan_pdf
 from wbg_portfolio.shared.paths import LAYOUT
@@ -28,21 +27,6 @@ def row(ref, comp="", amount="", desc="Supply of laptops"):
 
 def table(*rows):
     return [["GOODS"] + [""] * 6, HEADER, [""] * 7, *rows]
-
-
-COMPONENTS = [
-    {"project_ids": "P1", "disclosure_date": "2020-01-01", "number": "1",
-     "name": "Rules and Institutions for Rural Radio"},
-    {"project_ids": "P1", "disclosure_date": "2020-01-01", "number": "2",
-     "name": "Shared Weather Stations, Masts and Relays"},
-]
-
-
-def package(ref, doc="D1", component_number="", component="", amount="", amount_source="", project="P1"):
-    return {"project_id": project, "plan_version": doc, "borrower_ref": ref,
-            "component_number": component_number, "component": component,
-            "component_source": "name_match" if component else "", "component_doc_id": "",
-            "estimated_amount": amount, "amount_source": amount_source}
 
 
 # ------------------------------------------------------------------ reading
@@ -69,13 +53,26 @@ def test_a_reference_is_read_through_a_clipped_cell_and_bled_text():
 
 
 def test_the_reference_key_ignores_where_a_clipped_cell_put_its_hyphens():
-    assert plan_pdf.ref_key("MD-STATEUNI-410921-GO-RFQ") == plan_pdf.ref_key(P.norm_ref("MD-STATEUNI-410921-GO-R FQ"))
+    assert plan_pdf.ref_key("MD-STATEUNI-410921-GO-RFQ") == plan_pdf.ref_key(description_text.norm_ref("MD-STATEUNI-410921-GO-R FQ"))
 
 
 def test_amounts_are_plain_numbers_in_the_form_the_text_reading_stores():
     assert plan_pdf.parse_amount("21,828.00") == "21828.00"
     assert plan_pdf.parse_amount(" 1,5\n00.50 ") == "1500.50"
     assert plan_pdf.parse_amount("TBD") == "" and plan_pdf.parse_amount("") == ""
+
+
+@pytest.mark.parametrize("cell,amount", [
+    ("1.500", "1500.00"),          # a dot before exactly three digits: thousands
+    ("12.500", "12500.00"),
+    ("1.500.000", "1500000.00"),
+    ("1,500.00", "1500.00"),
+    ("1.5", "1.50"),
+    ("12.50", "12.50"),
+    ("0.500", "0.50"),             # a leading zero is a decimal, not a thousands group
+])
+def test_which_mark_is_a_thousands_separator_in_a_plan_cell(cell, amount):
+    assert plan_pdf.parse_amount(cell) == amount
 
 
 def test_rows_of_a_table_that_continues_without_a_header_use_the_last_header_of_that_width():
@@ -97,86 +94,6 @@ def test_a_table_before_any_header_is_not_read():
     rows, unread = plan_pdf.rows_from_tables([(1, [row("AA-X-100001-GO-RFB", "1", "5.00")])])
     assert rows == [] and unread == 0
 
-
-# ------------------------------------------------------------------ merging
-
-def pdf_of(*cells, unread=0):
-    """{doc: {...}} from (ref, component cell, amount) triples, as plan_pdf.read_all returns."""
-    rows = [{"ref_key": plan_pdf.ref_key(ref), "component_cell": comp, "amount": amount}
-            for ref, comp, amount in cells]
-    return {"D1": {"rows": rows, "unread": unread}}
-
-
-def merge(packages, pdf, share=0.5):
-    counters = Counter()
-    P.merge_plan_pdf(packages, pdf, P.Components(COMPONENTS), share, counters)
-    return counters
-
-
-def test_a_missing_component_and_amount_are_filled_and_the_source_is_recorded():
-    pk = [package("AA-X-100001-GO-RFB")]
-    c = merge(pk, pdf_of(("AA-X-100001-GO-RFB", "2 – Shared Weather Stations, Masts and Relays", "5000.00")))
-    r = pk[0]
-    assert (r["component_number"], r["component"], r["component_source"]) == \
-        ("2", "Shared Weather Stations, Masts and Relays", "plan_pdf")
-    assert (r["estimated_amount"], r["amount_source"]) == ("5000.00", "plan_pdf")
-    assert c["plan_pdf_plans_accepted"] == 1
-
-
-def test_a_component_given_as_a_number_alone_is_kept_as_the_plans_number():
-    pk = [package("AA-X-100001-GO-RFB")]
-    merge(pk, pdf_of(("AA-X-100001-GO-RFB", "Component A: Something else", "")))
-    assert (pk[0]["component_number"], pk[0]["component_source"]) == ("A", "plan_pdf")
-
-
-def test_nothing_the_text_reading_produced_is_overwritten_and_a_disagreement_is_counted():
-    pk = [package("AA-X-100001-GO-RFB", component_number="1", component="Rules and Institutions for Rural Radio",
-                  amount="10.00", amount_source="plan"),
-          package("AA-X-100002-GO-RFB", amount="3.00", amount_source="description")]
-    c = merge(pk, pdf_of(("AA-X-100001-GO-RFB", "Component 2: Shared Weather Stations", "99.00"),
-                         ("AA-X-100002-GO-RFB", "", "4.00")))
-    a, b = pk
-    assert (a["component_number"], a["component"], a["estimated_amount"], a["amount_source"]) == \
-        ("1", "Rules and Institutions for Rural Radio", "10.00", "plan")
-    assert (b["estimated_amount"], b["amount_source"]) == ("3.00", "description")
-    assert a["_plan_pdf_disagrees"] == 1 and a["_plan_pdf_amount_differs"] == 1
-    assert c["plan_pdf_plans_accepted"] == 1
-
-
-def test_a_plan_whose_rows_do_not_match_its_packages_is_rejected():
-    pk = [package(f"AA-X-10000{i}-GO-RFB") for i in range(1, 5)]
-    # four packages; the PDF read one matching row and five other references or none
-    pdf = pdf_of(("AA-X-100001-GO-RFB", "Component 1", "1.00"), ("ZZ-Q-500001-GO-RFB", "Component 1", "1.00"),
-                 ("ZZ-Q-500002-GO-RFB", "Component 1", "1.00"), unread=3)
-    c = merge(pk, pdf)
-    assert c["plan_pdf_plans_rejected_by_guard"] == 1 and c["plan_pdf_plans_accepted"] == 0
-    assert all(not r["component_number"] and not r["estimated_amount"] for r in pk)
-
-
-def test_a_scrambled_plan_reads_no_reference_and_is_rejected():
-    pk = [package("AA-X-100001-GO-RFB")]
-    c = merge(pk, pdf_of(unread=30))
-    assert c["plan_pdf_plans_rejected_by_guard"] == 1 and pk[0]["component_number"] == ""
-
-
-def test_the_share_is_the_control_panels_and_a_lower_one_accepts_the_same_table():
-    pk = [package("AA-X-100001-GO-RFB")]
-    pdf = pdf_of(("AA-X-100001-GO-RFB", "Component 1", "1.00"), unread=3)      # 1 of 4
-    assert merge([dict(p) for p in pk], pdf, 0.5)["plan_pdf_plans_accepted"] == 0
-    assert merge([dict(p) for p in pk], pdf, 0.25)["plan_pdf_plans_accepted"] == 1
-
-
-def test_a_reference_printed_twice_is_not_matched_on_a_guess():
-    pk = [package("AA-X-100001-GO-RFB")]
-    c = merge(pk, pdf_of(("AA-X-100001-GO-RFB", "Component 1", "1.00"), ("AA-X-100001-GO-RFB", "Component 2", "2.00")))
-    assert pk[0]["component_number"] == "" and pk[0]["estimated_amount"] == ""
-    assert c["plan_pdf_rows_ambiguous_reference"] == 1
-
-
-def test_a_pdf_of_another_plan_document_does_not_touch_this_plans_packages():
-    pk = [package("AA-X-100001-GO-RFB", doc="D2")]
-    merge(pk, pdf_of(("AA-X-100001-GO-RFB", "Component 1", "1.00")))
-    assert pk[0]["component_number"] == ""
 
 
 # ------------------------------------------------------------------ reading a real (invented) PDF
@@ -224,7 +141,7 @@ def test_the_panel_line_is_written():
 
 
 def test_the_stage_reruns_when_a_pdf_arrives_and_its_outputs_include_the_cache():
-    stage = next(s for s in state.STAGES if s[0] == "clean_procurement")
+    stage = next(s for s in state.TABLE_BUILDS if s[0] == "clean_procurement")
     assert ("plan_pdf", "*.pdf") in stage[3] and "prepare/plan_pdf.py" in stage[2]
     assert ("procurement", "plan_pdf_rows.csv") in stage[4]
     assert LAYOUT["plan_pdf"] == "raw/plan_pdf"
@@ -323,7 +240,7 @@ def test_reading_is_restricted_to_the_referenced_plan_documents(tmp_path, monkey
 
     def fake_read_pdf(p):
         return ([{"ref_key": "AAX1", "component_cell": "", "amount": "",
-                  "ref_printed": "AA-X-1", "page": 1, "has_amount_column": ""}], 0)
+                  "ref_printed": "AA-X-1", "page": 1}], 0)
 
     # The read runs in a child process; what was read is told by the lines it logs.
     monkeypatch.setattr(plan_pdf, "read_pdf", fake_read_pdf)
@@ -351,7 +268,7 @@ def test_the_cache_holds_each_plan_before_the_next_one_is_read(tmp_path, monkeyp
 
     def fake_read_pdf(p):
         return ([{"ref_key": "AAX1", "component_cell": "Comp 1", "amount": "1.00",
-                  "ref_printed": "AA-X-1", "page": 1, "has_amount_column": "true"}], 0)
+                  "ref_printed": "AA-X-1", "page": 1}], 0)
 
     real_cache_rows = plan_pdf.cache_rows
 
@@ -400,3 +317,55 @@ def test_a_dotted_thousand_in_a_plan_cell_is_thousands_not_cents():
     assert plan_pdf.parse_amount("1.500") == "1500.00"
     assert plan_pdf.parse_amount("1.500.000") == "1500000.00"
     assert plan_pdf.parse_amount("12.50") == "12.50"
+
+
+def _one_pdf(tmp_path, monkeypatch, read):
+    pdf_dir = tmp_path / "raw" / "plan_pdf"
+    pdf_dir.mkdir(parents=True)
+    (pdf_dir / "D1.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+    monkeypatch.setattr(plan_pdf, "read_pdf", read)
+    return tmp_path / "procurement" / "plan_pdf_rows.csv"
+
+
+def _read_with_one_row(path):
+    return ([{"ref_key": "AAX1", "component_cell": "", "amount": "", "ref_printed": "AA-X-1", "page": 1}], 3)
+
+
+def test_a_cached_plan_is_read_again_when_the_reader_version_changes(tmp_path, monkeypatch):
+    _one_pdf(tmp_path, monkeypatch, _read_with_one_row)
+    lines = []
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert any("D1 read" in x for x in lines)
+    lines.clear()
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert not any("D1 read" in x for x in lines)
+    monkeypatch.setattr(plan_pdf, "READER_VERSION", "plan-pdf-next")
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert any("D1 read" in x for x in lines)
+
+
+def test_a_plan_cached_with_no_version_is_current_and_is_stamped_so_a_later_bump_reads_it(tmp_path, monkeypatch):
+    cache = _one_pdf(tmp_path, monkeypatch, _read_with_one_row)
+    sha = plan_pdf.file_sha256(str(tmp_path / "raw" / "plan_pdf" / "D1.pdf"), remember=False)
+    cache.parent.mkdir(parents=True)
+    # the cache as it was before versions: the unread count rode in ref_printed
+    cache.write_text("doc_id,pdf_sha256,row_index,page,ref_printed,ref_key,component_cell,amount,"
+                     "has_amount_column\n"
+                     f"D1,{sha},-1,,3,,,,\n"
+                     f"D1,{sha},0,1,AA-X-1,AAX1,,,false\n", encoding="utf-8")
+    lines = []
+    got = plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert not any("D1 read" in x for x in lines) and got["D1"]["unread"] == 3
+    with open(cache, newline="", encoding="utf-8") as fh:
+        assert {r["reader_version"] for r in csv.DictReader(fh)} == {plan_pdf.READER_VERSION}
+    monkeypatch.setattr(plan_pdf, "READER_VERSION", "plan-pdf-next")
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert any("D1 read" in x for x in lines)
+
+
+def test_the_unread_count_has_its_own_column(tmp_path, monkeypatch):
+    cache = _one_pdf(tmp_path, monkeypatch, _read_with_one_row)
+    plan_pdf.read_all(str(tmp_path), log=lambda *_: None)
+    with open(cache, newline="", encoding="utf-8") as fh:
+        summary = next(r for r in csv.DictReader(fh) if r["row_index"] == "-1")
+    assert summary["unread"] == "3" and summary["ref_printed"] == ""

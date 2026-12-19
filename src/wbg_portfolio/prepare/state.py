@@ -1,40 +1,71 @@
-"""What each prepare stage last ran on, and which are out of date (data/reports/stages.json).
+"""What each table build of the prepare stage last ran on, and which are out of date
+(data/reports/stages.json; its field names are stored, so they keep the word "stages").
 
-A stage runs again when its code, the files it reads or the files it wrote differ from when
+A build runs again when its code, the files it reads or the files it wrote differ from when
 it last ran; a project is fetched once, and its record again when it is old enough.
-The pipeline (src/wbg_portfolio/pipeline.py) runs the stages; this file only says which."""
-import datetime, glob, hashlib, json, os, re
+The run sheet (src/wbg_portfolio/pipeline.py) runs the prepare stage; corpus_update.py runs the
+builds; this file only says which are out of date."""
+import ast, datetime, functools, glob, hashlib, json, os, re
+from importlib.metadata import PackageNotFoundError, version
 
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import PACKAGE, cohort_path, data_root, where
 
-# Each stage after fetching: its name, its file, the code it depends on, the files it reads and
-# the files it writes.
-STAGES = [
-    ("projects", "prepare/projects.py", ["prepare/projects.py", "shared/cohort.py"],
-     [("projects_json", "*.json"), ("documents",), ("cohort",)],
-     [("projects",)]),
-    ("clean", "prepare/paragraphs.py",
-     ["prepare/paragraphs.py", "prepare/pdf_layout.py", "prepare/text_rules.py", "prepare/components.py",
-      "prepare/component_tags.py", "prepare/sentences.py", "prepare/document_projects.py", "shared/join_keys.py"],
-     [("documents",), ("pdf", "*.pdf")],
-     [("appraisal", "paragraphs.csv"), ("appraisal", "sentences.csv"),
-      ("appraisal", "document_parts.csv")]),
-    ("components", "prepare/components.py",
-     ["prepare/components.py", "prepare/component_tags.py", "prepare/pdf_layout.py", "prepare/text_rules.py",
-      "prepare/document_projects.py", "shared/join_keys.py"],
-     [("documents",), ("appraisal", "paragraphs.csv")],
-     [("appraisal", "components.csv")]),
-    ("clean_procurement", "prepare/packages.py",
-     ["prepare/packages.py", "prepare/amounts.py", "prepare/spacing.py", "prepare/text_rules.py", "fetch/plan_table.py",
-      "prepare/plan_pdf.py", "prepare/notice_links.py", "shared/join_keys.py", "fetch/procurement_vocab.json"],
-     [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
-      ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),
-      ("appraisal", "paragraphs.csv"), ("plan_pdf", "*.pdf")],
-     [("procurement", "packages.csv"), ("procurement", "notices.csv"),
-      ("procurement", "awards.csv"), ("procurement", "superseded_packages.csv"),
-      ("procurement", "plan_pdf_rows.csv")]),
+def code_of(script, also=()):
+    """The files a stage's result depends on: its script and every file of the package the script
+    imports, directly or through another file, read from the import lines, so a file that is added
+    or split is never missing from a list a person keeps. `also` names files that are read, not
+    imported."""
+    found, todo = set(), [script]
+    while todo:
+        name = todo.pop()
+        if name in found:
+            continue
+        found.add(name)
+        with open(os.path.join(PACKAGE, name), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+            elif isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            else:
+                continue
+            for dotted in names:
+                parts = dotted.split(".")
+                path = "/".join(parts[1:]) + ".py"
+                if parts[0] == "wbg_portfolio" and os.path.isfile(os.path.join(PACKAGE, path)):
+                    todo.append(path)
+    return sorted(found) + list(also)
+
+
+def _stage(name, script, reads, writes, also=()):
+    return name, script, code_of(script, also), reads, writes
+
+
+# Each table build that follows the fetch: its name, its file, the code it depends on (code_of), the
+# files it reads and the files it writes. (The run sheet's `prepare` stage runs them all; the names
+# here are what the state file keeps under "stages".)
+TABLE_BUILDS = [
+    _stage("projects", "prepare/projects.py",
+           [("projects_json", "*.json"), ("documents",), ("cohort",)],
+           [("projects",)]),
+    _stage("clean", "prepare/paragraphs.py",
+           [("documents",), ("pdf", "*.pdf")],
+           [("appraisal", "paragraphs.csv"), ("appraisal", "sentences.csv"),
+            ("appraisal", "document_parts.csv")]),
+    _stage("components", "prepare/components.py",
+           [("documents",), ("appraisal", "paragraphs.csv")],
+           [("appraisal", "components.csv")]),
+    _stage("clean_procurement", "prepare/packages.py",
+           [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
+            ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),
+            ("appraisal", "paragraphs.csv"), ("plan_pdf", "*.pdf")],
+           [("procurement", "packages.csv"), ("procurement", "notices.csv"),
+            ("procurement", "awards.csv"), ("procurement", "superseded_packages.csv"),
+            ("procurement", "plan_pdf_rows.csv")],
+           also=["fetch/procurement_vocab.json"]),
 ]
 
 
@@ -42,10 +73,10 @@ def _library_versions():
     """The PDF reader's version: an upgrade changes how text is read, so
     every stage after it must run again (AGENTS.md rule 7)."""
     try:
-        from importlib.metadata import version
         return f"pdfplumber={version('pdfplumber')}"
-    except Exception:
-        return "pdfplumber=unknown"
+    except PackageNotFoundError:
+        raise SystemExit("state: pdfplumber is not installed, so the stages cannot be told "
+                         "from an upgrade of it; install it (pyproject.toml lists it)")
 
 
 SETTING_READ = re.compile(rb"""control_panel\.(?:require|flag)\(\s*["']([a-z_]+\.[a-z_.]+)["']""")
@@ -56,6 +87,8 @@ def settings_read(code):
     the stage again as a changed line of its code would."""
     names = set()
     for name in code:
+        if name == "shared/control_panel.py":       # the reader itself: its docstring's example is not a read
+            continue
         with open(os.path.join(PACKAGE, name), "rb") as fh:
             names |= {m.decode() for m in SETTING_READ.findall(fh.read())}
     return [f"{k}={control_panel.require(k)}" for k in sorted(names)]
@@ -122,8 +155,11 @@ def load(data):
     try:
         with open(state_file(data), encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         pass
+    except ValueError:
+        raise SystemExit(f"state: {state_file(data)} is not valid JSON; repair it, or delete it "
+                         f"to run every stage again")
     seen = {"appraisal": set(), "procurement": set(), "projects": set()}
     for r in read_csv(where(data, "documents")):
         seen["appraisal"].update(p for p in r["project_ids"].split("|") if p)
@@ -137,13 +173,15 @@ def load(data):
 
 
 def fetch_status(data, kind, asked):
-    """(ok, failed) from the fetch's status file; everything asked counts as
-    ok when the fetcher wrote none."""
+    """(ok, failed) from the fetch's status file, which every fetch writes: a missing or
+    unreadable one stops the run, since counting what was asked as fetched would hide a failure."""
+    path = where(data, "fetch_status", f"{kind}.json")
     try:
-        with open(where(data, "fetch_status", f"{kind}.json"), encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             s = json.load(fh)
-    except (OSError, ValueError):
-        return list(asked), []
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"state: the {kind} fetch left no readable {path} ({exc}); "
+                         f"run the fetch again")
     ok = set(s.get("ok", []))
     return [p for p in asked if p in ok], [p for p in asked if p not in ok]
 
@@ -156,13 +194,13 @@ def save(data, state):
     os.replace(to + ".part", to)
 
 
-def stale_stages(data=None):
-    """The stages whose code, inputs or outputs differ from when they last
+def stale_builds(data=None):
+    """The table builds whose code, inputs or outputs differ from when they last
     ran: what ./wbg_portfolio prepare would run now."""
     data = data or data_root()
     recorded = load(data).get("stages", {})
     out = []
-    for name, _script, code, inputs, written in STAGES:
+    for name, _script, code, inputs, written in TABLE_BUILDS:
         rec = recorded.get(name)
         if isinstance(rec, str):
             rec = {"in": rec, "out": None}
@@ -176,14 +214,17 @@ def stale_stages(data=None):
 PROJECT_REFRESH_DAYS = control_panel.require("fetch.project_refresh_days")
 
 
-def record_due(pid, fetched_on, today, data, _status={}):
+@functools.lru_cache(maxsize=None)
+def _status_by_project(data):
+    """{project id: status} from projects.csv, read once per data folder in a run."""
+    return {r["project_id"]: r.get("status", "") for r in read_csv(where(data, "projects"))}
+
+
+def record_due(pid, fetched_on, today, data):
     """Whether a project's record is old enough to fetch again: fetched
     PROJECT_REFRESH_DAYS ago or more (or before dates were recorded), and the
     project not Closed."""
-    if not _status.get(data):
-        _status[data] = {r["project_id"]: r.get("status", "")
-                         for r in read_csv(where(data, "projects"))}
-    if _status[data].get(pid) == "Closed":
+    if _status_by_project(data).get(pid) == "Closed":
         return False
     try:
         age = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(fetched_on)).days

@@ -1,3 +1,6 @@
+# Exception to the 500-line rule: a Shiny Express file renders at top level for every visitor, and each reactive
+# calc, render and download below is the layout of one card, so the file cannot be cut at a view without moving
+# the layout; what is not layout (packages.py, heads.py, charts.py, side_panel.py, downloads.py, filters.py) is out.
 # The pages of WBG Portfolio Review: what World Bank appraisal documents commit to
 # for the digital assets a project finances. Every query and every number computed
 # beyond the views is in wbg_portfolio.reader; this file only lays them out, with the
@@ -23,13 +26,12 @@ import json
 import time
 
 import pandas as pd
-import plotly.graph_objects as go
 from shiny import reactive, render, req
 from shiny import ui as cui
 from shiny.express import input, session, ui
 
-from wbg_portfolio.reader import about as reader_about, counts, lists
-from wbg_portfolio.web import charts, downloads, format, look, side_panel, store
+from wbg_portfolio.reader import counts, lists, strength as reader_strength
+from wbg_portfolio.web import charts, display, downloads, filters, format, heads, look, packages, side_panel, store
 from wbg_portfolio.web.charts import drill_payload
 
 
@@ -56,24 +58,13 @@ def cohort_list():
     return store.cohort_rows()
 
 
-def package_measures(r):
-    """The measures a package row's link word is about, as the reader gives them for what is in view: the
-    measures it names when it names one, else the measures it only shares a digital asset with."""
-    named = [m for m in (r.measure_names or "").split("; ") if m]
-    return named if r.link_strength == "strong" and named else [m for m in (r.linked_measure_names or "").split("; ") if m]
-
-
 def cohort_value():
     """What the reader's cohort argument takes: None for every project, a set, or "sector:<name>"."""
     return input.cohort() or None
 
 
 def cohort_label(value):
-    if not value:
-        return "All projects"
-    cl = cohort_list()
-    known = dict(zip(cl["value"], cl["label"]))
-    return known.get(value) or lists.COHORT_NAMES.get(value) or str(value)
+    return filters.cohort_label(value, cohort_list())
 
 
 def instrument():
@@ -81,14 +72,9 @@ def instrument():
     return input.instrument() or None
 
 
-def by_instrument(df, *, keep_blank=False):
-    """The rows of df of the instrument the filter says (all when it says both). keep_blank keeps a row that
-    has no instrument too: the sentences the digital question leaves out are not all assigned one."""
-    i = instrument()
-    if not i:
-        return df
-    keep = df["instrument"] == i
-    return df[keep | df["instrument"].isna()] if keep_blank else df[keep]
+def by_instrument(df):
+    """The rows of df of the instrument the filter says (all when it says both)."""
+    return lists.of_instrument(df, instrument())
 
 
 @reactive.calc
@@ -106,9 +92,8 @@ def family_table():
 @reactive.calc
 def families():
     """The families the store holds (from lists.families, so a new one appears by itself), those named
-    in FAMILIES first."""
-    found = list(dict.fromkeys(family_table()["family"].dropna().tolist()))
-    return [f for f in format.FAMILIES if f in found] + [f for f in found if f not in format.FAMILIES]
+    in format.FAMILIES first."""
+    return filters.family_order(family_table())
 
 
 def chosen():
@@ -150,23 +135,6 @@ def package_frame(*, stage=None, project=None):
     return pk
 
 
-def coming_row(r):
-    """One package of the coming-up list as a row a finger can use: a button that opens the commitments it
-    serves. Columns on a wide screen, stacked lines on a phone (look.CSS, .wbg-coming)."""
-    ids = [i for i in r.commitment_ids.split("; ") if i]
-    payload = drill_payload(f"{(r.description or 'Package')[:80]} · {r.project_name}", None, commitment_id=ids)
-    return cui.tags.button(
-        {"type": "button", "class": "wbg-coming-row",
-         "onclick": "Shiny.setInputValue('card', " + json.dumps(payload) + ", {priority: 'event'})"},
-        cui.span(format.fdate(r.date), class_="dt"),
-        cui.span(cui.tags.b(r.project_name), cui.tags.br(), r.place, class_="pr"),
-        cui.span(", ".join(package_measures(r)), class_="ms"),
-        cui.span((r.description or "(no description)")[:160], class_="ds"),
-        cui.span(cui.span(format.LINK_WORDS.get(r.link_strength, ("", ""))[0], class_=f"wbg-link {r.link_strength}"),
-                 cui.tags.br(), r.package_status, class_="lk"),
-        cui.span(format.money(r.estimated_amount_usd), class_="am"))
-
-
 @reactive.calc
 def measure_table():
     return format.family_rows(store.measure_rows(), chosen())
@@ -187,11 +155,7 @@ def by_projects():
 
 
 def cohort_noun():
-    v = input.cohort() or ""
-    if not v:
-        return "projects"
-    label = cohort_label(v)
-    return label[:1].lower() + label[1:]
+    return filters.cohort_noun(input.cohort() or "", cohort_list())
 
 
 @reactive.calc
@@ -224,7 +188,7 @@ def lens_base(lens=None, value=None):
     return b[b["project_id"].isin(lens_frame(lens, value)["project_id"])]
 
 
-narrow_window = reactive.value(False)     # the visitor's window is a phone's: below charts.NARROW pixels
+narrow_window = reactive.value(False)     # the visitor's window is a phone's: below display.NARROW pixels
 
 
 @reactive.effect
@@ -334,7 +298,7 @@ with ui.sidebar(id="panel", position="right", open="closed", width=520, title="W
         if not d:
             return ui.p("Tap or click a bar, a cell, a country or a card to see the commitments behind it here.")
         df = drill_frame(d)
-        return side_panel.body(d, df, store.sentences_of(df["commitment_id"]), store.strength_levels())
+        return side_panel.body(d, df, store.sentences_of(df["commitment_id"]), store.strength_levels(), counts.n_projects(base()))
 
 
 def drill_frame(d):
@@ -411,9 +375,9 @@ def crumb():
     if not f:
         return None
     return cui.div(
-        cui.tags.a("Home", href="#", title="Choose another group",
+        cui.tags.a("Home", href="#", 
                    onclick="Shiny.setInputValue('go_home', Date.now(), {priority: 'event'}); return false;"),
-        cui.span(" › ", style="color:#6b7280"), cui.tags.strong(format.family_name(f)),
+        cui.span(" › ", style="color:var(--k-muted)"), cui.tags.strong(format.family_name(f)),
         class_="mt-3 wbg-crumb", style="font-size: 15px")
 
 
@@ -422,9 +386,9 @@ with ui.nav_panel(format.HOME):
                    " history.replaceState(null, '', q || window.location.pathname); });")
     ui.h2("What do you want to look at?", class_="h3 mt-4 mb-1")
     ui.p("World Bank project documents are read for what each project commits to for its digital assets. The "
-         "commitments are kept in separate groups: choose one. Each group has its own measures, counts and "
+         "commitments are kept in separate families of measures: choose one. Each family has its own measures, counts and "
          "procurement; the projects and documents read are the same.",
-         class_="mb-3", style="max-width: 90ch; color:#4b5563")
+         class_="mb-3", style="max-width: 90ch; color:var(--k-ink2)")
 
     @render.ui
     def home():
@@ -433,10 +397,10 @@ with ui.nav_panel(format.HOME):
         for f in families():
             mine = format.family_rows(df, f)
             h = counts.headline(mine)
-            measures = format.plural(int(ft.loc[ft["family"] == f, "family_measures"].iloc[0]), "measure")
+            measures = format.plural(counts.measures_in(ft, f), "measure")
             if len(mine):
                 said = [measures, format.plural(h["commitments"], "commitment") + f" ({format.of_which(mine)})",
-                        f"{format.share_text(h['projects'], len(b))} {cohort_noun()} read have one"]
+                        f"{format.share_text(h['projects'], counts.n_projects(b))} {cohort_noun()} read have one"]
             else:
                 said = [measures, f"no commitments among the {cohort_noun()}"]
             js = ("Shiny.setInputValue('family_pick', " + json.dumps({"family": f}) + ", {priority: 'event'})")
@@ -474,13 +438,11 @@ with ui.nav_panel("Overview"):
     @render.ui
     def tiles():
         df, b, v = frame(), base(), view()
-        h, of = counts.headline(df), len(base())
-        linked = counts.linked_share(df, v.unit)
-        share = "—" if linked is None else f"{linked:.0%}"
-        linked_note = f"of {'projects with a commitment' if v.by_projects else 'commitments'} · leads, not a full account"
-        in_family = family_table()
-        if chosen():
-            in_family = in_family[in_family["family"] == chosen()]
+        h, of = counts.headline(df), counts.n_projects(b)
+        linked, linked_of = counts.linked_count(df, v.unit)
+        share = "—" if not linked_of else f"{linked / linked_of:.0%}"
+        linked_note = (f"{linked:,} of {linked_of:,} {'projects with a commitment' if v.by_projects else 'commitments'}"
+                       " · leads, not a full account")
         return cui.div(
             kit.tile("Projects with a commitment", f"{h['projects']:,}",
                      f"of {of:,} {cohort_noun()} read ({h['projects'] / of:.0%})" if of else None),
@@ -488,7 +450,7 @@ with ui.nav_panel("Overview"):
                      format.of_which(df) if v.splitting else f"{instrument()} only"),
             kit.tile("Countries", f"{h['countries']:,}",
                      f"of {counts.countries(b):,} with a project read, plus regional projects"),
-            kit.tile("Measures", f"{h['measures']:,}", f"of {in_family['label_set'].nunique():,} in this group"),
+            kit.tile("Measures", f"{h['measures']:,}", f"of {counts.measures_in(family_table(), chosen()):,} in this family"),
             kit.tile(("Projects" if v.by_projects else "Commitments") + " with a linked package", share, linked_note,
                      color="secondary"),
             class_="wbg-tiles my-3")
@@ -499,7 +461,7 @@ with ui.nav_panel("Overview"):
             return None
         return cui.div(f"Counting projects: a project counts once in each bar or cell it has a commitment in, so the "
                        f"bars do not add up to the number of projects. A chart names its base once when every bar "
-                       f"shares it (of the {len(base()):,} {cohort_noun()} with a document read); where the base "
+                       f"shares it (of the {counts.n_projects(base()):,} {cohort_noun()} with a document read); where the base "
                        f"differs by country, region or year, each bar or cell says \"6 of 10\".",
                        class_="alert alert-light border py-2 small mb-3")
 
@@ -509,22 +471,16 @@ with ui.nav_panel("Overview"):
 
         @render.ui
         def ov_coming():
-            c = counts.coming_up(package_frame(stage="Coming up")).head(format.COMING_ROWS)
+            c = counts.coming_up(package_frame(stage=lists.COMING_UP)).head(display.COMING_ROWS)
             if c.empty:
-                return cui.p("No linked package of this group has a date still ahead.", class_="wbg-bar-note")
-            rows = [coming_row(r) for r in c.itertuples()]
-            head = cui.div(*[cui.span(x) for x in ("Date", "Project", "Measures", "Package", "Link and status",
-                                                    "Estimate")], class_="wbg-coming-head")
-            shown, rest = rows[:format.COMING_SHOWN], rows[format.COMING_SHOWN:]
-            return cui.div(head, *shown, cui.tags.details(
-                cui.tags.summary(f"Show the next {len(rest):,}", class_="wbg-tap fw-semibold text-primary"), *rest)
-                if rest else None, class_="wbg-coming")
+                return cui.p("No linked package of this family has a date still ahead.", class_="wbg-bar-note")
+            return packages.coming_list(c)
 
         @render.text
         def ov_coming_note():
             n = counts.coming_counts(package_frame())
             return (f"{format.plural(n['ahead'], 'linked package')} with a date still ahead (planned or out to tender)"
-                    + (f"; the first {format.COMING_ROWS} are listed" if n["ahead"] > format.COMING_ROWS else "")
+                    + (f"; the first {display.COMING_ROWS} are listed" if n["ahead"] > display.COMING_ROWS else "")
                     + f". Not listed: {n['past']:,} past their planned date or bid deadline with no contract recorded, "
                       f"and {n['undated']:,} with no date. A link is the model's reading: a lead to check. Link says how "
                       "the package was matched: it names the measure, or only shares a digital asset with the "
@@ -540,7 +496,7 @@ with ui.nav_panel("Overview"):
         @render.text
         def ov_regional():
             df, v = frame(), view()
-            n = v.n(df[df["is_regional"].fillna(False).astype(bool)])
+            n = counts.regional(df, v.unit)
             return f"{n:,} of {v.n(df):,} {v.word()} are in regional projects and not on the map."
 
     with ui.layout_columns(col_widths=[7, 5]):
@@ -589,7 +545,7 @@ with ui.nav_panel("Overview"):
             @render.text
             def ov_fy_note():
                 df, v = frame(), view()
-                n = v.n(df[df["approval_fiscal_year"].isna()])
+                n = counts.without_approval_year(df, v.unit)
                 return (f"FY is the World Bank fiscal year, July to June. Not shown: {n:,} of {v.n(df):,} {v.word()} "
                         "with no approval year." if n else "FY is the World Bank fiscal year, July to June.")
 
@@ -604,10 +560,10 @@ with ui.nav_panel("Overview"):
             @render.text
             def ov_stage_note():
                 v = view()
-                share = counts.linked_share(frame(), v.unit)
-                found = "" if share is None else (f"Package links are found for {share:.0%} of the {v.n(frame()):,} "
-                                                  f"{'projects with a commitment' if v.by_projects else 'commitments'}; "
-                                                  "the rest are not shown here. ")
+                linked, total = counts.linked_count(frame(), v.unit)
+                found = "" if not total else (f"Package links are found for {format.share_text(linked, total)} "
+                                              f"{'projects with a commitment' if v.by_projects else 'commitments'}; "
+                                              "the rest are not shown here. ")
                 return (found + "Completed means a linked contract is completed: it is not delivery of the commitment. "
                         "Coming up includes packages past their planned date. Package dropped means a linked "
                         "package was cancelled or left the plan, not that the commitment was dropped.")
@@ -646,7 +602,7 @@ with ui.nav_panel("Explore"):
         if len(frame()):
             return None
         among = f"{instrument()} " if instrument() else ""
-        return cui.div(f"No {among}commitments of this group were found among the {cohort_noun()}, so there is "
+        return cui.div(f"No {among}commitments of this family were found among the {cohort_noun()}, so there is "
                        "nothing to pick.", class_="alert alert-light border")
 
     # ---------------------------------------------- one country
@@ -670,7 +626,7 @@ with ui.nav_panel("Explore"):
                     items.append(kit.card(r.project_name, [format.plural(int(r.commitments), "commitment")
                                                            + (f" (of which {int(r.investment):,} investment, "
                                                               f"{int(r.policy):,} policy)" if view().splitting else "")
-                                                           + f" · {format.plural(len(r.measures), 'measure')}",
+                                                           + f" · {format.plural(counts.n_distinct(r.measures), 'measure')}",
                                                            " · ".join(r.measures)],
                                           input_id="card",
                                           payload=drill_payload(f"{r.project_name} in {input.pick()}", {"project_id": r.project_id})))
@@ -722,20 +678,8 @@ with ui.nav_panel("Explore"):
             parts, df = project_parts(), lens_frame()
             if parts is None or parts["header"].empty:
                 return None
-            h, n = parts["header"].iloc[0], counts.headline(df)
-            bits = [h["project_id"], h["country_name"] or h["region"], h["status"],
-                    f"approved FY{int(h['approval_fiscal_year'])}" if pd.notna(h["approval_fiscal_year"]) else None,
-                    format.money(h["commitment_usd_m"] * 1e6) if pd.notna(h["commitment_usd_m"]) else None,
-                    f"closes {format.fdate(h['closing_date'])}" if pd.notna(h["closing_date"]) else None,
-                    format.plural(int(h["documents_read"]), "document") + " read"]
-            return cui.TagList(cui.card(cui.card_body(
-                cui.h3(h["project_name"], class_="h4 mb-1"),
-                cui.p(" · ".join(str(b) for b in bits if b), class_="mb-1", style="color:#4b5563"),
-                cui.p(f"{format.plural(n['commitments'], 'commitment')}"
-                      + (f" ({format.of_which(df)})" if view().splitting else "")
-                      + f" under {format.plural(n['measures'], 'measure')} · "
-                      f"{format.plural(len(project_packages()), 'linked package')}", class_="mb-0 fw-semibold"))),
-                also_here("project", input.pick(), "This project"))
+            return cui.TagList(heads.project_head(parts["header"], df, counts.n_packages(project_packages()), view().splitting),
+                               also_here("project", input.pick(), "This project"))
 
         with ui.layout_columns(col_widths=[6, 6]):
             with ui.card():
@@ -751,11 +695,14 @@ with ui.nav_panel("Explore"):
                   if a.empty:
                       return cui.p("No sentence of the commitments shown names a digital asset.", class_="wbg-bar-note")
                   pid = input.pick()
-                  return kit.bar_rows([
+                  total = counts.sentence_total(lens_frame(), store.sentences_of(lens_frame()["commitment_id"]))
+                  return cui.div(kit.bar_rows([
                       {"label": format.short_asset(name), "value": float(n), "text": cui.tags.b(f"{int(n):,}"),
                        "tip": f"{name}\n{format.plural(int(n), 'sentence')} name it",
                        "payload": drill_payload(format.short_asset(name), {"project_id": pid}, asset_name=name)}
-                      for name, n in zip(a["asset_name"], a["sentences"])], label_w=170, value_w=60)
+                      for name, n in zip(a["asset_name"], a["sentences"])], label_w=170, value_w=60),
+                      cui.p(f"Of {total:,} sentences of the commitments shown; a sentence that names two assets counts under each.",
+                            class_="wbg-bar-note"))
 
             with ui.card():
               ui.card_header("Components, with cost from all funding sources")
@@ -790,19 +737,19 @@ with ui.nav_panel("Explore"):
                 best = counts.strongest_by(store.evidence_of(df["commitment_id"]).merge(
                     df[["commitment_id", "measure_name"]], on="commitment_id"), "measure_name")
                 levels = store.strength_levels()
-                out = []
+                out = [heads.tag_legend()]
                 pname = df["project_name"].iloc[0]
                 for m, rows in df.groupby("measure_name"):
                     b = best[best["measure_name"] == m]
                     types = sorted({format.short_type(t) for t in rows["type_name"] if t != lists.NO_TYPE})
                     assets = sorted({format.short_asset(a) for a in rows["asset_name"] if a != lists.NO_ASSET})
                     out.append(cui.div(
-                        kit.card(m, [format.plural(len(rows), "commitment") + (f" ({format.of_which(rows)})" if view().splitting else "")],
+                        kit.card(m, [format.plural(counts.n_commitments(rows), "commitment") + (f" ({format.of_which(rows)})" if view().splitting else "")],
                                  input_id="card",
                                  payload=drill_payload(f"{m} · {pname}", {"project_id": input.pick(), "measure_name": m})),
                         cui.div(*[kit.tag(t, "outline", title="Type") for t in types],
                                 *[kit.tag(a, "tint", title="Digital asset") for a in assets], class_="mt-1"),
-                        kit.quote(b["text"].iloc[0], format.strength(reader_about.strength(b["posterior_probability"].iloc[0], levels)),
+                        kit.quote(b["text"].iloc[0], format.strength(reader_strength.strength(b["posterior_probability"].iloc[0], levels)),
                                   format.source(b["document_kind"].iloc[0], b["document_date"].iloc[0]),
                                   cui.a(f"page {int(b['page_number'].iloc[0])}", href=b["pdf_url"].iloc[0], target="_blank")
                                   if pd.notna(b["page_number"].iloc[0]) else None) if len(b) else None,
@@ -814,42 +761,11 @@ with ui.nav_panel("Explore"):
 
             @kit.plot
             def p_packages():
-                pk = project_packages().dropna(subset=["date"])
-                if pk.empty:
-                    return kit.empty("Packages", "no dated package linked")
-                amount = pk["estimated_amount_usd"].fillna(0)
-                # Sized within the project, between 9 and 33 pixels, so one large package cannot cover the chart.
-                size = 9 + 24 * (amount / (amount.max() or 1)) ** 0.5
-                hover = [f"{(d or '')[:90]}<br>{format.fdate(t)} ({k}) · {format.money(a)}<br>{format.LINK_WORDS.get(ls, ('', ''))[0]}"
-                         for d, t, k, a, ls in zip(pk["description"], pk["date"], pk["date_kind"],
-                                                   pk["estimated_amount_usd"], pk["link_strength"])]
-                fig = go.Figure(go.Scatter(
-                    x=pk["date"], y=pk["stage"], mode="markers", text=hover,
-                    marker={"size": size, "opacity": 0.8, "color": [format.STAGE_COLOR.get(x) for x in pk["stage"]],
-                            "symbol": ["circle" if ls == "strong" else "circle-open" for ls in pk["link_strength"]],
-                            "line": {"width": 1.5, "color": [format.STAGE_COLOR.get(x) if ls != "strong" else "#ffffff"
-                                                             for x, ls in zip(pk["stage"], pk["link_strength"])]}},
-                    hovertemplate="%{text}<extra></extra>"))
-                fig.update_yaxes(automargin=True, categoryorder="array",
-                                 categoryarray=[x for x in reversed(lists.STAGES) if x in set(pk["stage"])])
-                today = f"{pd.Timestamp.today():%Y-%m-%d}"
-                fig.add_shape(type="line", x0=today, x1=today, y0=0, y1=1, yref="paper",
-                              line={"color": "#6b7280", "width": 1, "dash": "dot"})
-                fig.add_annotation(x=today, y=1, yref="paper", yanchor="top", xanchor="left", xshift=4, text="today",
-                                   showarrow=False, font={"size": 11, "color": "#6b7280"})
-                return kit.figure(fig, height=300)
+                return packages.timeline(project_packages())
 
             @render.text
             def p_packages_note():
-                pk = project_packages()
-                if pk.empty:
-                    return ""
-                n = int(pk["date"].isna().sum())
-                return ("Each bubble is a linked package at its planned date, its signing date once signed, or the date it "
-                        "was due, sized by estimated value within this project; the list below gives each package's "
-                        "date and which date it is. A filled bubble is a package that names the measure; an open one "
-                        "is a package for the same asset only."
-                        + (f" Not shown: {n:,} of {len(pk):,} linked packages with no date." if n else ""))
+                return packages.timeline_note(project_packages())
 
         with ui.card():
             ui.card_header("Its linked packages")
@@ -859,20 +775,7 @@ with ui.nav_panel("Explore"):
                 pk = project_packages()
                 if pk.empty:
                     return cui.p("No package is linked to the commitments shown.", class_="wbg-bar-note")
-                items = []
-                for r in pk.sort_values(["link_rank", "date"], na_position="last").itertuples():
-                    word = format.LINK_WORDS.get(r.link_strength, (str(r.link_strength), ""))[0]
-                    ms = package_measures(r)
-                    when = (f"{format.fdate(r.date)} ({r.date_kind})" if pd.notna(r.date) else "no date")
-                    items.append(cui.div(
-                        cui.span((r.description or "(no description)")[:220], class_="d"),
-                        cui.span(format.money(r.estimated_amount_usd), class_="a"),
-                        cui.div(kit.dot(r.stage, format.STAGE_COLOR.get(r.stage), hollow=r.stage == "No package linked"),
-                                cui.span(r.package_status), cui.span(when),
-                                cui.span(word, class_=f"wbg-link {r.link_strength}"),
-                                cui.span("Serves: " + ", ".join(ms)) if ms else None, class_="m"),
-                        class_="wbg-pkg"))
-                return cui.div(*items, class_="wbg-pkgs")
+                return packages.package_list(pk)
 
             @render.text
             def p_package_list_note():
@@ -888,10 +791,14 @@ with ui.nav_panel("Explore"):
                 parts = project_parts()
                 if parts is None:
                     return None
-                return cui.tags.ul(*[cui.tags.li(cui.a(f"{r.title or r.document_kind}", href=r.pdf_url, target="_blank"),
-                                                 f" · {format.DOC_KIND.get(r.document_kind, 'Project document')} · {format.fdate(r.document_date)}"
-                                                 if pd.notna(r.document_date) else "")
-                                     for r in parts["documents"].itertuples()])
+                docs = [cui.tags.li(cui.a(f"{r.title or r.document_kind}", href=r.pdf_url, target="_blank"),
+                                    f" · {format.DOC_KIND.get(r.document_kind, 'Project document')} · {format.fdate(r.document_date)}"
+                                    if pd.notna(r.document_date) else "")
+                        for r in parts["documents"].itertuples()]
+                shown, rest = docs[:display.PACKAGES_SHOWN], docs[display.PACKAGES_SHOWN:]
+                return cui.div(cui.tags.ul(*shown), cui.tags.details(
+                    cui.tags.summary(f"Show the other {len(rest):,}", class_="wbg-tap fw-semibold text-primary"),
+                    cui.tags.ul(*rest)) if rest else None)
 
     # ---------------------------------------------- one asset
     with ui.panel_conditional("input.lens === 'asset'"):
@@ -945,17 +852,7 @@ with ui.nav_panel("Explore"):
                 return None
             m = measure_table()
             m = m[m["measure_name"] == input.pick()]
-            acc = None
-            if len(m) and pd.notna(m["precision"].iloc[0]):
-                # graded_sheet: holdout, evaluation (both final) or training (the tuning sample, provisional);
-                # graded_scope "overall": too few graded rows for this measure, the figure is over all measures.
-                overall = m["graded_scope"].iloc[0] == "overall"
-                acc = (f"Precision {m['precision'].iloc[0]:.0%}: the share of the sentences counted "
-                       + ("for all measures together (too few were graded for this measure alone)" if overall
-                          else "for this measure")
-                       + f" that a grader agreed with, on {int(m['graded_units'].iloc[0])} graded sentences"
-                       + (" (the sample used for tuning, so provisional)" if m["graded_sheet"].iloc[0] == "training" else "")
-                       + ". It does not measure commitments the method missed.")
+            acc = heads.precision_note(m)
             return facts(input.pick(), "Measure", df, m["definition"].iloc[0] if len(m) else None, acc)
 
         with ui.card():
@@ -974,13 +871,13 @@ with ui.nav_panel("Explore"):
                 items = []
                 for t in c["type_name"]:
                     k = per_type.loc[t]
-                    items.append(kit.card(format.short_type(t), [(f"{format.share_text(k['projects'], len(of), base=False)} projects · "
+                    items.append(kit.card(format.short_type(t), [(f"{format.share_text(k['projects'], counts.n_projects(of), base=False)} projects · "
                                                           f"{format.plural(int(k['commitments']), 'commitment')}"),
                                                           defs.get(t, "Commitments that name no specific type." if t == lists.NO_TYPE else "")],
                                           input_id="card",
                                           payload=drill_payload(f"{format.short_type(t)} · {input.pick()}",
                                                                 {"measure_name": input.pick(), "type_name": t})))
-                return cui.div(kit.cards(items), cui.p(format.base_line(len(of), view().base_what(of)), class_="wbg-bar-note"))
+                return cui.div(kit.cards(items), cui.p(format.base_line(counts.n_projects(of), view().base_what(of)), class_="wbg-bar-note"))
 
         with ui.card():
             ui.card_header("Where each project stands, by linked procurement")
@@ -1085,9 +982,9 @@ def dl_overview():
 
 @session.download(id="dl_packages", filename=lambda: file_name("packages"))
 def dl_packages():
-    yield book("package", "Packages", status="Coming up",
+    yield book("package", "Packages", status=lists.COMING_UP,
                shown="every linked package still to come, including those past their planned date and those "
-                     f"beyond the first {format.COMING_ROWS} listed on the page")
+                     f"beyond the first {display.COMING_ROWS} listed on the page")
 
 
 @session.download(id="dl_panel", filename=lambda: file_name("selection"))
@@ -1102,48 +999,21 @@ def dl_panel():
 # ---------------------------------------------------------------- the pieces the views share
 
 def also_here(lens, value, name):
-    """What the other families hold for this country or project: a line each,
-    which opens it there. None when they hold nothing."""
+    """What the other families hold for this country or project, a button each (heads.also_here); None for a
+    store with one family or when they hold nothing."""
     f = chosen()
     if not f:
         return None
     df = everything()
     other = by_instrument(df[df[format.LENS_COLUMN[lens]] == value])
-    out = []
-    for g in [x for x in families() if x != f]:
-        rows = format.family_rows(other, g)
-        if rows.empty:
-            continue
-        js = ("Shiny.setInputValue('family_pick', "
-              + json.dumps({"family": g, "lens": lens, "value": value}) + ", {priority: 'event'})")
-        out.append(cui.tags.button(
-            {"type": "button", "class": "btn btn-sm btn-outline-primary me-2", "onclick": js},
-            f"{format.family_name(g)}: {format.plural(counts.headline(rows)['commitments'], 'commitment')} under "
-            f"{format.plural(counts.headline(rows)['measures'], 'measure')}"))
-    if not out:
-        return None
-    return cui.div(cui.span(f"{name} also has commitments in ", class_="small me-1", style="color:#4b5563"), *out,
-                   class_="mb-3")
+    return heads.also_here({g: (format.family_rows(other, g), {"family": g, "lens": lens, "value": value})
+                            for g in families() if g != f}, name)
 
 
 def facts(name, kind, df, definition=None, note=None, *, of=None, of_what=None):
-    """The head of a lens: what it is, and how many projects of how many have
-    it (of: the projects it could be; default every project of the cohort)."""
-    # The measure and asset heads (of=None) say how many of all the projects read have it; the charts below them
-    # take the projects with that measure or asset as their base (lens_base), so a share inside is of those.
-    b = base() if of is None else of
-    h = counts.headline(df)
-    line = [f"{format.share_text(h['projects'], len(b))} {of_what or cohort_noun() + ' read'}",
-            format.plural(h["commitments"], "commitment") + (f" ({format.of_which(df)})" if view().splitting else "")]
-    if h["countries"] and kind != format.PLACE:
-        line.append(f"{h['countries']} {'country' if h['countries'] == 1 else 'countries'}")
-    if kind != "Measure":
-        line.append(format.plural(h["measures"], "measure"))
-    return cui.card(cui.card_body(
-        cui.span(kind, class_="small", style="color:#4b5563"), cui.h3(name, class_="h4 mb-2"),
-        cui.p(definition, style="max-width: 80ch") if definition else None,
-        cui.p(" · ".join(line), class_="mb-0 fw-semibold"),
-        cui.p(note, class_="small mb-0", style="color:#4b5563") if note else None))
+    """heads.facts under this visitor's counting; of: the projects it could be (default every project of the cohort)."""
+    return heads.facts(name, kind, df, definition, note, of_n=counts.n_projects(base() if of is None else of),
+                       of_what=of_what or cohort_noun() + " read", splitting=view().splitting)
 
 
 def lens_map(name, df, where, *, height=420, click=None):

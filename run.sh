@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Everything: put data/ in its layout, fetch any cohort project not fetched
-# before, rebuild every stage whose code or inputs changed and write
-# Postgres. Unchanged work is skipped.
+# Everything: fetch any cohort project not fetched before, rebuild every
+# stage whose code or inputs changed and write Postgres. Unchanged work is skipped.
 #
 #   ./run.sh --max-spend 25            everything, spending at most US$25 on models
 #   ./run.sh --update --max-spend 25   the same, fetching every project again first

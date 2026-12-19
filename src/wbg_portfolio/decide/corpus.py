@@ -58,7 +58,10 @@ class Corpus:
             self.texts[r["unit_id"]] = body
         self.matrix = None
         npy = where(data, "embeddings", "sentence_emb.npy")
-        if vectors and os.path.exists(npy):
+        if vectors:
+            if not os.path.exists(npy):
+                raise SystemExit(f"corpus: {npy} is missing, so the probability layer and the feedback rounds "
+                                 f"have no vectors; run ./wbg_portfolio run --to embed")
             self.matrix = numpy.load(npy, mmap_mode="r")
 
     def _doc(self, doc_id):

@@ -7,7 +7,6 @@ DROP VIEW IF EXISTS wbg.project_info CASCADE;
 CREATE VIEW wbg.project_info AS
 SELECT p.project_id,
        coalesce(p.project_name, '(record pending: ' || p.project_id || ')') AS project_name,
-       p.project_name IS NULL AS is_record_pending,
        p.cohort_set, p.status, p.approval_date, p.approval_fiscal_year, p.closing_date,
        p.commitment_usd_millions, p.commitment_v2_usd_millions, p.commitment_v3_usd_millions,
        p.practice, p.lending_instrument,
@@ -28,12 +27,11 @@ SELECT p.project_id,
                 false) AS is_ipf
 FROM wbg.projects p;
 COMMENT ON VIEW wbg.project_info IS
-  'One row per cohort project with a name and place that are never blank: a project the projects interface has no record of is "(record pending: <id>)" and is_record_pending; country_code is ISO 3166 alpha-2 for the world map, NULL for a regional operation (is_regional, whose country_name is the region the interface gives). is_ipf marks Investment Project Financing, the operations the commitments count.';
+  'One row per cohort project with a name and place that are never blank: a project the projects interface has no record of is "(record pending: <id>)"; country_code is ISO 3166 alpha-2 for the world map, NULL for a regional operation (is_regional, whose country_name is the region the interface gives). is_ipf marks Investment Project Financing, the operations the commitments count.';
 
 -- A project's documents, one row per document id. Two papers can share a
--- title and a date (P171305 has two restructuring papers of 27 June 2025,
--- with different PDFs): both are kept and same_title_and_date_as names the
--- other, so a reader can tell; components and counts never add them twice
+-- title and a date (two restructuring papers of one day, with different PDFs): both
+-- are kept; components and counts never add them twice
 -- (project_components reads one document; commitments collapse copied
 -- wording).
 DROP VIEW IF EXISTS wbg.documents_distinct CASCADE;
@@ -48,31 +46,28 @@ SELECT d.project_id, d.document_id, d.disclosure_date AS document_date, d.docume
        d.title, wbg.https(d.pdf_url) AS pdf_url,
        row_number() OVER (PARTITION BY d.project_id
                           ORDER BY d.disclosure_date DESC NULLS LAST, d.document_id DESC) = 1
-         AS is_latest,
-       (SELECT array_agg(o.document_id ORDER BY o.document_id) FROM d o
-         WHERE o.project_id = d.project_id AND o.document_id <> d.document_id
-           AND o.title = d.title AND o.disclosure_date = d.disclosure_date)
-         AS same_title_and_date_as
+         AS is_latest
 FROM d;
 COMMENT ON VIEW wbg.project_documents IS
-  'A project''s appraisal documents and project papers, one row per document, with the PDF address. is_latest marks the most recently disclosed (on a tie, the larger id); same_title_and_date_as lists other documents of the project with the same title and date (two papers, kept both).';
+  'A project''s appraisal documents and project papers, one row per document, with the PDF address. is_latest marks the most recently disclosed (on a tie, the larger id).';
 
 DROP VIEW IF EXISTS wbg.project_header CASCADE;
 CREATE VIEW wbg.project_header AS
-SELECT i.project_id, i.project_name, i.is_record_pending, i.cohort_set, i.country_name,
+SELECT i.project_id, i.project_name, i.cohort_set, i.country_name,
        i.country_code, i.region, i.is_regional, i.status, i.approval_fiscal_year,
+       -- the short names (approval_fy, commitment_usd_m, _v2, _v3) stay beside the full ones: the app, the downloads
+       -- and the query patterns in .agents/skills/wbg/references/data.md read them
        i.approval_fiscal_year AS approval_fy,
        i.commitment_usd_millions AS commitment_usd_m,
        i.commitment_v2_usd_millions AS commitment_v2_usd_m,
        i.commitment_v3_usd_millions AS commitment_v3_usd_m, i.closing_date,
-       (i.closing_date - current_date) AS days_to_closing,
        (SELECT count(*) FROM wbg.project_documents d WHERE d.project_id = i.project_id)
          AS documents_read,
        (SELECT max(d.document_date) FROM wbg.project_documents d
          WHERE d.project_id = i.project_id) AS latest_document_date
 FROM wbg.project_info i;
 COMMENT ON VIEW wbg.project_header IS
-  'The head of a project page: name, place, status, approval year, commitment (US$ millions, the projects interface''s current figure), closing date and days to it (negative once passed), documents read and the latest one''s date.';
+  'The head of a project page: name, place, status, approval year, commitment (US$ millions, the projects interface''s current figure), closing date, documents read and the latest one''s date.';
 
 -- A project that counts on the dashboards, written once: at least one document read, of the
 -- instruments the dashboards count (dashboard_settings.ipf_only). Every commitment, share of projects,
@@ -89,8 +84,7 @@ COMMENT ON VIEW wbg.counted_projects IS
 
 -- The components of the project's latest document that lists any (one
 -- document, so two papers of the same date are never added together), one
--- row per number. A latest paper often prints no costs (P148850's of 30
--- September 2026): each component then takes its cost from the most recent
+-- row per number. A latest paper often prints no costs: each component then takes its cost from the most recent
 -- document of the project that states one for the same component, by name
 -- (equal, or one the start of the other) and failing that by number, and
 -- says which document and date that is.

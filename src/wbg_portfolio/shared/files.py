@@ -11,11 +11,20 @@ def sha_text(s):
 
 
 def read_csv(path):
-    """The rows of a CSV table as dicts; an absent file is an empty table."""
+    """The rows of a CSV table as dicts. A missing file reads as an empty table (a first run has none yet);
+    a table that must exist is read with read_csv_required."""
     if not os.path.exists(path):
         return []
     with open(path, newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
+
+
+def read_csv_required(path, what):
+    """The rows of a CSV table that must exist: a missing file stops with a message saying what it is
+    and what to run, instead of reading as no rows (read_csv's reading for a table that is optional)."""
+    if not os.path.exists(path):
+        raise SystemExit(f"{what} is missing: {path}; run `./wbg_portfolio prepare` to make it")
+    return read_csv(path)
 
 
 def iter_csv(path):

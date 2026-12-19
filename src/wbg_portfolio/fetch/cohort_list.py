@@ -11,7 +11,7 @@ and a listing shorter than the interface's own count stops the run.
 """
 import argparse, csv, datetime, sys
 
-from wbg_portfolio.fetch.procurement import fetch_pages
+from wbg_portfolio.fetch.listing import fetch_pages
 from wbg_portfolio.fetch.projects import PROJECTS  # noqa: E402
 from wbg_portfolio.shared.paths import cohort_path, data_root, where  # noqa: E402
 from wbg_portfolio.shared import control_panel
@@ -27,10 +27,9 @@ INSTRUMENTS = {"ipf": ("Investment Project Financing",),
 
 
 def listing(from_fy, to_fy, instruments, delay=None, log=print):
-    """([record], {(fy, instrument): (total, listed)}) for every operation
-    approved in the years, by instrument. A listing that comes back shorter
+    """[record] for every operation approved in the years, by instrument. A listing that comes back shorter
     than the interface's own total stops the run (fetch_pages)."""
-    out, totals = {}, {}
+    out = {}
     for fy in range(from_fy, to_fy + 1):
         for inst in (instruments or (None,)):
             params = {"approvalfy": str(fy), "fl": ",".join(FIELDS)}
@@ -46,9 +45,8 @@ def listing(from_fy, to_fy, instruments, delay=None, log=print):
             for r in recs:
                 if r.get("boardapprovaldate"):
                     out.setdefault(r["id"], r)
-            totals[(fy, inst or "all")] = (total or 0, len(recs))
             log(f"  {what}: {len(recs)} of {total or 0} listed")
-    return list(out.values()), totals
+    return list(out.values())
 
 
 def rows_for(recs, version):
@@ -91,7 +89,7 @@ def main():
     ap.add_argument("--count", action="store_true", help="totals only; write nothing")
     ap.add_argument("--data", default=data_root())
     args = ap.parse_args()
-    recs, totals = listing(args.from_fy, args.to_fy, INSTRUMENTS[args.instrument])
+    recs = listing(args.from_fy, args.to_fy, INSTRUMENTS[args.instrument])
     print(f"{len(recs)} board-approved operations, FY{args.from_fy} to FY{args.to_fy}, "
           f"{args.instrument}")
     if args.count:

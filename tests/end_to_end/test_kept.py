@@ -4,23 +4,13 @@ hold kept sentences, not in the readers (commitments, sentences, commitment_deta
 commitment_sentences_detail, packages_detail, families, measures, about) or the downloads (sentence,
 commitment, project, package), and not in the evaluation sampler (the invented dataset of
 tests/demo_seed.py, published with the real views)."""
-import pytest
-
 from wbg_portfolio.reader import about
 from wbg_portfolio.reader import downloads
 from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
-from wbg_portfolio.evaluate import sample
+from wbg_portfolio.evaluate import populations
 
-import demo_seed
 from fixtures import query
-
-
-@pytest.fixture
-def demo(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
 
 
 def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
@@ -76,4 +66,6 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
                      f"second_look_asset_id, project_ids FROM {S}.unit_assets ORDER BY unit_id, asset_rank")
     m = {(x[0], x[2]): bool(x[8] and x[9]) for x in mf}                  # label_set, unit_id: committed and digital
     assert all(not m[k] for k in nd)
-    assert not {x["unit_id"] for x in sample.asset_units(mf, ua, {})} & units
+    _population, kept_pairs = populations.measure_population(pg)
+    assert {(lset, uid) for lset, uid, _ in kept_pairs} == {k for k, kept in m.items() if kept}
+    assert not {x["unit_id"] for x in populations.asset_units(kept_pairs, ua, {})} & units

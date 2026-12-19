@@ -11,10 +11,11 @@ Reads  data/reports/{fetch,clean,defects,fetch_procurement,clean_procurement,
 Writes data/reports/{date} {topic}.md
 
 Reports do not belong in the repository. This writes a Markdown note in the
-shape of Projects/WBG Digital Resilience/_template.md, into data/ (never
+shape of the project folder's _template.md in the vault, into data/ (never
 committed). The agent that ran the pipeline then copies it into the vault with
-the notes tools - Projects/WBG Digital Resilience/Reports/ - and adds a line to
-that folder's README index. The pipeline itself never writes outside its own
+the notes tools - the project folder's Reports/ - and adds a line to the
+project folder's README index. The control panel names the project's folder
+(note.vault_folder) and its tag (note.project_tag). The pipeline itself never writes outside its own
 folder.
 
 The note carries numbers only. "Decisions needed" is left for whoever read the
@@ -25,9 +26,12 @@ output, because a script cannot know what is surprising.
 import argparse, json, os, re, subprocess, sys
 from datetime import date
 
-from wbg_portfolio.shared import db
+from wbg_portfolio.shared import control_panel, db
 from wbg_portfolio.shared.paths import REPO as ROOT
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
+
+VAULT_FOLDER = control_panel.require("note.vault_folder")
+PROJECT_TAG = control_panel.require("note.project_tag")
 
 CHECK_ROW = re.compile(r"^(.+?)\s{2,}(\d[\d,]*)\s+([\d.]+)%\s+(defect|soft|source)\s*$")
 
@@ -95,6 +99,15 @@ def fold_spend(rows):
     return [(g, c, k) for g, (c, k) in got.items()]
 
 
+def _unlisted_spend(spend, stages):
+    """A line for ledger steps that fold into no stage of the table, so a new step never understates cost."""
+    left = {g: v for g, v in spend.items() if g not in stages}
+    if not left:
+        return []
+    return ["- Spend under steps outside the table: "
+            + "; ".join(f"{g} ({c:,} calls, US${k:.2f})" for g, (c, k) in sorted(left.items())) + "."]
+
+
 def runs(data):
     """Every run ./wbg_portfolio run recorded, oldest first; empty when it has written
     nothing yet."""
@@ -133,7 +146,6 @@ def spend_by_stage(run):
     folded into the pipeline stage that asked it."""
     if not run:
         return []
-    from wbg_portfolio.shared import db
     sql = ("SELECT stage, coalesce(count(*), 0), coalesce(sum(calls), 0), coalesce(sum(cost_usd), 0) "
            f"FROM {db.STORE}.spend WHERE at >= %s AND at <= %s GROUP BY stage")
     rows = _query(sql, (run["started"], run["ended"]))
@@ -161,7 +173,7 @@ def _query(sql, params=()):
         with psycopg.connect(db.DSN) as conn:
             return conn.execute(sql, params).fetchall()
     except psycopg.Error as exc:
-        raise SystemExit(f"run_note: could not read Postgres at {db.DSN} ({str(exc).splitlines()[0]}); "
+        raise SystemExit(f"run_note: could not read Postgres ({str(exc).splitlines()[0]}); "
                          "the note needs the spend and the evaluation") from exc
 
 
@@ -187,7 +199,10 @@ def build(data, topic, today):
     # Looked up by label, so adding a row cannot shift what the summary says.
     got = dict(rows)
     problems = []
-    for name, text in (("appraisal", found), ("procurement", pfound)):
+    for name, text, report in (("appraisal", found, "defects.txt"), ("procurement", pfound, "defects_procurement.txt")):
+        if not text.strip():
+            problems.append(f"- {name}: no defects report (`data/reports/{report}` is missing or empty): "
+                            "run `./wbg_portfolio defects`")
         for check, hits, share, sev in checks(text):
             if hits:
                 problems.append(f"- {name}, {sev}: {check}: {hits:,} ({share:.2f}%)")
@@ -198,18 +213,17 @@ def build(data, topic, today):
     timing = (run or {}).get("seconds") or {}
     spend = {g: (c, k) for g, c, k in spend_by_stage(run)}
     qual = quality()
-    stages = [s for s in ("fetch", "prepare", "embed", "search", "classify", "measure", "link",
-                          "publish", "defects") if s in timing]
+    stages = list(timing)       # the log keeps the stages in the order the run sheet walked them
 
     lines = [
         "---",
         f"date: {today}",
         "type: report",
-        "project: wbg-digital-resilience",
+        f"project: {PROJECT_TAG}",
         "workstream: infra-resilience",
-        f"run: {today}",
+        f"run: {(run or {}).get('started', today)[:10]}",
         f"commit: {commit()}",
-        "tags: [report, project/wbg-digital-resilience, ws/infra-resilience]",
+        f"tags: [report, project/{PROJECT_TAG}, ws/infra-resilience]",
         "---",
         "",
         f"# {topic}",
@@ -242,7 +256,7 @@ def build(data, topic, today):
         if stages else ["- The run recorded no stage time."]) + (
         ["- Earlier runs recorded: "
          + "; ".join(f"{s} ({t:.0f} s: {st})" for s, t, st in earlier(run, all_runs)) + "."]
-        if earlier(run, all_runs) else []) + [
+        if earlier(run, all_runs) else []) + _unlisted_spend(spend, stages) + [
         "",
         "## Evaluation: precision and recall at the floor",
     ] + (["- Each measure's sheet is the one its page quotes: "
@@ -260,7 +274,7 @@ def build(data, topic, today):
         "## Files",
         "- Review sheets: `data/review/` in the project folder.",
         "- Full reports: `data/reports/*.txt`.",
-        "- Postgres: database `work`, schema `wbg`.",
+        f"- Postgres: schema `{db.SCHEMA}` (store `{db.STORE}`).",
         "",
     ]
     return "\n".join(lines)
@@ -279,7 +293,7 @@ def main():
         fh.write(build(args.data, args.topic, args.date))
     print(f"wrote {dest}")
     print("next: copy it to the notes vault at "
-          f"Projects/WBG Digital Resilience/Reports/{os.path.basename(dest)}")
+          f"{VAULT_FOLDER}/Reports/{os.path.basename(dest)}")
     return 0
 
 

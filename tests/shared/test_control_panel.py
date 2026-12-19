@@ -112,3 +112,19 @@ def test_a_missing_line_stops_the_run_with_its_name(tmp_path, monkeypatch):
     import pytest
     with pytest.raises(SystemExit, match="embed.model is not set"):
         control_panel.require("embed.model")
+
+
+def test_every_file_a_line_names_exists_and_names_its_setting():
+    """The stage column's files are the ones that read the setting (or, for the web pages and the
+    evaluation, name it to look its value up): a file that moved or never read it is a stale pointer.
+    The feedback lines are read by prefix (decide/feedback.py)."""
+    root = os.path.abspath(os.path.join(CONFIG, "..", ".."))
+    for r in shipped():
+        for name in re.findall(r"[\w/.\-]+\.(?:py|sql)", r["stage"]):
+            path = os.path.join(root, name)
+            assert os.path.isfile(path), f"{r['setting']}: {name} does not exist"
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            named = re.search(r"""["']""" + re.escape(r["setting"]) + r"""["']|\{\{panel:""" + re.escape(r["setting"]) + r"\}\}", text)
+            by_prefix = "feedback." in r["setting"] and name.endswith("feedback.py")
+            assert named or by_prefix, f"{r['setting']}: {name} does not read it"

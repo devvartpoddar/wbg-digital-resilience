@@ -25,6 +25,10 @@ Settings with no row were set by judgement, not grades (round sizes, minimum cou
 | `feedback.negative_weight` 0.5 | The first run's plain centroid pulled in the measure's general neighbourhood. Not set from grades; the elusion draw shows what the rounds miss. |
 | `skip.max_loss` 0.01 | A 1 per cent loss cannot be vouched for with tens of graded yes: the rule of three gives 30 yes a 10 per cent bound. The report prints the bound. |
 | `types.gaps` on | It was off while the first runs were tuned: re-proposing on every run cost new calls and new wording whenever a floor moved. It is on now: the proposals are capped, counted and stored, and a reply that cannot be read proposes nothing. |
+| `band.ask_low` 0.5 | Nothing below a first-pass score of 0.50 was right in a trial of 40. |
+| `posterior.fit_weight_power` 0 | The reporting weights span 2 to 9,000, so one heavily weighted row would decide a fit; 0 counts every row once. |
+| `prepare.pdf_seconds_per_page` 3 | About three times what a page takes to read. |
+| `evaluation.grader_max_tokens` 1500 | The request size of the grader trial. |
 
 ## Trials not adopted
 
@@ -66,9 +70,36 @@ The band rule changed: no first-pass score commits a pair on its own. From `band
 
 ## Corpus figures the parsing rules rest on
 
+- **Amounts in descriptions** (release of 2026-12-01): 12 of 44,632 packages took their estimate from a money figure inside the description. Ten were not the package's estimate: two were "EUR" matched inside a word, one a figure with no currency, three a unit price, two the first lot of several, one a monthly rate and one a "million" lost to a broken word. The step was removed on 2026-12-19; the estimate is the plan's cell or the plan PDF's, or blank.
+
 - **Parse sensitivity** (local copy): a tighter line gap changes 1.2 per cent of the model text, a looser one 3.7 per cent; without closing component tags at the section change 10,086 paragraphs would be tagged instead of 3,349; word minimum 2 or 4 splits 5.6 or 3.6 per cent of paragraphs differently, no abbreviation list 2.2 per cent.
 - **70-project run**: 147 documents (65 appraisal, 13 additional financing, 69 restructuring); 52,025 paragraphs, 14,723 given to the model (7,718 narrative, 3,117 annex, 3,888 footnotes); 970 component rows; 3,349 model paragraphs with a component tag. On 64,323 units, references and fragments were 4 per cent of units and 8 per cent of labelled pools; of 312 sentences a person judged about a measure, the rules left out one and no commitment. 13,749 of 64,292 units carry a lead-in. Indicator rows: 2,064 of 8,697 prose table rows.
 - **Procurement**: 2,113 plan documents from 55 projects (9 published none, 6 only empty); 131,610 package rows, 6,886 packages after grouping; component by name 5,173, number only 188, none 1,525; notices 5,909 (4,530 linked), awards 3,485 (2,495 linked). Word repair on 120 hand-checked edits: about 5 per cent wrong, 8 per cent before the fused-pair and short-half rules; "unconsultant" occurred in 149 descriptions, which is why fused pairs are split last.
 - **Projects interface** (2026-10-20): version 3 held records version 2 lacked for 81 of 251 projects; the two forms disagreed on the commitment for 30 of 131 projects with both. Several restructurings cut component costs sharply (US$56.5 million to 8.1; 200 to 100) before the interface showed it.
 - **Links, first full run**: 13,713 packages, 4,530 with an asset at 0.5 (3,218 of them digital systems); 98,539 commitment-package pairs asked, about one in sixteen linking at 0.5, one unit linking to 49 packages. Pairing on a shared asset group rather than a shared asset made the pairs many; the link now pairs on the asset.
 - **Sentence length** (327 graded sentences, six measures): precision at 0.5 flat by length (0.83 to 0.88); recall fell only above 50 words (0.86).
+
+## Plan PDF trial
+
+Measured 2026-11-21 on 12 plans of 12 projects, run on a throwaway data folder with the real fetch and clean (no model). Counted per plan document, over the packages of that plan version; "disagreements" are packages where the text reading had a component and the PDF's cell names another (the text reading was kept). No value the text reading had was changed (checked by comparing the two packages tables).
+
+| Plan | Packages | PDF rows read (matched) | Components filled | Amounts filled | Disagreements | Note |
+|---|---|---|---|---|---|---|
+| 40107975 | 283 | 378 (0) | 0 | 0 | | rejected by the guard: cell text scrambled |
+| 40110606 | 243 | 243 (243) | 209 | 243 | 1 | |
+| 40115160 | 264 | 264 (236) | 194 | 234 | 7 | |
+| 40134071 | 140 | 140 (140) | 0 | 5 | 0 | Component column empty in the PDF |
+| 40137886 | 122 | 124 (124) | 0 | 4 | 0 | Component column empty in the PDF |
+| 40136923 | 191 | 192 (187) | 0 | 8 | 0 | components already read |
+| 40032248 | 63 | 63 (63) | 51 | 0 | 0 | |
+| 40121625 | 89 | 90 (90) | 0 | 2 | 0 | Component column empty in the PDF |
+| 40134888 | 61 | 62 (61) | 0 | 0 | 0 | no Estimated Amount column; no component printed |
+| 40112011 | 67 | 67 (67) | 43 | 0 | 0 | |
+| 40130555 | 60 | 15 (15) | 0 | 0 | 0 | the extraction found 15 rows of 60 |
+| 40108771 | 165 | 168 (168) | 90 | 127 | 3 | |
+
+The first six are the plans of the trial that chose the method; the last six (different regions, approval years 2020 to 2024, chosen for many packages without a component) were not seen before. Across the 12 plans, 575 packages gained a component and 599 an estimated amount. Reading takes about one second a page, once per PDF (the rows are cached by checksum); a re-run with nothing new gave a byte-identical `packages.csv`.
+
+## 2026-11-21 reading: kept sentences with no type
+
+In the published run of 2026-11-21 (read from the tables, not graded by people), 4,777 kept sentences had no type: between 22 and 72 per cent of a measure's kept sentences. Every one had been asked every type of its measure; about half had a best type score between 0.3 and 0.6, the rest below 0.3. This is the reading the type loop (`types.place_types`, `docs/method/measures.md`) was built on. Today's count is the `measure_findings` rows that are kept with no type.
