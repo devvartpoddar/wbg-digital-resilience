@@ -1,28 +1,33 @@
-"""The reads the pages keep. The whole-store reads change only at a publish (wbg.data_as_of) and when
-the day turns (a package's status and next date), so each is kept until the next of either: the
+"""The reads the pages keep. The reads of the published data change only at a publish (wbg.data_as_of) and
+when the day turns (a package's status and next date), so each is kept until the next of either: the
 keys carry the publish and day they were read at (DATA_KEY, lists.publish_stamp), a new one drops
 the old keys, and keep_warm reads them all in a background thread at the start and after each
-change. Every read is the one its view makes. One store for every visitor: nothing here is a
-visitor's own."""
+change. Every read is the one its view makes. One set of reads for every visitor: nothing here is a
+visitor's own. A read that fails shows the visitor one plain sentence (READ_FAILED); the cause goes to the log."""
 import sys, threading, time
+
+from shiny.types import SafeException
 
 import kit
 
-from wbg_portfolio.reader import about as reader_about, lists
-from wbg_portfolio.web import about
+from wbg_portfolio.reader import about as reader_about, lists, strength as reader_strength
+from wbg_portfolio.web import about, display
 
 
-# The whole-store reads change only at a publish (wbg.data_as_of) and when the day turns (a package's status
-# and next date), so each is kept until the next of either: the keys carry the publish and day they were read
-# at (DATA_KEY, lists.publish_stamp), a new one drops the old keys, and keep_warm reads them all in a background
-# thread at the start and after each change. Every read below is the one its view makes.
 DATA_KEY = ("wbg", "publish")
-DATA_CHECK_SECONDS = 300        # how often the publish and the day are looked at for a change
+READ_FAILED = "The data could not be read just now. Please reload the page in a minute."
 
 
 def stored(key, fn):
-    """A read of the whole store, kept until the next publish (see keep_warm)."""
-    return kit.cached(("wbg", kit.peek(DATA_KEY), *key), fn, seconds=None)
+    """A read of the published data, kept until the next publish (see keep_warm). A failure is logged and
+    shown as READ_FAILED, not as the database's own text."""
+    try:
+        return kit.cached(("wbg", kit.peek(DATA_KEY), *key), fn, seconds=None)
+    except SafeException:
+        raise
+    except Exception as e:  # noqa: BLE001 — whatever failed, the visitor reads one plain sentence
+        print(f"wbg read {key[0]}: {e!r}", file=sys.stderr, flush=True)
+        raise SafeException(READ_FAILED) from None
 
 
 def cohort_rows():
@@ -46,18 +51,24 @@ def about_counts():
 
 
 def strength_levels():
-    """The strength marker's levels, from the published thresholds (reader about.strength_levels)."""
-    return reader_about.strength_levels(about_counts()["floors"])
+    """The strength marker's levels, from the published thresholds (reader strength.strength_levels)."""
+    return reader_strength.strength_levels(about_counts()["floors"])
 
 
 def about_html():
+    """The About page; a failed read or build costs that page, not the app."""
     try:
-        return stored(("about_html",), lambda: about.page(about_counts()))
-    except Exception as e:  # noqa: BLE001 — whatever failed, the rest of the app still opens
-        print(f"wbg about: {e!r}", file=sys.stderr, flush=True)
-        return "<p class='text-secondary'>The About page needs the database, which did not answer. Reload in a minute.</p>"
+        counts = about_counts()
+    except SafeException:
+        return f"<p class='text-secondary'>The About page's counts could not be read. {READ_FAILED}</p>"
+    try:
+        return stored(("about_html",), lambda: about.page(counts))
+    except SafeException:
+        return "<p class='text-secondary'>The About page could not be written from the published counts.</p>"
 
 
+# One read per cohort, not one read narrowed in memory: a sector list is chosen by the reader's one cohort
+# test (lists.sql), which a frame of commitments cannot repeat; the cohorts are few and each read is kept.
 def commitments_of(cohort):
     return stored(("commitments", cohort), lambda: lists.commitments(kit.query_df, cohort))
 
@@ -129,7 +140,7 @@ def keep_warm():
                 warm()
         except Exception as e:  # noqa: BLE001 — a failed look waits for the next one
             print(f"wbg warm: {e!r}", file=sys.stderr, flush=True)
-        time.sleep(DATA_CHECK_SECONDS)
+        time.sleep(display.DATA_CHECK_SECONDS)
 
 
 def start_warming():

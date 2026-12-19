@@ -31,6 +31,8 @@ COHORT_NAMES = {"digital": "Digital-led projects", "digital_contributor": "Digit
                 "sectoral": "Sectoral projects"}
 NO_ASSET = "(no asset)"
 NO_TYPE = "(no type)"
+# A measure whose file names no family: the one word the pages, the reads and the downloads use for it.
+NO_FAMILY = "(no family)"
 
 
 def numbers(df):
@@ -197,10 +199,10 @@ def project(q, project_id):
         "components": numbers(q(sql("""
             SELECT component_level, component_number, component_name, cost_usd_millions, cost_covers
             FROM wbg.project_components WHERE project_id = %(pid)s
-            ORDER BY component_number"""), p)),
+            ORDER BY component_number, component_name"""), p)),
         "documents": q(sql("""
             SELECT document_id, document_kind, document_date, title, pdf_url
-            FROM wbg.project_documents WHERE project_id = %(pid)s ORDER BY document_date"""), p),
+            FROM wbg.project_documents WHERE project_id = %(pid)s ORDER BY document_date, document_id"""), p),
     }
 
 
@@ -220,7 +222,7 @@ def package_dates(pk):
     return pk
 
 
-# ---------------------------------------------------------------- the redesigned dashboard
+# ---------------------------------------------------------------- commitments, sentences and packages in detail
 #
 # One row per commitment (the commitment rule's grouping of a project's kept sentences for a
 # measure: src/wbg_portfolio/decide/commitments.py commitment_rows), per sentence of a commitment, per linked
@@ -403,7 +405,7 @@ def families(q, cohort=None):
     one commitment of the measure, and the commitments), family_projects, family_commitments (the
     same, over every measure of the family, each project and commitment counted once),
     family_measures (how many measures the family has). A measure with no family reads
-    "(no family)". Largest family first, then by measure name."""
+    NO_FAMILY. Largest family first, then by measure name."""
     return numbers(q(sql("""
         WITH m AS (
           SELECT DISTINCT ON (label_set) label_set, label_name, definition, family
@@ -411,7 +413,7 @@ def families(q, cohort=None):
         fam AS (
           SELECT trim(f.family) AS family, m.label_set, m.label_name, m.definition
           FROM m CROSS JOIN LATERAL unnest(string_to_array(
-                 CASE WHEN coalesce(m.family, '') = '' THEN '(no family)' ELSE m.family END, '|'))
+                 CASE WHEN coalesce(m.family, '') = '' THEN %(no_family)s ELSE m.family END, '|'))
                  AS f(family)),
         a AS (
           SELECT DISTINCT a.label_set, a.commitment_id, a.project_id FROM wbg.commitment_summary a
@@ -427,7 +429,7 @@ def families(q, cohort=None):
                  WHERE f2.family = fam.family) AS family_commitments,
                count(*) OVER (PARTITION BY fam.family) AS family_measures
         FROM fam
-        ORDER BY family_measures DESC, fam.family, fam.label_name"""), {"cohort": cohort}))
+        ORDER BY family_measures DESC, fam.family, fam.label_name"""), {"cohort": cohort, "no_family": NO_FAMILY}))
 
 
 _COMMITMENT_COLUMNS = """
@@ -538,7 +540,7 @@ _SERVES = """
 """
 
 
-def _packages(q, family, linked_only, filters, cohort=None):
+def _packages(q, family, filters, cohort=None):
     p = _filters(PACKAGE_FILTERS, filters)
     p["cohort"] = cohort
     p["status"] = _statuses(p["status"])
@@ -641,7 +643,7 @@ def _packages(q, family, linked_only, filters, cohort=None):
         JOIN wbg.packages pk ON pk.package_id = ps.package_id
         JOIN wbg.counted_projects cp ON cp.project_id = ps.project_id
         JOIN wbg.project_header h ON h.project_id = ps.project_id
-        """ + ("JOIN" if linked_only else "LEFT JOIN") + """ lk ON lk.package_id = ps.package_id
+        JOIN lk ON lk.package_id = ps.package_id
         LEFT JOIN ac ON ac.package_id = ps.package_id
         LEFT JOIN pas ON pas.package_id = ps.package_id
         LEFT JOIN LATERAL (
@@ -701,4 +703,4 @@ def packages_detail(q, family=None, *, cohort=None, **filters):
     or a shared one), status (a package status or a stage such as 'Coming up'), strength
     ('strong', 'asset'), package_id, and, of the commitments it serves (it counts when one meets all
     that are given), type, asset_type, instrument."""
-    return _packages(q, family, True, filters, cohort)
+    return _packages(q, family, filters, cohort)

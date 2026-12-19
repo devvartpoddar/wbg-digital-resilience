@@ -4,6 +4,8 @@ the headline tiles, the lists of linked packages, and the phone (390 pixels wide
 to a row, a bar's label above it, rows instead of a wide table, controls a finger can tap
 and a menu that closes once a view is chosen."""
 
+from wbg_portfolio.web import display
+
 CSS = """
 /* ---- the slim top bar: title, tabs, then the filters; the search is an icon that opens its box */
 .navbar .navbar-brand { font-size: var(--k-fs-h); white-space: nowrap; margin-right: 8px; }
@@ -24,7 +26,7 @@ CSS = """
 .wbg-find .box { display: none; position: absolute; right: 0; top: calc(100% + 10px); z-index: 1050; background: #fff;
   border-radius: var(--k-radius-lg); box-shadow: 0 6px 24px rgba(0,0,0,.18); padding: 8px; }
 .wbg-find.open .box { display: block; }
-.wbg-find .box .shiny-input-container { margin: 0; }
+.wbg-find .box .shiny-input-container { margin: 0; max-width: calc(100vw - 32px); }
 @media (max-width: 991.98px) { .navbar .wbg-top { flex-wrap: wrap; padding: 8px 0; } }
 /* ---- investment and policy: two quiet marks, told apart by colour and by word */
 .ip { font-size: var(--k-fs-s); white-space: nowrap; padding: 0 6px; border-radius: var(--k-radius); margin-left: 4px; }
@@ -57,7 +59,7 @@ CSS = """
 .wbg-coming-row .ms, .wbg-coming-row .lk, .wbg-coming-row .am, .wbg-coming-row .dt { font-size: var(--k-fs-s); color: var(--k-ink2); }
 .wbg-coming details > summary { padding: 10px 4px; }
 /* ---- the phone */
-@media (max-width: 576px) {
+@media (max-width: NARROW_PXpx) {
   .wbg-tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
   .wbg-tiles .kit-tile { padding: 8px 10px; }
   .wbg-coming-head { display: none; }
@@ -72,19 +74,28 @@ CSS = """
   .kb-l { text-align: left; font-weight: 600; }
   .kb .kb-t { min-height: 44px; flex-wrap: wrap; }
   .kb-v:has(.wbg-split) { flex-basis: 100%; }
-  .kit-heat { --kh: 44px; }
+  /* a finger: grid cells, the names beside them, the menu and panel buttons and each radio button's label are 44 pixels each way */
+  .kit-heat td .h { height: 44px !important; min-width: 44px; }
+  .kit-heat .lnk { min-height: 44px; min-width: 44px; }
+  .navbar-toggler, .collapse-toggle, .wbg-crumb a { min-width: 44px; min-height: 44px; }
+  .radio-inline, .checkbox-inline { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; padding-left: 0; margin-right: 16px; }
+  /* the label is what a finger taps, so the button itself keeps its usual size */
+  .radio-inline input[type=radio] { position: static !important; margin: 0 8px 0 0 !important; float: none; }
+  .selectize-input input { min-width: 44px !important; min-height: 44px !important; }
   .kit-card, .kit-fold > summary, .wbg-tap, details > summary { min-height: 44px; }
   .btn, .form-select, .selectize-input, .wbg-find-btn, .collapse-toggle { min-height: 44px; }
   .wbg-find-btn { width: 44px; }
-  .form-check { min-height: 44px; display: flex; align-items: center; gap: 6px; margin-right: 12px; }
-  .wbg-crumb a { display: inline-block; padding: 12px 0; }
+  .form-check { min-height: 44px; display: flex; align-items: center; gap: 6px; margin-right: 12px; padding-left: 0; }
+  .wbg-crumb a { display: inline-flex; align-items: center; padding: 0 4px; }
+  /* links to a document page ("page 12", a document title) */
+  a[target=_blank] { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .modebar-container { display: none; }
   .navbar .wbg-top .shiny-input-container { width: calc(50% - 4px) !important; }
   .navbar .wbg-top .shiny-input-container .form-select { width: 100%; }
   .navbar .navbar-nav .nav-link { padding-top: 10px; padding-bottom: 10px; }
 }
 .wbg-bar-note { font-size: var(--k-fs-s); color: var(--k-muted); margin: 6px 0 0; }
-"""
+""".replace("NARROW_PX", str(display.NARROW))
 
 SCRIPT = """
 (function () {
@@ -103,8 +114,8 @@ SCRIPT = """
   if (window.jQuery) jQuery(document).on('change', '#find', function () {
     if (this.value) setTimeout(function () { wbgFind(false); }, 50);
   });
-  // the pages lay a bar chart out for a phone below charts.NARROW (576) pixels
-  var narrow = function () { if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('wbg_narrow', window.innerWidth < 576); };
+  // the pages lay a bar chart out for a phone at display.NARROW pixels or fewer (the CSS media query's own test)
+  var narrow = function () { if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('wbg_narrow', window.innerWidth <= NARROW_PX); };
   document.addEventListener('shiny:connected', narrow);
   var nt; window.addEventListener('resize', function () { clearTimeout(nt); nt = setTimeout(narrow, 200); });
   // on a phone the menu folds the views and filters away: picking a view closes it again
@@ -118,4 +129,4 @@ SCRIPT = """
     clearTimeout(t); t = setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 80);
   });
 })();
-"""
+""".replace("NARROW_PX", str(display.NARROW))

@@ -32,6 +32,38 @@ def n_in_unit(df, unit):
     return int(df["project_id"].nunique()) if unit == "projects" else len(df)
 
 
+def places(df):
+    """How many places (countries, or the region of a regional project) a frame of commitments is in."""
+    return int(df["place"].nunique())
+
+
+def regional(df, unit):
+    """What df holds, in the unit, in regional projects (no single country, so not on the map)."""
+    return n_in_unit(df[df["is_regional"].fillna(False).astype(bool)], unit)
+
+
+def without_approval_year(df, unit):
+    """What df holds, in the unit, with no approval year."""
+    return n_in_unit(df[df["approval_fiscal_year"].isna()], unit)
+
+
+def measures_in(family_table, family=None):
+    """How many measures a family holds (every family's when family is None), from lists.families: each
+    measure once, whichever families it is in."""
+    rows = family_table if not family else family_table[family_table["family"] == family]
+    return int(rows["label_set"].nunique())
+
+
+def instrument_n(df, instrument, unit):
+    """What df holds, in the unit, made for one instrument ('investment' or 'policy')."""
+    return n_in_unit(df[df["instrument"] == instrument], unit)
+
+
+def undated(pk):
+    """How many linked packages of pk have no date (lists.package_dates)."""
+    return int(pk["date"].isna().sum())
+
+
 def instruments(df):
     """(investment, policy): the commitments of df made for each instrument."""
     inv = int((df["instrument"] == "investment").sum())
@@ -41,12 +73,17 @@ def instruments(df):
 def linked_share(df, unit):
     """The one definition of the share with a linked package: of the commitments, or of the projects with a
     commitment (a project counts when any of its commitments has a package). None for an empty frame."""
-    if df.empty:
-        return None
+    linked, total = linked_count(df, unit)
+    return None if not total else linked / total
+
+
+def linked_count(df, unit):
+    """(with a linked package, of all) in the unit: commitments, or projects with a commitment (a project
+    counts as linked when any of its commitments has a package)."""
     linked = df["stage"] != "No package linked"
     if unit == "projects":
-        return df.loc[linked, "project_id"].nunique() / df["project_id"].nunique()
-    return float(linked.mean())
+        return int(df.loc[linked, "project_id"].nunique()), int(df["project_id"].nunique())
+    return int(linked.sum()), len(df)
 
 
 def split_counts(df, by, unit):
@@ -153,6 +190,15 @@ def sentences_by(df, sentences, col):
     return (s.drop_duplicates(["project_id", "text", col]).groupby(col, dropna=False).size()
              .rename("sentences").reset_index()
              .sort_values(["sentences", col], ascending=[False, True]).reset_index(drop=True))
+
+
+def sentence_total(df, sentences):
+    """Distinct sentences behind a frame of commitments, each counted once (told apart by project and text):
+    the base of sentences_by's counts."""
+    if df.empty or sentences.empty:
+        return 0
+    s = sentences[["commitment_id", "text"]].merge(df[["commitment_id", "project_id"]], on="commitment_id")
+    return len(s.drop_duplicates(["project_id", "text"]))
 
 
 UNITS = ("commitments", "projects")

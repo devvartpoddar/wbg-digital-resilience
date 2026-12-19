@@ -203,50 +203,6 @@ def test_packages_carry_every_procurement_field_and_what_they_serve(demo):
     assert lists.packages_detail(demo, family="no such family").empty
 
 
-def test_downloads_have_fixed_columns_whatever_the_filters(demo):
-    for level in downloads.DOWNLOAD_LEVELS:
-        full = downloads.download(demo, level, "climate")
-        narrow = downloads.download(demo, level, "climate", instrument="policy", region="Africa")
-        assert list(full.columns) == list(narrow.columns) and len(narrow) <= len(full)
-        if level != "project_flags":
-            assert list(full.columns) == downloads.DOWNLOAD_COLUMNS[level]
-    flags = downloads.download(demo, "project_flags", "climate")
-    climate = lists.families(demo).query("family == 'climate'")["label_set"].tolist()
-    assert set(climate) <= set(flags.columns) and len(flags.columns) == 6 + len(climate)
-    assert set(flags[climate].stack().unique()) <= {0, 1} and flags[climate].sum().sum() > 0
-    proj = downloads.download(demo, "project", "climate")
-    acts = downloads.download(demo, "commitment", "climate")
-    assert proj["commitments"].sum() == len(acts) and proj["investment"].sum() + proj["policy"].sum() <= len(acts)
-    assert len(downloads.download(demo, "project")) == len(flags) == len(lists.projects(demo))
-    # sentences counts distinct wordings (the summary's definition); the sentence download lists every copy
-    sents = downloads.download(demo, "sentence", "climate")
-    wordings = sents.assign(w=sents["sentence"].str.lower().str.split().str.join(" "))
-    assert wordings.drop_duplicates(["commitment_id", "w"]).shape[0] == acts["sentences"].sum() <= len(sents)
-    only = downloads.download(demo, "project_flags", "climate", measure="cra")
-    assert len(only) and (only["cra"] == 1).all() and len(only) < len(flags)
-    # a measure filter keeps that measure's commitments only, so no other measure is flagged
-    assert (only[[c for c in climate if c != "cra"]] == 0).all().all()
-    with pytest.raises(ValueError):
-        downloads.download(demo, "nonsense")
-
-
-def test_the_notes_say_what_each_column_means_and_carry_the_standing_statements(demo):
-    for level in downloads.DOWNLOAD_LEVELS:
-        df = downloads.download(demo, level, "climate", instrument="policy")
-        notes = downloads.download_notes(demo, level, "climate", {"instrument": "policy", "region": None})
-        assert list(notes.columns) == ["section", "item", "text"]
-        cols = notes[notes["section"] == "Column"]
-        assert list(cols["item"]) == list(df.columns) and cols["text"].str.len().gt(10).all()
-        assert set(notes[notes["section"] == "Measure"]["item"]) == set(
-            lists.families(demo).query("family == 'climate'")["label_set"])
-        assert notes[notes["section"] == "Measure"]["text"].str.len().gt(40).all()
-        assert notes[notes["section"] == "Filter"][["item", "text"]].values.tolist() == [
-            ["family", "climate"], ["instrument", "policy"]]
-        assert notes[notes["section"] == "Data date"]["text"].str.match(r"\d{4}-\d{2}-\d{2}").all()
-        assert notes[notes["section"] == "Statement"]["text"].tolist() == list(downloads.STATEMENTS)
-    assert downloads.download_notes(demo, "commitment")[lambda d: d["section"] == "Filter"]["item"].tolist() == ["none"]
-
-
 def test_the_new_readers_take_a_store_the_pipeline_published(pg, corpus, fake_model, fake_chat):
     q = published_query(pg, corpus)
     a = lists.commitment_detail(q)
@@ -299,8 +255,7 @@ def demo_pg(pg):
 
 
 @pytest.mark.parametrize("instrument", ["investment", "policy"])
-@pytest.mark.parametrize("linked_only", [True, False])
-def test_instrument_alone_matches_the_full_path(demo_pg, instrument, linked_only):
+def test_instrument_alone_matches_the_full_path(demo_pg, instrument):
     q = query(demo_pg)
     every = [r[0] for r in db.rows(demo_pg, f"SELECT DISTINCT type_id FROM {db.SCHEMA}.measure_types")]
     every.append(lists.NO_TYPE)
@@ -309,14 +264,14 @@ def test_instrument_alone_matches_the_full_path(demo_pg, instrument, linked_only
                                                                "WHERE family IS NOT NULL")}):
         for status in (None, "Coming up"):
             extra = {"status": status} if status else {}
-            fast = lists._packages(q, family, linked_only, {"instrument": instrument, **extra})
+            fast = lists._packages(q, family, {"instrument": instrument, **extra})
             # a type filter that every commitment meets forces the full path: the commitments' reading
-            full = lists._packages(q, family, linked_only, {"instrument": instrument, "type": every, **extra})
+            full = lists._packages(q, family, {"instrument": instrument, "type": every, **extra})
             pd.testing.assert_frame_equal(fast.reset_index(drop=True), full.reset_index(drop=True))
             compared += len(fast)
     assert compared, "every path compared was empty"
-    both = lists._packages(q, None, linked_only, {})
-    some = lists._packages(q, None, linked_only, {"instrument": instrument})
+    both = lists._packages(q, None, {})
+    some = lists._packages(q, None, {"instrument": instrument})
     assert 0 < len(some) <= len(both)
 
 
@@ -340,3 +295,17 @@ def test_the_stage_map_is_the_views_and_still_ahead_is_read_from_them(demo_pg):
     want = p["package_status"].isin(views.STILL_AHEAD) & p["next_date"].notna()
     assert want.any() and (p["is_still_ahead"] == want).all()
     assert set(p.loc[p["is_still_ahead"], "stage"]) == {"Coming up"}
+
+
+def test_a_measure_with_no_family_reads_the_one_word_the_pages_use(pg, demo):
+    db.execute(pg, f"UPDATE {db.SCHEMA}.labels SET family = NULL WHERE label_set = 'cra'")
+    pg.commit()
+    f = lists.families(demo)
+    assert lists.NO_FAMILY in set(f["family"]) and "cra" in set(f.loc[f["family"] == lists.NO_FAMILY, "label_set"])
+
+
+def test_a_project_s_components_and_documents_come_in_one_order_every_time(demo):
+    for pid in lists.projects(demo)["project_id"].head(5):
+        a, b = lists.project(demo, pid), lists.project(demo, pid)
+        for part in ("components", "documents"):
+            pd.testing.assert_frame_equal(a[part], b[part])

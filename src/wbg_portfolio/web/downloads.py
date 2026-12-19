@@ -8,6 +8,7 @@ import kit
 import pandas as pd
 
 from wbg_portfolio.reader import downloads as reader_downloads
+from wbg_portfolio.web import display, store
 
 
 def workbook(sheets):
@@ -23,9 +24,9 @@ def workbook(sheets):
             for cell in ws[1]:
                 cell.font = Font(bold=True)
             for i, col in enumerate(df.columns, 1):
-                width = max([len(str(col))] + [len(str(v)) for v in df[col].head(200)]) + 2
+                width = max([len(str(col))] + [len(str(v)) for v in df[col].head(display.EXCEL_WIDTH_ROWS)]) + 2
                 letter = ws.cell(row=1, column=i).column_letter
-                ws.column_dimensions[letter].width = min(width, 60 if name != "Notes" else (24 if i < 3 else 120))
+                ws.column_dimensions[letter].width = min(width, display.EXCEL_MAX_WIDTH if name != "Notes" else display.EXCEL_NOTES_WIDTH[i >= 3])
             if name == "Notes":
                 for row in ws.iter_rows(min_row=2):
                     row[-1].alignment = Alignment(wrap_text=True, vertical="top")
@@ -39,7 +40,10 @@ def book(level, sheet, *, family, cohort, cohort_label, instrument, shown=None, 
     flt = dict(filters)
     if instrument and "commitment_id" not in flt:
         flt["instrument"] = instrument
-    data = reader_downloads.download(kit.query_df, level, family, cohort=cohort, **flt)
+    read = lambda: reader_downloads.download(kit.query_df, level, family, cohort=cohort, **flt)
+    # a download of every row for a family, cohort and instrument is read once a publish; one of a click's own
+    # commitments is small and is not kept
+    data = read() if "commitment_id" in flt else store.stored(("download", level, family, cohort, repr(sorted(flt.items()))), read)
     said = {k: v for k, v in flt.items() if k != "commitment_id"}
     if cohort:
         said["cohort"] = cohort_label

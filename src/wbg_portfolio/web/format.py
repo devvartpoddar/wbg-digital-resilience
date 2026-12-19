@@ -5,6 +5,7 @@ from shiny import ui as cui
 import pandas as pd
 
 from wbg_portfolio.reader import counts, lists
+from wbg_portfolio.web import display
 
 
 # The families of measures (the `family` column of a measure's file in the
@@ -35,22 +36,10 @@ LENS_COLUMN = {"country": "place", "project": "project_id", "asset": "asset_name
 UNITS = {"commitments": "Count: commitments", "projects": "Count: projects"}
 # A commitment is made for investment (a digital asset the project finances) or for policy.
 INSTRUMENTS = {"": "All commitments", "investment": "Investment only", "policy": "Policy only"}
-NO_FAMILY = "(no family)"
-# The reader's two strengths of a package link, in its own words (wbg_portfolio.reader, packages_detail).
-LINK_TIPS = {"strong": "The package, asked on its own, is about this measure.",
-             "asset": "The package and a sentence of the commitment concern the same digital asset. "
-                      "It does not say the package delivers the commitment."}
-LINK_WORDS = {k: (word, LINK_TIPS.get(k, "")) for k, word in lists.LINK_WORDS.items()}
-# One colour per stage, wherever a stage is shown.
-STAGE_COLOR = {"Completed": "#1f8a70", "Under way": "#2458b3", "Coming up": "#c77d00",
-               lists.DROPPED: "#6b7280", "No package linked": "#9aa1ac"}
+# One colour per stage, wherever a stage is shown (the colours are display.py's).
+STAGE_COLOR = {"Completed": display.GREEN, "Under way": display.BLUE, "Coming up": display.AMBER,
+               lists.DROPPED: display.GREY, "No package linked": display.LIGHT_GREY}
 STAGE_STYLE = {s: f"color:{c}" for s, c in STAGE_COLOR.items()}
-SENTENCES_SHOWN = 3     # per project in the side panel before "show more"; all a project brings when it lists more than OPEN_UP_TO
-SENTENCES_MAX = 40      # per project, opened
-OPEN_UP_TO = 4          # a side panel of this many projects or fewer shows them all open
-PANEL_PROJECTS = 50     # projects a side panel lists, most commitments first; the download has every one
-COMING_ROWS = 40        # packages the Overview's coming-up list holds
-COMING_SHOWN = 8        # of those, shown before "Show the next ..."
 DOC_KIND = {"pad": "Appraisal document", "additional_financing": "Additional financing paper",
             "restructuring": "Restructuring paper", "project_paper_other": "Project paper"}
 
@@ -108,7 +97,7 @@ def strength(found):
         return None
     level, label = found
     bars = [cui.span(style=f"display:inline-block;width:4px;height:{6 + 3 * i}px;margin-right:2px;border-radius:1px;"
-                           f"background:{'#2458b3' if i < level else '#d9dde3'}") for i in range(3)]
+                           f"background:{display.BLUE if i < level else display.PALE}") for i in range(3)]
     return cui.span(cui.span(*bars, style="display:inline-flex;align-items:flex-end;margin-right:6px"),
                     cui.span(label, class_="wbg-strength"), style="display:inline-flex;align-items:center;margin-right:8px")
 
@@ -144,7 +133,7 @@ def of_which(df):
 
 
 def family_name(f):
-    if f == NO_FAMILY:
+    if f == lists.NO_FAMILY:
         return "Other measures"
     return FAMILIES[f][0] if f in FAMILIES else str(f).replace("_", " ").capitalize()
 
@@ -155,7 +144,7 @@ def family_rows(df, f):
     if not f:
         return df
     have = df["family"].fillna("").astype(str)
-    return df[have == ""] if f == NO_FAMILY else df[have.map(lambda v: f in v.split("|"))]
+    return df[have == ""] if f == lists.NO_FAMILY else df[have.map(lambda v: f in v.split("|"))]
 
 
 def split_marks(inv, pol):
