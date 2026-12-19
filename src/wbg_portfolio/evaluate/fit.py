@@ -41,11 +41,12 @@ def grades_of(conn, kind, label_set=None):
     if label_set:
         sql += " AND label_set = %s"
         params.append(label_set)
+    sql += " ORDER BY label_set, label_id, item_sha, design"     # a fixed order: float sums repeat to the last digit
     return db.rows(conn, sql, params)
 
 
 def yes_of(kind, grade):
-    return grade in ("yes",) if kind in FIT_KINDS else int(grade) >= min(control_panel.grades())
+    return grade in ("yes",) if kind in FIT_KINDS else draws.counts_as_right(grade)
 
 
 def blocks(conn, corpus, kind, names):
@@ -116,6 +117,7 @@ def pr_table(rows, probs, floor, label):
     ps = [probs[r[0]] for r in rows]
     f = lambda x: "-" if x is None else f"{x:.2f}"
     lines = [f"| {label}: floor | precision (95% CI) | recall (95% CI) | rows kept |", "|---|---|---|---|"]
+    # the floors a table reports are the report's design (docs/method/evaluation.md, "The design numbers")
     for t in sorted({0.3, 0.5, 0.6, 0.7, 0.8, 0.9, round(floor, 2)}):
         p, r, kept = posterior.weighted_pr(ps, ys, ws, t)
         nk = posterior.effective_n([w for p_, w in zip(ps, ws) if p_ >= t])
@@ -220,6 +222,8 @@ def gate_lines(conn, corpus, kind, names, bl):
     return out
 
 
+# Design exception (docs/method/evaluation.md, "The design numbers"): the fit grid is the search space of the
+# layer fit, part of the method, not a setting a person tunes.
 GRID = {"sharpness": [5.0, 10.0, 20.0, 40.0, 80.0], "ridge": [0.25, 1.0, 4.0], "centroid": [True, False],
         "pool": [False, True], "fit_weight_power": [0.0, 0.5, 1.0]}
 

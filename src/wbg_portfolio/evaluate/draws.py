@@ -16,6 +16,8 @@ from wbg_portfolio.shared import control_panel, labels
 from wbg_portfolio.shared.paths import where
 
 
+# Design exception (docs/method/evaluation.md, "The design numbers"): the strata sizes and bands below are the
+# draw's design, fixed so drawn tasks stay comparable; they are not settings a person tunes.
 NEAR = 0.2                       # "near" a floor: within this of it
 ELUSION_BAND = 0.10              # "near" a gate: within this much below it
 TRAIN = {"measure": {"train:near": 30, "train:far": 10}, "asset": {"train:near": 15, "train:far": 5},
@@ -31,6 +33,12 @@ def measure_floor():
     """The cut the evaluation reads a measure's first-pass score at, and the draw's "near" strata
     are measured from (floor.default); the pipeline's own commitment is the band rule."""
     return float(control_panel.require("floor.default"))
+
+
+def counts_as_right(grade):
+    """Whether a 0-3 grade counts as right: the lowest grade the panel adds up (read.grades). The one rule the
+    model graders' truth, the person-graded sheets and the fits read."""
+    return int(grade) >= min(control_panel.grades())
 
 
 def sha(text):

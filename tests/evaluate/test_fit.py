@@ -42,3 +42,12 @@ def test_the_type_pass_keeps_the_measure_layer_the_measure_pass_wrote(pg, monkey
     fit.evaluate_kind(pg, None, "type", ["cra"], lambda *_: None)
     assert fits.read(pg, "layer", "cra", {"cra_l1": "q-measure"}) == {"cra_l1": measure}
     assert fits.read(pg, "layer", "cra", {"t1": "q-type"}) == {"t1": dict(spec, question_sha="q-type")}
+
+
+def test_the_grades_are_read_in_a_fixed_order_so_float_sums_repeat(pg):
+    from wbg_portfolio.evaluate import person_grades
+    row = lambda sha: {"kind": "measure", "label_set": "cra", "label_id": "cra", "item_sha": sha, "design": "eval",
+                       "grade": "3", "grader": "person", "source": "t", "question_sha": "q", "stratum": "",
+                       "weight": 1.0, "note": "", "graded_at": "2026-01-01T00:00:00Z"}
+    person_grades.store_grades(pg, [row("c"), row("a"), row("b")])
+    assert [r[2] for r in fit.grades_of(pg, "measure", "cra")] == ["a", "b", "c"]
