@@ -1,6 +1,6 @@
 # History: what runs and trials showed
 
-Dated results the method was tuned on. Not needed to change the code; read when a choice in the method needs its evidence. Figures are from the 70-project and 251-project runs of October 2026 unless dated otherwise; settings named are the current ones.
+Dated results the method was tuned on. Not needed to change the code; read when a choice in the method needs its evidence. Figures are from the 70-project and 251-project runs of October 2026 unless dated otherwise. Settings named are those of the time, not always the current ones: a note marked "now" says where the control panel (`inputs/config/control_panel.csv`) differs, and what the table states about a setting is what the trial showed, not what the panel holds.
 
 ## Why each control panel value is what it is
 
@@ -8,17 +8,17 @@ Settings with no row were set by judgement, not grades (round sizes, minimum cou
 
 | Setting | Evidence |
 |---|---|
-| `ask.batch_items` 50, `ask.batch_max_chars` 80000 | 2026-10-22: batches of 10 and of 62 to 66 ranked graded sentences as well as one a request (AUC 0.90 / 0.90 against 0.88 for risk assessment; 0.98 / 0.97 against 0.96 for disaster recovery), but moved first answers: 10 to 12 of 120 crossed 0.5. One a request asked twice: 0 crossed, correlation 0.999. Ten a request cost 74 per cent less than one for measures, 61 per cent less for assets; filled requests to 80,000 characters agreed with ten on 90 per cent of yes/no at 0.5 (mean average precision 0.882 against 0.888). Above 120 was never measured. |
+| `ask.batch_items` 50, `ask.batch_max_chars` 80000 | 2026-10-22: batches of 10 and of 62 to 66 ranked graded sentences as well as one a request (area under the ROC curve (AUC) 0.90 / 0.90 against 0.88 for risk assessment; 0.98 / 0.97 against 0.96 for disaster recovery), but moved first answers: 10 to 12 of 120 crossed 0.5. One a request asked twice: 0 crossed, correlation 0.999. Ten a request cost 74 per cent less than one for measures, 61 per cent less for assets; filled requests to 80,000 characters agreed with ten on 90 per cent of yes/no at 0.5 (mean average precision 0.882 against 0.888). Above 120 was never measured. |
 | `measure.gate_cosine` 0.3 | 22 per cent of the earlier runs' commitments came from feedback rounds below the old 0.45 gate; all but 3 sat at a paragraph best of 0.30 or more. About two in five sentences reach 0.3 for a broad measure, one in ten to twenty for a narrow one. |
 | `asset.gate_cosine` 0.3 | Set to the measures' value on 2026-10-22 once the asset map had the measures' second look (patterns, rounds). On the paragraph map a 0.30 gate had lost 9 per cent of asset links at 0.5, 0.25 lost 5.8 per cent. |
-| `asset.floor` 0.8, `asset.multiple` false, `asset.decay` 0 | v1.0: of right commitments, 47 per cent carry the right asset, 0 per cent a wrong one, 53 per cent none; 0.5 gave 14 per cent wrong. The paragraph rule (decay 0.4, floor 0.3) moved agreement with the person's asset from 0.64 to 0.66 on 615 sentences, so it is off. Several assets at 0.8 were not tested. |
+| `asset.floor` 0.8, `asset.multiple` false (now true on the control panel, which holds true from its first commit, 2026-11-21), `asset.decay` 0 | v1.0: of right commitments, 47 per cent carry the right asset, 0 per cent a wrong one, 53 per cent none; 0.5 gave 14 per cent wrong. The paragraph rule (decay 0.4, floor 0.3) moved agreement with the person's asset from 0.64 to 0.66 on 615 sentences, so it is off. Several assets at 0.8 were not tested. |
 | `asset.ask_floor` 0.8, `floor.ask` 0.73 | The floors the v1.0 run asked at. Keep at or below the decision floors. |
 | `floor.default` 0.80 (until 2026-11-20 the commitment floor; now the cut the evaluation and scratch tallies read) | 2026-10-24, first evaluation on the full store (700 graded sentences, training draw, raw score): 0.73 gave precision 0.77 and recall 0.85; 0.80 gives 0.79 and 0.78; 0.88 would reach 0.85 at recall 0.62. Dev chose 0.80: fewer, firmer commitments. v1.0 had read 0.73 off the seed-7 grades (85 per cent precision, 59 per cent recall). |
-| `floor.types` 0.7, `types.multiple` true | v1.0: 85 per cent precision, 42 per cent recall (0.5 gave 82 and 54). On the commitment scale types gave 6.1 a sentence at 0.5; the fit question told the sentence is already committed gave 1.8 at 0.5 and 1.3 at 0.7. |
+| `floor.types` 0.7 (now 0.6 on the control panel, which holds 0.6 from its first commit, 2026-11-21), `types.multiple` true | v1.0: 85 per cent precision, 42 per cent recall (0.5 gave 82 and 54). On the commitment scale types gave 6.1 a sentence at 0.5; the fit question told the sentence is already committed gave 1.8 at 0.5 and 1.3 at 0.7. |
 | `floor.pair_check` 0.58 (removed 2026-11-20) | v1.0: 85 per cent precision keeping 74 per cent of the right sides (58 per cent precision with no check). On 249 sentences the pair answer raised recall at 0.90 precision from 0.78 to 0.87. |
 | `link.asset_yes` 0.67, `link.asset_top` 4 | v1.0: 85 per cent precision, 73 per cent recall on 65 graded package lines. On the first full run 479 yes answers fell at rank 4, the last asked. |
 | `dashboard.package_link_min_probability` 0.7 (removed 2026-11-20; the strong link's `link.strong_yes` is the same 0.7) | Links never reached 85 per cent precision on seed 7 (AUC 0.66, 13 yes of 60): low confidence (issue #76). |
-| `dashboard.commitment_link_levels` unit\|none | With `asset.floor` 0.8 about half the right commitments name no asset, so `none` counts them as `(no asset)`. |
+| `dashboard.commitment_link_levels` unit\|none (no longer a setting: it is in no code, SQL or control panel line in this repository) | With `asset.floor` 0.8 about half the right commitments name no asset, so `none` counts them as `(no asset)`. |
 | `posterior.on` false | Every layer tried scored below the raw score at 85 per cent precision out of fold (issue #79: the layers had been fitted on band-drawn sheets without weights). On earlier held-out halves, score + vote + centroid ranked 0.885 against 0.874 for the score alone, and recall at 0.85 precision 0.81 against 0.78; a prior alone ranked 0.765. |
 | `posterior.sharpness` 20, `ridge` 1.0, `pool` true | Sharpness 10 to 20 best of 2 to 160 on an earlier sheet. Ridge 1 is a normal prior of standard deviation 1 on each standardised weight. Pooled because a measure has about 40 graded rows, a type or pair side fewer. |
 | `posterior.near_copy` off | Only 6 of 1,383 committed governance sentences had a neighbour in another project above 0.95 cosine. |
@@ -60,6 +60,8 @@ Graded by models, not checked by people: read each figure as a measurement of ag
 ## 2026-11-22 trial: one rule for every pair
 
 The band rule changed: no first-pass score commits a pair on its own. From `band.low` 0.5 up, a pair is committed when the mean of its first-pass score and its context score is 0.6 or more and the chat grade is 2 or more; a missing second look is waiting, not committed. Why: on a held-back sample of 462 pairs graded by three models, lenient precision went from 0.88 to 0.85 and recall from 0.46 to 0.52; strict precision went from 0.68 to 0.63. The settings `band.keep` and `band.ask_high` and the published column `decided_by` were removed, because the rule no longer has a pair kept on its own score.
+
+Note on `band.context`: this section gives 0.6 as the mean threshold. The control panel then moved it to 0.8 on 2026-12-01 (commit b83758e, "keep a pair at a mean score of 0.8"). This file holds no graded comparison for 0.8; the 462-pair figures above were read at 0.6.
 
 ## Definitions
 

@@ -53,7 +53,7 @@ The method is split by stage so a change reads only its part. **When you change 
 | 4 | `docs/method/postgres.md` | the two stores, the loader, the tables, the views |
 | 5, 5a | `docs/method/search.md` | search units, embedding, label sets, scoring |
 | 5b | `docs/method/asset-map.md` | the asset map and how a sentence gets its asset |
-| 5c, 5d | `docs/method/measures.md` | a measure through the funnel, the band rule's second look, types |
+| 5c, 5d | `docs/method/measures.md` | a measure through the funnel, types (the band rule's second look is in section 5g, `docs/method/decisions.md`) |
 | 5e | `docs/method/links.md` | packages to assets, their types and to measures; the links a commitment has and their levels |
 | 5f | `docs/method/dashboards.md` | the views the app reads, package status, the app's pages and what they compute, where the app runs |
 | 5g | `docs/method/decisions.md` | one decision system: the asker, the funnel, the floors, the commitment rule, the probability layer, the skip rule, grading and evaluation, the control panel |
