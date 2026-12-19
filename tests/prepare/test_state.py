@@ -21,3 +21,11 @@ def test_a_changed_setting_changes_the_fingerprint(tmp_path, monkeypatch):
     real = control_panel.settings()
     monkeypatch.setattr(control_panel, "settings", lambda: {**real, "component.dollars_from": 20000})
     assert state.fingerprint(str(tmp_path), code, []) != before
+
+
+def test_a_stage_depends_on_every_file_its_script_imports_directly_or_not():
+    code = _stage("clean_procurement")[2]
+    assert {"prepare/packages.py", "prepare/plan_pdf.py", "shared/dates.py", "shared/files.py",
+            "fetch/plan_table.py", "fetch/procurement_vocab.json"} <= set(code)
+    # prepare/paragraphs.py reaches the text rules through the files it imports
+    assert "prepare/text_rules.py" in _stage("clean")[2] and "shared/paths.py" in _stage("projects")[2]

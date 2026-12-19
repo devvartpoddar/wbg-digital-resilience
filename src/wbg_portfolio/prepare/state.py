@@ -3,38 +3,65 @@
 A stage runs again when its code, the files it reads or the files it wrote differ from when
 it last ran; a project is fetched once, and its record again when it is old enough.
 The pipeline (src/wbg_portfolio/pipeline.py) runs the stages; this file only says which."""
-import datetime, glob, hashlib, json, os, re
+import ast, datetime, glob, hashlib, json, os, re
 
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import PACKAGE, cohort_path, data_root, where
 
-# Each stage after fetching: its name, its file, the code it depends on, the files it reads and
-# the files it writes.
+def code_of(script, also=()):
+    """The files a stage's result depends on: its script and every file of the package the script
+    imports, directly or through another file, read from the import lines, so a file that is added
+    or split is never missing from a list a person keeps. `also` names files that are read, not
+    imported."""
+    found, todo = set(), [script]
+    while todo:
+        name = todo.pop()
+        if name in found:
+            continue
+        found.add(name)
+        with open(os.path.join(PACKAGE, name), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module] + [f"{node.module}.{a.name}" for a in node.names]
+            elif isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            else:
+                continue
+            for dotted in names:
+                parts = dotted.split(".")
+                path = "/".join(parts[1:]) + ".py"
+                if parts[0] == "wbg_portfolio" and os.path.isfile(os.path.join(PACKAGE, path)):
+                    todo.append(path)
+    return sorted(found) + list(also)
+
+
+def _stage(name, script, reads, writes, also=()):
+    return name, script, code_of(script, also), reads, writes
+
+
+# Each stage after fetching: its name, its file, the code it depends on (code_of), the files it
+# reads and the files it writes.
 STAGES = [
-    ("projects", "prepare/projects.py", ["prepare/projects.py", "shared/cohort.py"],
-     [("projects_json", "*.json"), ("documents",), ("cohort",)],
-     [("projects",)]),
-    ("clean", "prepare/paragraphs.py",
-     ["prepare/paragraphs.py", "prepare/pdf_layout.py", "prepare/text_rules.py", "prepare/components.py",
-      "prepare/component_tags.py", "prepare/sentences.py", "prepare/document_projects.py", "shared/join_keys.py"],
-     [("documents",), ("pdf", "*.pdf")],
-     [("appraisal", "paragraphs.csv"), ("appraisal", "sentences.csv"),
-      ("appraisal", "document_parts.csv")]),
-    ("components", "prepare/components.py",
-     ["prepare/components.py", "prepare/component_tags.py", "prepare/pdf_layout.py", "prepare/text_rules.py",
-      "prepare/document_projects.py", "shared/join_keys.py"],
-     [("documents",), ("appraisal", "paragraphs.csv")],
-     [("appraisal", "components.csv")]),
-    ("clean_procurement", "prepare/packages.py",
-     ["prepare/packages.py", "prepare/spacing.py", "prepare/text_rules.py", "fetch/plan_table.py",
-      "prepare/plan_pdf.py", "prepare/notice_links.py", "shared/join_keys.py", "fetch/procurement_vocab.json"],
-     [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
-      ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),
-      ("appraisal", "paragraphs.csv"), ("plan_pdf", "*.pdf")],
-     [("procurement", "packages.csv"), ("procurement", "notices.csv"),
-      ("procurement", "awards.csv"), ("procurement", "superseded_packages.csv"),
-      ("procurement", "plan_pdf_rows.csv")]),
+    _stage("projects", "prepare/projects.py",
+           [("projects_json", "*.json"), ("documents",), ("cohort",)],
+           [("projects",)]),
+    _stage("clean", "prepare/paragraphs.py",
+           [("documents",), ("pdf", "*.pdf")],
+           [("appraisal", "paragraphs.csv"), ("appraisal", "sentences.csv"),
+            ("appraisal", "document_parts.csv")]),
+    _stage("components", "prepare/components.py",
+           [("documents",), ("appraisal", "paragraphs.csv")],
+           [("appraisal", "components.csv")]),
+    _stage("clean_procurement", "prepare/packages.py",
+           [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
+            ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),
+            ("appraisal", "paragraphs.csv"), ("plan_pdf", "*.pdf")],
+           [("procurement", "packages.csv"), ("procurement", "notices.csv"),
+            ("procurement", "awards.csv"), ("procurement", "superseded_packages.csv"),
+            ("procurement", "plan_pdf_rows.csv")],
+           also=["fetch/procurement_vocab.json"]),
 ]
 
 
