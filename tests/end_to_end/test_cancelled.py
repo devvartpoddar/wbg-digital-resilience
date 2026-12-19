@@ -7,7 +7,7 @@ from wbg_portfolio.decide import links
 import demo_seed
 
 
-def test_the_python_rule():
+def test_the_python_list_names_canceled_and_terminated():
     assert links.CANCELLED == ("Canceled", "Terminated")
     assert links.is_cancelled("Terminated") and links.is_cancelled("Canceled")
     assert not any(links.is_cancelled(s) for s in ("Pending", "Signed", "Completed", "", None))

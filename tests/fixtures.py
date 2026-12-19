@@ -6,6 +6,8 @@ import os
 import numpy
 import pandas as pd
 
+import demo_seed
+
 from wbg_portfolio import cli
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import openrouter
@@ -21,7 +23,7 @@ from wbg_portfolio.publish import postgres
 from wbg_portfolio.publish import tables
 
 QUIET = dict(log=lambda *_: None)
-LIVE = {}       # the fake decision model of the running test, for looks below
+FAKES = {}       # the running test's fake decision model ("model") and fake chat model ("chat"), for looks below
 
 
 def first_pass(pg, corpus, score=0.95, units=(0,), name="cra"):
@@ -48,12 +50,12 @@ def count(pg, kind):
 def looks(pg, corpus, c, names):
     """The digital question, then each measure's two second looks: what the band rule needs before a
     first-pass score commits a sentence."""
-    model = LIVE["model"]       # the fibre sentence and the road read as the measure with the paragraph
+    model = FAKES["model"]       # the fibre sentence and the road read as the measure with the paragraph
     model.also_yes = tuple(model.also_yes) + ("fibre backbone", "road will be widened")
     second_look.digital(pg, corpus, c, list(names), api_key="k", **QUIET)
     for n in names:
         second_look.measure_second(pg, corpus, c, n, api_key="k", **QUIET)
-    del model[:], LIVE["chat"].calls[:]      # the setup's own requests are not what a test counts
+    del model[:], FAKES["chat"].calls[:]      # the setup's own requests are not what a test counts
 
 
 def run_all(pg, corpus, log=lambda *_: None):
@@ -108,6 +110,13 @@ def wide_corpus(corpus, fake_model, monkeypatch):
     numpy.save(os.path.join(folder, "scores.npy"), scores)
     monkeypatch.setattr(openrouter, "key", lambda required=False: "k")
     return corpus
+
+
+def publish_demo(pg, seed=5, n_projects=12, log=lambda *_: None):
+    """The invented demo dataset (tests/demo_seed.py) published into the test schema with the real views."""
+    demo_seed.publish(pg, demo_seed.Demo(seed=seed, n_projects=n_projects).build().finish_tables(), log=log)
+    pg.commit()
+    return pg
 
 
 def run(corpus, *args):

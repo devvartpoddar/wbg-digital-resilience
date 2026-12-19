@@ -1,17 +1,6 @@
 """wbg.commitment_summary, the one summary of a commitment the dashboards and the app read (the invented
 dataset of tests/demo_seed.py, published with the real views)."""
-import pytest
-
 from wbg_portfolio.shared import db
-
-import demo_seed
-
-
-@pytest.fixture
-def demo(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
 
 
 def test_asset_from_is_the_best_place_any_sentence_found_its_asset(demo):

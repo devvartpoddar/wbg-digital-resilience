@@ -22,7 +22,8 @@ pipeline = [
 ]
 
 [dependency-groups]
-dev = ["pytest==9.1.1"]
+# reportlab writes the real PDFs three tests read (tests/prepare/test_pdf_layout.py, test_plan_pdf.py).
+dev = ["pytest==9.1.1", "reportlab==4.5.1"]
 
 [build-system]
 requires = ["hatchling"]
