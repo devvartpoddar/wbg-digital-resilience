@@ -1,5 +1,5 @@
 setting,value,stage,what_it_does
-read.grades,2|3,"classify, measure, link, publish: src/wbg_portfolio/decide/questions.py, src/wbg_portfolio/shared/control_panel.py","The grades a graded score adds up: P(2)+P(3). On the measure scale grade 2 is ""the project may finance it"" and 3 ""it explicitly does"", so a kept pair is planned or committed; on the taxonomy scale (digital, assets, package to asset) 2 is ""partly, or as the means"" and 3 ""what the sentence is about""."
+read.grades,2|3,"classify, measure, link, publish: src/wbg_portfolio/shared/control_panel.py","The grades a graded score adds up: P(2)+P(3). On the measure scale grade 2 is ""the project may finance it"" and 3 ""it explicitly does"", so a kept pair is planned or committed; on the taxonomy scale (digital, assets, package to asset) 2 is ""partly, or as the means"" and 3 ""what the sentence is about""."
 first.model,typesafe/jev-1.13-20260917,"classify, measure, link: src/wbg_portfolio/decide/questions.py","The decision model every first pass, context question and fit question is asked of (an exact, pinned version). Another id is another model: every stored answer is under the model's id, so changing it asks everything again."
 first.model_aliases,typesafe/jev-1.13,"classify, measure, link: src/wbg_portfolio/decide/questions.py",Other ids (|-separated) under which answers of first.model are stored in the answer files; they are read as that model's answers.
 first.price_in_per_mtok,0.042,"classify, measure, link: src/wbg_portfolio/decide/questions.py","US$ per million prompt tokens of the decision model, for estimates and for a response that reports no cost."
@@ -10,7 +10,7 @@ ask.context,sentence,"classify, measure, link: src/wbg_portfolio/decide/corpus.p
 ask.batch_items,50,"classify, measure, link: src/wbg_portfolio/decide/ask.py",Items a request carries (0 = one a request).
 ask.batch_max_chars,80000,"classify, measure, link: src/wbg_portfolio/decide/ask.py",Characters a batched request may hold.
 ask.max_request_chars,30000,"classify, measure, link: src/wbg_portfolio/decide/ask.py",Characters one item's request may hold before its questions are split over several.
-ask.workers,10,"classify, measure, link: src/wbg_portfolio/decide/ask.py, src/wbg_portfolio/cli.py",Model requests in flight at once (the default of --workers).
+ask.workers,10,"classify, measure, link: src/wbg_portfolio/decide/ask.py",Model requests in flight at once (the default of --workers).
 ask.chunk_items,40000,"classify, measure, link: src/wbg_portfolio/decide/ask.py",Items worked on at a time: only one chunk's keys and request bodies are held in memory.
 embed.model,openai/text-embedding-3-large,"embed, search, link, publish: src/wbg_portfolio/search/embed.py; sql/views/13_dashboard_settings.sql","The embedding model every sentence, search phrase and package description is turned into a vector by. Pinned: another id is another model and embeds everything again."
 embed.dimensions,3072,"embed, search, link, publish: src/wbg_portfolio/search/embed.py; sql/views/13_dashboard_settings.sql",Size of each vector.
@@ -18,7 +18,7 @@ embed.price_in_per_mtok,0.13,"embed, search, link: src/wbg_portfolio/search/embe
 embed.batch_items,96,embed: src/wbg_portfolio/search/embed.py,Texts one embedding request carries.
 embed.batch_chars,200000,embed: src/wbg_portfolio/search/embed.py,Characters one embedding request may hold.
 embed.max_text_chars,28000,embed: src/wbg_portfolio/search/embed.py,Characters one text may hold: the embedding model's own input limit. A longer text stops the run (it is never cut).
-embed.workers,4,embed: src/wbg_portfolio/search/embed.py,Embedding requests in flight at once.
+embed.workers,4,"embed: src/wbg_portfolio/search/embed.py, src/wbg_portfolio/search/embed_outputs.py",Embedding requests in flight at once.
 embed.timeout_seconds,180,"embed, search, link: src/wbg_portfolio/search/embed.py",Seconds one embedding request may take before it is tried again.
 search.jobs,3,search: src/wbg_portfolio/cli.py,Label sets searched side by side (the default of --jobs).
 asset.gate_cosine,0.3,classify: src/wbg_portfolio/decide/funnel.py,"Starting gate for the asset map until the skip rule fits one: a sentence is asked an asset at this cosine to its phrases or above, or when a word pattern matches."
@@ -30,23 +30,23 @@ asset.paragraph_floor,0.3,publish: src/wbg_portfolio/decide/asset_map.py,The dec
 asset.multiple,true,"publish: src/wbg_portfolio/decide/asset_map.py, src/wbg_portfolio/evaluate/tune.py",Every asset at the floor (true) or the best only (false).
 measure.gate_cosine,0.3,measure: src/wbg_portfolio/decide/funnel.py,Starting gate for a measure until the skip rule fits one.
 measure.top,0,measure: src/wbg_portfolio/decide/funnel.py,Also ask a measure's best N sentences by cosine whatever their score; 0 = off.
-skip.max_loss,0.01,"classify, measure: src/wbg_portfolio/decide/skip.py",Share of the graded yes a fitted gate may leave below it.
-skip.min_positives,10,"classify, measure: src/wbg_portfolio/decide/skip.py",Graded yes a label needs before its gate is fitted.
+skip.max_loss,0.01,"classify, measure: src/wbg_portfolio/evaluate/skip_gate.py",Share of the graded yes a fitted gate may leave below it.
+skip.min_positives,10,"classify, measure: src/wbg_portfolio/evaluate/skip_gate.py",Graded yes a label needs before its gate is fitted.
 feedback.batch,500,"classify, measure: src/wbg_portfolio/decide/feedback.py",Sentences a feedback round asks per label (assets and measures).
 feedback.min_yield,10,"classify, measure: src/wbg_portfolio/decide/feedback.py",A round yielding fewer at the ask floor is the last.
 feedback.max_rounds,6,measure: src/wbg_portfolio/decide/feedback.py,Most feedback rounds for a measure; 0 = off.
 feedback.negative_weight,0.5,"classify, measure: src/wbg_portfolio/decide/feedback.py",Share of the rejected sentences' centroid subtracted from the query (Rocchio).
 asset_feedback.max_rounds,6,classify: src/wbg_portfolio/decide/feedback.py,Most feedback rounds for an asset; 0 = off (the asset map's other round settings are the measures').
 posterior.on,false,"publish: src/wbg_portfolio/decide/fits.py, src/wbg_portfolio/evaluate/fit.py",Apply the fitted probability layer to the scores (true) or decide on the raw score (false). The evaluation checks the layer out of fold either way.
-posterior.sharpness,20,publish: src/wbg_portfolio/decide/posterior.py,How sharply similarity counts in the vote of graded sentences.
-posterior.centroid,true,publish: src/wbg_portfolio/decide/posterior.py,Also use similarity to the graded yes centroid minus the no centroid.
-posterior.pool,true,publish: src/wbg_portfolio/decide/posterior.py,"Fit the labels of one decision (the measures, the assets, the types) together, one intercept each, shared slopes."
-posterior.ridge,1.0,publish: src/wbg_portfolio/decide/posterior.py,Precision of the normal prior on each standardised slope.
-posterior.min_graded,20,publish: src/wbg_portfolio/decide/posterior.py,Fewer graded rows than this: no layer.
-posterior.min_each,5,publish: src/wbg_portfolio/decide/posterior.py,Fewer graded yes or no than this: no layer for the label.
-posterior.near_copy,off,publish: src/wbg_portfolio/decide/posterior.py,Leave graded near-copies above this similarity out of the vote; off = only the sentence itself.
-posterior.folds,5,no stage (the evaluation): src/wbg_portfolio/decide/posterior.py,Folds (whole projects) for the out-of-fold check.
-posterior.fit_weight_power,0,no stage (the evaluation): src/wbg_portfolio/decide/posterior.py,Fits weight each graded row by its design weight to this power: 0 = every row once; 1 = the reporting weights.
+posterior.sharpness,20,publish: src/wbg_portfolio/evaluate/layer_fit.py,How sharply similarity counts in the vote of graded sentences.
+posterior.centroid,true,publish: src/wbg_portfolio/evaluate/layer_fit.py,Also use similarity to the graded yes centroid minus the no centroid.
+posterior.pool,true,publish: src/wbg_portfolio/evaluate/layer_fit.py,"Fit the labels of one decision (the measures, the assets, the types) together, one intercept each, shared slopes."
+posterior.ridge,1.0,publish: src/wbg_portfolio/evaluate/layer_fit.py,Precision of the normal prior on each standardised slope.
+posterior.min_graded,20,publish: src/wbg_portfolio/evaluate/layer_fit.py,Fewer graded rows than this: no layer.
+posterior.min_each,5,publish: src/wbg_portfolio/evaluate/layer_fit.py,Fewer graded yes or no than this: no layer for the label.
+posterior.near_copy,off,publish: src/wbg_portfolio/evaluate/layer_fit.py,Leave graded near-copies above this similarity out of the vote; off = only the sentence itself.
+posterior.folds,5,no stage (the evaluation): src/wbg_portfolio/evaluate/layer_fit.py,Folds (whole projects) for the out-of-fold check.
+posterior.fit_weight_power,0,no stage (the evaluation): src/wbg_portfolio/evaluate/layer_fit.py,Fits weight each graded row by its design weight to this power: 0 = every row once; 1 = the reporting weights.
 floor.default,0.8,"publish: src/wbg_portfolio/evaluate/draws.py, src/wbg_portfolio/decide/scratch.py, src/wbg_portfolio/reader/about.py; sql/views/13_dashboard_settings.sql","The cut the evaluation and a scratch measure's tally read a first-pass score at: a sentence counts as a yes for a measure at this posterior or above. The pipeline's own commitment is the band rule (band.*), which has no per-measure cut."
 floor.ask,0.73,measure: src/wbg_portfolio/decide/funnel.py,"What a measure's feedback rounds count as a yes when they choose the next sentences to ask (what is asked, not what is decided). It sits above band.low on purpose: a round steers by the clear yes answers, and taking the uncertain band as yes would widen the rounds with sentences that are mostly no; nothing in the code needs it below band.low, because the band rule decides every sentence the first pass asks. Changing it changes what the first pass asks for every measure."
 floor.target_precision,0.85,no stage (the evaluation): src/wbg_portfolio/evaluate/fit.py,The evaluation suggests the floor with the most recall at this precision.
@@ -91,32 +91,32 @@ evaluation.grader_max_tokens,1500,no stage (the evaluation): src/wbg_portfolio/e
 evaluation.grader_reasoning,true,no stage (the evaluation): src/wbg_portfolio/evaluate/graders.py,true: a grader's own reasoning is left as it is (nothing is sent); false: the request switches it off.
 evaluation.grader_pilot_items,30,no stage (the evaluation): src/wbg_portfolio/evaluate/graders.py,"Items a grader with no measured price is asked first, to measure its price before the rest is estimated."
 evaluation.grader_priced_answers,10,no stage (the evaluation): src/wbg_portfolio/evaluate/graders.py,Stored answers a grader needs before their average cost is its measured price.
-evaluation.tuning_share,0.6,no stage (the evaluation): src/wbg_portfolio/evaluate/sample.py,Share of an evaluation sample put in the tuning set; the rest is the holdout set.
-evaluation.project_cap,0.04,no stage (the evaluation): src/wbg_portfolio/evaluate/sample.py,Most of a kind's expected sample count one project may hold.
-evaluation.measure_min,25,no stage (the evaluation): src/wbg_portfolio/evaluate/sample.py,Fewest expected measure pairs a measure's sample should have; its chances from 0.3 up are raised to reach it.
+evaluation.tuning_share,0.6,no stage (the evaluation): src/wbg_portfolio/evaluate/chances.py,Share of an evaluation sample put in the tuning set; the rest is the holdout set.
+evaluation.project_cap,0.04,no stage (the evaluation): src/wbg_portfolio/evaluate/chances.py,Most of a kind's expected sample count one project may hold.
+evaluation.measure_min,25,no stage (the evaluation): src/wbg_portfolio/evaluate/chances.py,Fewest expected measure pairs a measure's sample should have; its chances from 0.3 up are raised to reach it.
 evaluation.types_asked,300,no stage (the evaluation): src/wbg_portfolio/evaluate/sample.py,"Kept measure pairs of the sample also asked the measure's types, in expectation."
 evaluation.paragraph_chars,4000,no stage (the evaluation): src/wbg_portfolio/evaluate/sample.py,"Most of a paragraph a grader is shown, centred on the sentence."
-evaluation.bootstrap,500,no stage (the evaluation): src/wbg_portfolio/evaluate/tune.py,Bootstrap replicates behind every interval the evaluation reports.
-evaluation.min_per_measure,30,no stage (the evaluation): src/wbg_portfolio/evaluate/tune.py,Holdout items a measure needs for figures of its own; below it the overall figures stand for it.
-evaluation.balanced_points,0.03,no stage (the evaluation): src/wbg_portfolio/evaluate/tune.py,The balanced rule may give up this much lenient precision against the most precise rule.
-fetch.documents_url,https://search.worldbank.org/api/v3/wds,"fetch: src/wbg_portfolio/fetch/documents.py, src/wbg_portfolio/fetch/procurement.py",The World Bank documents interface (appraisal documents and procurement plans).
-fetch.notices_url,https://search.worldbank.org/api/v2/procnotices,fetch: src/wbg_portfolio/fetch/procurement.py,The World Bank procurement notices interface.
-fetch.awards_url,https://search.worldbank.org/api/contractdata,fetch: src/wbg_portfolio/fetch/procurement.py,The World Bank contract awards interface.
-fetch.projects_url,https://search.worldbank.org/api/v2/projects,"fetch: src/wbg_portfolio/fetch/projects.py, src/wbg_portfolio/fetch/cohort_list.py",The World Bank projects interface (the record fields v3 lacks).
+evaluation.bootstrap,500,no stage (the evaluation): src/wbg_portfolio/evaluate/estimates.py,Bootstrap replicates behind every interval the evaluation reports.
+evaluation.min_per_measure,30,no stage (the evaluation): src/wbg_portfolio/evaluate/quality_rows.py,Holdout items a measure needs for figures of its own; below it the overall figures stand for it.
+evaluation.balanced_points,0.03,no stage (the evaluation): src/wbg_portfolio/evaluate/sweep.py,The balanced rule may give up this much lenient precision against the most precise rule.
+fetch.documents_url,https://search.worldbank.org/api/v3/wds,"fetch: src/wbg_portfolio/fetch/documents.py, src/wbg_portfolio/fetch/listing.py",The World Bank documents interface (appraisal documents and procurement plans).
+fetch.notices_url,https://search.worldbank.org/api/v2/procnotices,fetch: src/wbg_portfolio/fetch/listing.py,The World Bank procurement notices interface.
+fetch.awards_url,https://search.worldbank.org/api/contractdata,fetch: src/wbg_portfolio/fetch/listing.py,The World Bank contract awards interface.
+fetch.projects_url,https://search.worldbank.org/api/v2/projects,fetch: src/wbg_portfolio/fetch/projects.py,The World Bank projects interface (the record fields v3 lacks).
 fetch.projects_v3_url,https://search.worldbank.org/api/v3/projects,fetch: src/wbg_portfolio/fetch/projects.py,The projects interface's v3 form: it holds the closing date after an extension and the commitment after cancellations.
 fetch.documents_page,100,fetch: src/wbg_portfolio/fetch/documents.py,Documents per page when listing one type of document for one project.
-fetch.plans_page,200,fetch: src/wbg_portfolio/fetch/procurement.py,Documents per page when listing a project's procurement plans.
-fetch.records_page,500,fetch: src/wbg_portfolio/fetch/procurement.py,Records per page from the notices and awards interfaces.
+fetch.plans_page,200,fetch: src/wbg_portfolio/fetch/listing.py,Documents per page when listing a project's procurement plans.
+fetch.records_page,500,fetch: src/wbg_portfolio/fetch/pages.py,Records per page from the notices and awards interfaces.
 fetch.projects_page,200,fetch: src/wbg_portfolio/fetch/cohort_list.py,Projects per page when listing the operations a cohort could hold.
-fetch.offset_cap,20000,fetch: src/wbg_portfolio/fetch/procurement.py,"A paged listing stops past this offset, whatever the interface says its total is."
+fetch.offset_cap,20000,fetch: src/wbg_portfolio/fetch/pages.py,"A paged listing stops past this offset, whatever the interface says its total is."
 fetch.tries,6,fetch: src/wbg_portfolio/shared/http.py,"Tries a World Bank request gets on a connection error, a throttled answer (403, 429) or a server error."
 fetch.documents_list_timeout_seconds,45,fetch: src/wbg_portfolio/fetch/documents.py,Seconds one page of a project's document list may take.
-fetch.list_timeout_seconds,60,"fetch: src/wbg_portfolio/fetch/procurement.py, src/wbg_portfolio/fetch/projects.py","Seconds one page of a plan list, or one project record, may take."
-fetch.records_timeout_seconds,90,fetch: src/wbg_portfolio/fetch/procurement.py,Seconds one page of notices or awards may take.
-fetch.file_timeout_seconds,120,"fetch: src/wbg_portfolio/fetch/documents.py, src/wbg_portfolio/fetch/procurement.py",Seconds one appraisal document or plan text file may take to download.
-fetch.plan_pdf_timeout_seconds,180,fetch: src/wbg_portfolio/fetch/procurement.py,Seconds one procurement plan PDF may take to download.
+fetch.list_timeout_seconds,60,"fetch: src/wbg_portfolio/fetch/projects.py, src/wbg_portfolio/fetch/plan_files.py","Seconds one page of a plan list, or one project record, may take."
+fetch.records_timeout_seconds,90,fetch: src/wbg_portfolio/fetch/listing.py,Seconds one page of notices or awards may take.
+fetch.file_timeout_seconds,120,"fetch: src/wbg_portfolio/fetch/documents.py, src/wbg_portfolio/fetch/plan_files.py",Seconds one appraisal document or plan text file may take to download.
+fetch.plan_pdf_timeout_seconds,180,fetch: src/wbg_portfolio/fetch/plan_files.py,Seconds one procurement plan PDF may take to download.
 fetch.documents_delay_seconds,0.5,fetch: src/wbg_portfolio/fetch/documents.py,Seconds between requests for appraisal documents.
-fetch.delay_seconds,0.3,"fetch: src/wbg_portfolio/fetch/procurement.py, src/wbg_portfolio/fetch/projects.py, src/wbg_portfolio/fetch/cohort_list.py","Seconds between requests for plans, notices, awards and project records."
+fetch.delay_seconds,0.3,"fetch: src/wbg_portfolio/fetch/procurement.py, src/wbg_portfolio/fetch/projects.py, src/wbg_portfolio/fetch/listing.py","Seconds between requests for plans, notices, awards and project records."
 fetch.documents_workers,4,fetch: src/wbg_portfolio/fetch/documents.py,Projects whose appraisal documents are fetched at once.
 fetch.plan_workers,6,fetch: src/wbg_portfolio/fetch/procurement.py,Procurement plan files downloaded at once.
 fetch.project_refresh_days,7,fetch: src/wbg_portfolio/prepare/state.py,A project's record is fetched again once this many days have passed since it was fetched (a closed project's never).
@@ -125,8 +125,8 @@ paragraphs.min_words,5,prepare: src/wbg_portfolio/prepare/paragraphs.py,A unit w
 paragraphs.citation_max_words,15,prepare: src/wbg_portfolio/prepare/paragraphs.py,A footnote holding a link and fewer words than this is a bibliography entry.
 sentences.min_words,3,"prepare, embed: src/wbg_portfolio/prepare/sentences.py",A stretch with fewer words than this does not stand alone as a sentence.
 component.same_name_min_chars,12,"prepare, publish: src/wbg_portfolio/shared/join_keys.py; sql/views/13_dashboard_settings.sql","Two component names are one component when they are equal, or one starts the other and the shorter has at least this many characters."
-component.partial_name_min_chars,15,prepare: src/wbg_portfolio/prepare/packages.py,"When a package's text carries only the start of a component's name, that start must be at least this many characters."
-component.dollars_from,10000,prepare: src/wbg_portfolio/prepare/components.py,"A component cost at this figure or more is read as dollars even under a 'millions' heading (no component costs 10,000 million)."
+component.partial_name_min_chars,15,prepare: src/wbg_portfolio/prepare/component_match.py,"When a package's text carries only the start of a component's name, that start must be at least this many characters."
+component.dollars_from,10000,prepare: src/wbg_portfolio/prepare/component_tables.py,"A component cost at this figure or more is read as dollars even under a 'millions' heading (no component costs 10,000 million)."
 plan_text.aligned_share,0.8,prepare: src/wbg_portfolio/fetch/plan_table.py,A collapsed plan table's columns are trusted when at least this share of its records carry a figure for them.
 plan_pdf.min_match_share,0.5,prepare: src/wbg_portfolio/prepare/packages.py,A procurement plan PDF is read only when at least this share of its table rows carry a borrower reference that is one of the plan's packages (a row whose reference cannot be read counts against it); a plan with scrambled cell text is rejected and keeps the text reading alone.
 plan_pdf.read_new,true,prepare: src/wbg_portfolio/prepare/packages.py,"Read the plan PDFs not yet in the cache (true), or use only the ones already read (false). A plan PDF only fills a package's component and amount where the text rendition has none. Switching it off leaves the plans not yet in the cache unread and counts them in the run's output; switching it on again runs the stage and reads them."
@@ -143,7 +143,7 @@ evaluation.person_export_items,100,"no stage (the evaluation, ./wbg_portfolio ch
 ask.refusals_before_stop,3,"classify, measure, link: src/wbg_portfolio/decide/ask.py","Refusals about one item that a run skips, while no request has been answered yet, before it stops with the refusal: with no answer from the model, the key or the model may be at fault."
 types.propose_max_types,8,measure: src/wbg_portfolio/decide/types.py,Most types a proposal for a measure with no list may name (the number is said in the prompt).
 types.gap_max_types,5,measure: src/wbg_portfolio/decide/types.py,Most OTH types one gap proposal may name (the number is said in the prompt).
-skip.loss_confidence,0.95,"classify, measure: src/wbg_portfolio/decide/skip.py",Confidence of the upper bound on the share of the graded yes a fitted gate may lose (one-sided).
+skip.loss_confidence,0.95,"classify, measure: src/wbg_portfolio/evaluate/skip_gate.py",Confidence of the upper bound on the share of the graded yes a fitted gate may lose (one-sided).
 try.summary_top,12,try: src/wbg_portfolio/decide/scratch.py,Projects and sentences a scratch measure's first-pass summary lists.
 publish.lock_timeout,2min,publish: src/wbg_portfolio/publish/postgres.py,"How long a load waits for a lock behind a reader (a Postgres interval) before it stops, names who holds the lock and writes nothing."
 similar.seed_units,3,publish: sql/views/18_similar_projects.sql,Strongest sentences of a commitment whose nearest sentences wbg.similar_projects() searches from.

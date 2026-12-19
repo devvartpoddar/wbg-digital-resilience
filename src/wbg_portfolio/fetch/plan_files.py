@@ -7,7 +7,8 @@ import os, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from wbg_portfolio.fetch import plan_rows
-from wbg_portfolio.fetch.documents import complete_pdf, get
+from wbg_portfolio.fetch.documents import complete_pdf
+from wbg_portfolio.shared.http import get
 from wbg_portfolio.fetch.listing import PLAN_PAGE, RETRY_NOTE, WDS, fetch_pages
 from wbg_portfolio.fetch.pages import refuse_page
 from wbg_portfolio.fetch.stored_files import store_keeping_old

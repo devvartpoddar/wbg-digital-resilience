@@ -3,7 +3,7 @@ call (data/raw/fetch_log.csv). The page checks are fetch/pages.py's."""
 import time
 import urllib.parse
 
-from wbg_portfolio.fetch.documents import get
+from wbg_portfolio.shared.http import get
 from wbg_portfolio.fetch.pages import PAGE, check_keys, json_body, last_page, page_total
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.dates import utc_stamp
@@ -13,7 +13,7 @@ WDS = control_panel.require("fetch.documents_url")
 NOTICES = control_panel.require("fetch.notices_url")
 AWARDS = control_panel.require("fetch.awards_url")
 PLAN_PAGE = int(control_panel.require("fetch.plans_page"))      # documents per page, plan listing
-# When a fetch that failed is tried again (pipeline.bring_up_to_date: a project not fully fetched is fetched again on
+# When a fetch that failed is tried again (corpus_update.bring_up_to_date: a project not fully fetched is fetched again on
 # the next day's run, or at once with --update), as a skipped item's line says it.
 RETRY_NOTE = "the project is fetched again on the next day's run, or now with --update"
 

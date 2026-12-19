@@ -65,3 +65,14 @@ def test_a_request_is_held_against_the_cap_with_those_in_flight(pg, monkeypatch)
 def test_the_measured_minimum_and_the_token_rule_are_the_ones_the_sheet_and_the_standard_give():
     from wbg_portfolio.shared import control_panel
     assert spend.MEASURED_MIN_CALLS == control_panel.require("spend.measured_min_calls")
+
+
+def test_a_paid_command_without_a_cap_is_refused_and_with_one_opens_its_window(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("WBG_SPEND_CAP_USD", raising=False)
+    monkeypatch.delenv("WBG_SPEND_SINCE", raising=False)
+    with pytest.raises(SystemExit, match=r"to try it; give --max-spend <US\$> \(what you expect it to cost\), or --dry-run"):
+        spend.open_paid_window(str(tmp_path), {"stages": ["embed"]}, None, "to try it")
+    assert not os.path.exists(spend._windows_path(str(tmp_path)))
+    spend.open_paid_window(str(tmp_path), {"stages": ["embed"]}, 2, "to try it")
+    assert os.environ["WBG_SPEND_CAP_USD"] == "2.0000" and "spend cap US$2.00" in capsys.readouterr().out
+    spend.close_window(str(tmp_path), {"stages": ["embed"]})

@@ -107,19 +107,18 @@ def _serve(monkeypatch, answers):
 
 
 def test_a_redirect_to_http_is_upgraded_and_throttling_is_asked_again(monkeypatch):
-    from wbg_portfolio.fetch import documents
+    from wbg_portfolio.shared import http
     seen = _serve(monkeypatch, [_Resp(302, headers={"location": "http://d.example/x.pdf"}),
                                 _Resp(403), _Resp(200, b"%PDF-1.7 ... %%EOF\n")])
-    assert documents.get("https://a.example/x", timeout=1).status_code == 200
+    assert http.get("https://a.example/x", timeout=1).status_code == 200
     assert seen == ["https://a.example/x", "https://d.example/x.pdf", "https://d.example/x.pdf"]
 
 
 def test_a_missing_document_is_not_asked_again(monkeypatch):
     from wbg_portfolio.shared import http
-    from wbg_portfolio.fetch import documents
     seen = _serve(monkeypatch, [_Resp(404), _Resp(200)])
     with pytest.raises(http.Refused):
-        documents.get("https://a.example/gone", timeout=1)
+        http.get("https://a.example/gone", timeout=1)
     assert len(seen) == 1
 
 

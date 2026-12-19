@@ -215,7 +215,7 @@ def status(data):
                      f"would be new): run ./wbg_portfolio release")
     try:
         from wbg_portfolio.prepare import state
-        stale = state.stale_stages(data)
+        stale = state.stale_builds(data)
     except Exception as exc:                          # noqa: BLE001
         stale = [f"(could not check: {exc})"]
     lines.append("stages:   " + ("all up to date with this code" if not stale else

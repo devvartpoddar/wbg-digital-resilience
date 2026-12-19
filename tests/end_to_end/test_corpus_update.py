@@ -105,7 +105,7 @@ def _fetch_says_all_fetched(script, args, data):
 def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
         store, cohort, monkeypatch):
     calls = []
-    outputs = {script: outs for _, script, _, _, outs in state.STAGES}
+    outputs = {script: outs for _, script, _, _, outs in state.TABLE_BUILDS}
 
     def run(script, *a, data, tail=0):
         calls.append((script, a))

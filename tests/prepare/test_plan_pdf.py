@@ -239,7 +239,7 @@ def test_the_panel_line_is_written():
 
 
 def test_the_stage_reruns_when_a_pdf_arrives_and_its_outputs_include_the_cache():
-    stage = next(s for s in state.STAGES if s[0] == "clean_procurement")
+    stage = next(s for s in state.TABLE_BUILDS if s[0] == "clean_procurement")
     assert ("plan_pdf", "*.pdf") in stage[3] and "prepare/plan_pdf.py" in stage[2]
     assert ("procurement", "plan_pdf_rows.csv") in stage[4]
     assert LAYOUT["plan_pdf"] == "raw/plan_pdf"

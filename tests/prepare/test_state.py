@@ -9,7 +9,7 @@ from wbg_portfolio.shared import control_panel
 
 
 def _stage(name):
-    return next(s for s in state.STAGES if s[0] == name)
+    return next(s for s in state.TABLE_BUILDS if s[0] == name)
 
 
 def test_a_stage_fingerprints_the_panel_lines_its_code_reads():

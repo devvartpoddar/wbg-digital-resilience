@@ -15,7 +15,7 @@ import argparse, json, os, sys, time
 import urllib.parse
 
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
-from wbg_portfolio.fetch.documents import get  # noqa: E402
+from wbg_portfolio.shared.http import get  # noqa: E402
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.fetch.stored_files import store_keeping_old

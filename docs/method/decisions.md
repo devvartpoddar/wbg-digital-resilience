@@ -99,7 +99,7 @@ The evidence behind each panel value, with the figures it was tuned on, is in `d
 
 ## Assumptions the code makes
 
-- A pair with no first-pass score is read as a first score of 0 where the evaluation's sample reads the published rows (`evaluate/sample.py`).
+- A pair with no first-pass score is read as a first score of 0 where the evaluation's sample reads the published rows (`evaluate/populations.py`).
 - A sentence in the band with no digital answer yet is waiting for it (`kept.measure_units`), not counted as not digital and not kept.
 - Words: in `kept.py` "committed" is the band rule alone (published as `measure_rule` and `passes_measure_rule`); "kept" is the band rule and digital (published as `committed` and `is_committed`: the published names are not renamed because tables, views and documents read them).
 - A missing digital score reads two ways that are one fact seen from two sides: not digital (`kept.is_digital`: a sentence not asked is never kept) and not yet asked (a pair in the band stays waiting, `kept.measure_units`). A missing cosine in a score row reads as 0. Making the two digital readings one would change which pairs are published as waiting.

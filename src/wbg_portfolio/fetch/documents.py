@@ -11,10 +11,11 @@ import argparse, os, re, sys, time
 import urllib.parse
 
 from wbg_portfolio.fetch.pages import check_keys, json_body, last_page
-from wbg_portfolio.shared import control_panel, http  # noqa: E402
+from wbg_portfolio.shared import control_panel  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.shared.dates import utc_stamp
+from wbg_portfolio.shared.http import get
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 WDS = control_panel.require("fetch.documents_url")
 WDS_PAGE = int(control_panel.require("fetch.documents_page"))      # documents per page of one type for one project
@@ -42,26 +43,9 @@ def appraisal_kind(doc_type, title):
     return "project_paper_other"
 
 
-REDIRECTS = (301, 302, 303, 307, 308)
-MAX_REDIRECTS = 5
 # A PDF is whole when it opens with %PDF and its %%EOF marker sits in this many final bytes
 # (an incremental update or trailing newline can follow it).
 PDF_TAIL = 2048
-
-
-def get(url, *, timeout, tries=http.FETCH_TRIES):
-    """GET through http.request (the retry policy of shared/http.py), following redirects here so an http://
-    Location is upgraded to https: the proxy refuses plain http and answers
-    with a 403 page that would be stored as the document."""
-    for _ in range(MAX_REDIRECTS):
-        r = http.request("GET", url, timeout=timeout, tries=tries, retry=http.FETCH_RETRY,
-                        headers=http.FETCH_HEADERS, allow_redirects=False)
-        if r.status_code not in REDIRECTS:
-            return r
-        url = urllib.parse.urljoin(url, r.headers.get("location", ""))
-        if url.startswith("http://"):
-            url = "https://" + url[len("http://"):]
-    raise http.Transport(f"too many redirects from {url}")
 
 
 def complete_pdf(blob):

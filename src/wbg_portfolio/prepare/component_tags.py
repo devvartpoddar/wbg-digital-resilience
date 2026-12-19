@@ -4,7 +4,7 @@ the tagger that walks a document's blocks and gives each paragraph the component
 component a paragraph sits under, and the component numbers it names."""
 import re
 
-from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, ROMAN, normal_number, number_key
+from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, ROMAN_NUMBER, normal_number, number_key
 
 
 COMP_WORD = r"(?:Component|Composante|Componente|Komponen)"
@@ -39,7 +39,7 @@ def real_number(m):
     if m is None:
         return None
     n = m.group(1)
-    return m if n.isdigit() or len(n) == 1 or ROMAN.match(n) else None
+    return m if n.isdigit() or len(n) == 1 or ROMAN_NUMBER.match(n) else None
 
 
 def comp_match(text):

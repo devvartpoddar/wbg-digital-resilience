@@ -10,7 +10,7 @@
     ./wbg_portfolio check sample|grade|tune --seed n             the evaluation sample: draw it, have three models
         grade it (--max-spend), tune on one part and report on the other (docs/method/evaluation.md)
     ./wbg_portfolio list|summary [filters]    the cohort, where each project stands
-    ./wbg_portfolio prepare [filters] [--update]   the fetch and prepare stages (run --to prepare)
+    ./wbg_portfolio prepare [filters] [--update]   the fetch stage, then the prepare stage (run --to prepare)
     ./wbg_portfolio try <slug> --expand "..." | --definition ... --phrase ...   a scratch measure in minutes (src/wbg_portfolio/decide/scratch.py)
     ./wbg_portfolio status | release | defects | sensitivity
 
@@ -87,7 +87,8 @@ def _parser():
 
 def _selection_commands(sub):
     for name, text in (("list", "show the projects a selection covers"),
-                       ("prepare", "fetch what is missing and rebuild what changed (run --to prepare)"),
+                       ("prepare", "fetch what is missing, then rebuild the tables whose code or inputs changed; no model, no cap "
+                                   "(the run sheet's fetch stage, then its prepare stage: run --to prepare)"),
                        ("summary", "where each selected project stands")):
         p = sub.add_parser(name, help=text)
         _filters(p)

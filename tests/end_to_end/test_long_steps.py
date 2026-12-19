@@ -122,7 +122,7 @@ def test_a_stage_that_left_items_out_runs_again_next_time(tmp_path, monkeypatch)
             fh.write("x")
         return long_steps.PARTIAL if script == "s.py" and ran.count("s.py") == 1 else 0
     monkeypatch.setattr(stage_processes, "run_file", fake_run)
-    monkeypatch.setattr(state, "STAGES", [("s", "s.py", [], [], [("appraisal", "o.csv")])])
+    monkeypatch.setattr(state, "TABLE_BUILDS", [("s", "s.py", [], [], [("appraisal", "o.csv")])])
     corpus_update.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
     corpus_update.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)
     corpus_update.bring_up_to_date(selection.Selection([], "t"), data=data, fetch=False)

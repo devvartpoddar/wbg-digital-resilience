@@ -4,7 +4,7 @@ import datetime
 from collections import Counter, defaultdict
 
 from wbg_portfolio.shared import db
-from wbg_portfolio.shared.files import read_csv
+from wbg_portfolio.shared.files import read_csv, read_csv_required
 from wbg_portfolio.shared.paths import data_root, where
 from wbg_portfolio.shared.selection import select
 
@@ -26,7 +26,8 @@ def cleaned_tables(sel=None, data=None, text=False):
     # (document_parts.csv): its listing, or, for a combined appraisal
     # document, the operations its data sheets name.
     owners = defaultdict(list)
-    for r in read_csv(where(data, "appraisal", "document_parts.csv")):
+    # Required: without it every combined document would lose its other owners, silently.
+    for r in read_csv_required(where(data, "appraisal", "document_parts.csv"), "the document parts table"):
         for p in r["project_ids"].split("|"):
             if p not in owners[r["doc_id"]]:
                 owners[r["doc_id"]].append(p)

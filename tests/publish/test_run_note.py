@@ -3,6 +3,8 @@
 The note prints one row per pipeline stage and sums only those rows, so a ledger step
 left under its own name (`asset_second`, `second:cra:chat`, `policy`) is dropped from
 the table and the run's cost is understated."""
+import json
+
 import pytest
 
 from wbg_portfolio.publish import run_note
@@ -90,3 +92,16 @@ def test_the_note_quotes_the_sheet_the_measure_page_quotes(pg):
     page = {r[0]: (r[1], float(r[2])) for r in db.rows(
         pg, f"SELECT label_set, graded_sheet, precision FROM {s}.measure_summary WHERE graded_sheet IS NOT NULL")}
     assert got == page and {x: got[x] for x in sets} == {x: ("holdout", 0.9) for x in sets}
+
+
+def test_the_table_lists_the_stages_in_the_order_the_run_walked_them(tmp_path, monkeypatch):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "run_stages.jsonl").write_text(json.dumps(
+        {"started": "2026-12-19T01:00:00Z", "ended": "2026-12-19T02:00:00Z", "ended_early": False,
+         "seconds": {"prepare": 5.0, "classify": 7.0, "publish": 1.0}}) + "\n", encoding="utf-8")
+    monkeypatch.setattr(run_note, "quality", lambda: [])
+    monkeypatch.setattr(run_note, "spend_by_stage", lambda run: [])
+    note = run_note.build(str(tmp_path), "Test", "2026-12-19")
+    rows = [line.split(" | ")[0][2:] for line in note.splitlines() if line.startswith("| ") and " s | " in line]
+    assert rows == ["prepare", "classify", "publish", "all"]

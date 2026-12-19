@@ -1,8 +1,10 @@
-"""What each prepare stage last ran on, and which are out of date (data/reports/stages.json).
+"""What each table build of the prepare stage last ran on, and which are out of date
+(data/reports/stages.json; its field names are stored, so they keep the word "stages").
 
-A stage runs again when its code, the files it reads or the files it wrote differ from when
+A build runs again when its code, the files it reads or the files it wrote differ from when
 it last ran; a project is fetched once, and its record again when it is old enough.
-The pipeline (src/wbg_portfolio/pipeline.py) runs the stages; this file only says which."""
+The run sheet (src/wbg_portfolio/pipeline.py) runs the prepare stage; corpus_update.py runs the
+builds; this file only says which are out of date."""
 import ast, datetime, functools, glob, hashlib, json, os, re
 from importlib.metadata import PackageNotFoundError, version
 
@@ -42,9 +44,10 @@ def _stage(name, script, reads, writes, also=()):
     return name, script, code_of(script, also), reads, writes
 
 
-# Each stage after fetching: its name, its file, the code it depends on (code_of), the files it
-# reads and the files it writes.
-STAGES = [
+# Each table build that follows the fetch: its name, its file, the code it depends on (code_of), the
+# files it reads and the files it writes. (The run sheet's `prepare` stage runs them all; the names
+# here are what the state file keeps under "stages".)
+TABLE_BUILDS = [
     _stage("projects", "prepare/projects.py",
            [("projects_json", "*.json"), ("documents",), ("cohort",)],
            [("projects",)]),
@@ -191,13 +194,13 @@ def save(data, state):
     os.replace(to + ".part", to)
 
 
-def stale_stages(data=None):
-    """The stages whose code, inputs or outputs differ from when they last
+def stale_builds(data=None):
+    """The table builds whose code, inputs or outputs differ from when they last
     ran: what ./wbg_portfolio prepare would run now."""
     data = data or data_root()
     recorded = load(data).get("stages", {})
     out = []
-    for name, _script, code, inputs, written in STAGES:
+    for name, _script, code, inputs, written in TABLE_BUILDS:
         rec = recorded.get(name)
         if isinstance(rec, str):
             rec = {"in": rec, "out": None}

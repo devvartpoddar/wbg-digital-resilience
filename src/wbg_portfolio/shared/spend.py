@@ -216,6 +216,19 @@ def open_window(data, command, cap):
     return f"spend cap US${cap:.2f}, counted from {since}{note}"
 
 
+def require_max_spend(max_spend, what, expect="what you expect it to cost"):
+    """A command that can pay a model needs --max-spend; what names the command in the refusal."""
+    if max_spend is None:
+        raise SystemExit(f"{what}; give --max-spend <US$> ({expect}), or --dry-run for the estimate")
+
+
+def open_paid_window(data, command, max_spend, what, expect="what you expect it to cost"):
+    """The one rule for a command that can pay a model: it needs --max-spend, which opens the
+    spend window (closed by close_window when the command finishes)."""
+    require_max_spend(max_spend, what, expect)
+    print(open_window(data, command, max_spend), flush=True)
+
+
 def close_window(data, command):
     """The command ended without error: its window closes."""
     from wbg_portfolio.shared import files

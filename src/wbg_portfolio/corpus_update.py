@@ -103,7 +103,7 @@ def _fetch_missing(sel, record, data, update, refresh_projects, ran):
 
 def _rebuild(record, data, ran):
     """Run each cleaning stage whose code, inputs or outputs changed; add its name to ran."""
-    for name, script, code, inputs, outputs in state.STAGES:
+    for name, script, code, inputs, outputs in state.TABLE_BUILDS:
         fp = state.fingerprint(data, code, inputs)
         rec = record.get("stages", {}).get(name)
         out = state.outputs(data, outputs)

@@ -6,7 +6,7 @@ Part of the method (`docs/methodology.md` is the index). Measured results and tr
 
 The word lists the readers match against (status map, method names and method text, category map, language markers, placeholders, and the column catalogue of the Bank's procurement system, STEP) live in `src/wbg_portfolio/fetch/procurement_vocab.json`, one file for the fetch parser and the cleaner. The word lists that cut a clipped cell out of a description (the review, method and market-approach words in `description_text.py`, the clipped method names in `value_sets.py`) are patterns of the layout reading, kept in code beside the rule that uses them.
 
-### 3.1 Fetch (`src/wbg_portfolio/fetch/procurement.py`, `src/wbg_portfolio/fetch/plan_rows.py`)
+### 3.1 Fetch (`src/wbg_portfolio/fetch/procurement.py` writes the tables; `plan_files.py` and `notices_awards.py` pull; `listing.py` pages; `plan_rows.py` reads the plans)
 
 1. List each project's plans (paged fetch, section 1) and download each text rendition.
 2. **Bundles.** A rendition with more than one plan preamble concatenates the plans of several operations; it is cut to the segment naming this project. When none does, it is kept on disk, counted, and not parsed.

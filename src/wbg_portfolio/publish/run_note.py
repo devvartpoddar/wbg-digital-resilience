@@ -213,8 +213,7 @@ def build(data, topic, today):
     timing = (run or {}).get("seconds") or {}
     spend = {g: (c, k) for g, c, k in spend_by_stage(run)}
     qual = quality()
-    stages = [s for s in ("fetch", "prepare", "embed", "search", "classify", "measure", "link",
-                          "publish", "defects") if s in timing]
+    stages = list(timing)       # the log keeps the stages in the order the run sheet walked them
 
     lines = [
         "---",

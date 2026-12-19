@@ -7,7 +7,7 @@ import os
 import pytest
 
 from wbg_portfolio.publish import project_summary
-from wbg_portfolio.shared import selection
+from wbg_portfolio.shared import files, selection
 
 import demo_seed
 
@@ -83,6 +83,8 @@ def store(tmp_path, cohort):
          "disclosure_date": "2023-01-01"},
         {"doc_id": "D2", "project_ids": "P000001|P000002", "doc_kind": "restructuring",
          "disclosure_date": "2025-01-01"}])
+    files.write_csv(os.path.join(data, "appraisal", "document_parts.csv"),
+                    ["doc_id", "part", "char_start", "char_end", "project_ids", "assigned_by"], [])
     _write(os.path.join(data, "appraisal", "components.csv"), [
         {"project_ids": "P000001", "doc_id": "D1", "doc_kind": "pad",
          "disclosure_date": "2023-01-01", "source": "datasheet", "level": "component",
@@ -125,6 +127,12 @@ def store(tmp_path, cohort):
          "total_amount": "75.50"}])
     return data
 
+
+
+def test_a_missing_document_parts_table_stops_with_what_to_run(store):
+    os.remove(os.path.join(store, "appraisal", "document_parts.csv"))
+    with pytest.raises(SystemExit, match="document parts table is missing.*prepare"):
+        project_summary.cleaned_tables({"P000001"}, data=store)
 
 
 def test_summary_says_where_each_project_stands(store, cohort, pg):

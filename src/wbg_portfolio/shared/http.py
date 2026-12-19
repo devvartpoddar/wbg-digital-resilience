@@ -1,8 +1,9 @@
 """One HTTP request, tried again on the status codes that pass (a busy or briefly failing server)
 and refused loudly on the ones that will not.
 
-  http.request(method, url, ..)   one request with retry on transient status codes"""
-import random, time
+  http.request(method, url, ..)   one request with retry on transient status codes
+  http.get(url, timeout=..)       a World Bank GET: fetch retry policy, redirects followed over https"""
+import random, time, urllib.parse
 
 import requests
 
@@ -87,3 +88,22 @@ def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
         if attempt < tries - 1:
             time.sleep(2 ** attempt + random.random())      # doubling backoff with jitter: the rule, not a setting
     raise last
+
+
+REDIRECTS = (301, 302, 303, 307, 308)
+MAX_REDIRECTS = 5
+
+
+def get(url, *, timeout, tries=FETCH_TRIES):
+    """GET through request() with the fetch retry policy, following redirects here so an http://
+    Location is upgraded to https: the proxy refuses plain http and answers
+    with a 403 page that would be stored as the document."""
+    for _ in range(MAX_REDIRECTS):
+        r = request("GET", url, timeout=timeout, tries=tries, retry=FETCH_RETRY,
+                        headers=FETCH_HEADERS, allow_redirects=False)
+        if r.status_code not in REDIRECTS:
+            return r
+        url = urllib.parse.urljoin(url, r.headers.get("location", ""))
+        if url.startswith("http://"):
+            url = "https://" + url[len("http://"):]
+    raise Transport(f"too many redirects from {url}")

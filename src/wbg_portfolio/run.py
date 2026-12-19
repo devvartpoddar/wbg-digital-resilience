@@ -3,7 +3,7 @@ a run. The stages are listed in pipeline.py and written in stages.py."""
 import subprocess, time
 
 from wbg_portfolio.shared import db, labels, openrouter
-from wbg_portfolio.shared.spend import close_window, open_window
+from wbg_portfolio.shared.spend import close_window, open_paid_window
 from wbg_portfolio.decide import ask
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
@@ -53,16 +53,6 @@ class Run:
         process waits on."""
         if self.conn is not None:
             self.conn.close()
-
-
-def open_paid_window(data, command, max_spend, what):
-    """The one rule for a command that can pay a model: it needs --max-spend, which opens the
-    spend window (closed by spend.close_window when the command finishes). what names the command
-    in the refusal."""
-    if max_spend is None:
-        raise SystemExit(f"{what}; give --max-spend <US$> (what you expect it to cost), "
-                         f"or --dry-run for the estimate")
-    print(open_window(data, command, max_spend), flush=True)
 
 
 def walk(this, stages):

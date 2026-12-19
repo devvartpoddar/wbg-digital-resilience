@@ -15,10 +15,11 @@ from wbg_portfolio import stages
 from wbg_portfolio.run import Run, walk
 
 # named_only: left out unless --to or --only names it (or --from, when nothing is after it).
-Stage = namedtuple("Stage", "name run paid named_only", defaults=(False,))
+# estimates: a dry run prices it; fetch and prepare call no model, so there is nothing to price.
+Stage = namedtuple("Stage", "name run paid named_only estimates", defaults=(False, True))
 STAGES = (
-    Stage("fetch",    stages.fetch,    paid=False),
-    Stage("prepare",  stages.prepare,  paid=False),
+    Stage("fetch",    stages.fetch,    paid=False, estimates=False),
+    Stage("prepare",  stages.prepare,  paid=False, estimates=False),
     Stage("embed",    stages.embed,    paid=True),
     Stage("search",   stages.search,   paid=True),
     Stage("classify", stages.classify, paid=True),
@@ -28,7 +29,9 @@ STAGES = (
     Stage("defects",  stages.defects,  paid=False, named_only=True),
 )
 NAMES = tuple(s.name for s in STAGES)
-NOT_ESTIMATED = ("fetch", "prepare")        # a dry run only estimates what models would cost
+NOT_ESTIMATED = tuple(s.name for s in STAGES if not s.estimates)
+# The stretch a new measure touches: its phrases are searched, then its questions asked up to the measure.
+ADD_FROM, ADD_TO = "search", "measure"
 
 
 def stages_between(start=None, stop=None, only=None):
@@ -64,6 +67,6 @@ def run(args, data, selected, projects):
 
 def add_measures(args, data, selected, projects):
     """./wbg_portfolio add: the new measures' search, first pass and later questions."""
-    args.from_stage, args.to_stage, args.only = "search", "measure", None
+    args.from_stage, args.to_stage, args.only = ADD_FROM, ADD_TO, None
     args.measures, args.update, args.refresh_projects = args.label_set, False, False
     return run(args, data, selected, projects)

@@ -54,7 +54,7 @@ def _check(args, data, conn):
 def grade(args, data, conn):
     """check grade: the graders' answers for a drawn sample (paid: --max-spend), or the person's file."""
     from wbg_portfolio.shared import openrouter
-    from wbg_portfolio.shared.spend import close_window
+    from wbg_portfolio.shared.spend import close_window, open_paid_window
     from wbg_portfolio.shared import db
     from wbg_portfolio.evaluate import graders
     if args.export_for_person is not None:
@@ -66,7 +66,7 @@ def grade(args, data, conn):
     db.check_store(conn, fresh=args.fresh_store)
     command = {"stages": ["grade"], "seed": args.seed, "graders": list(args.graders)}
     if not args.dry_run:
-        the_run.open_paid_window(data, command, args.max_spend, "check grade: the graders are paid")
+        open_paid_window(data, command, args.max_spend, "check grade: the graders are paid")
     ok = graders.grade(conn, data, args.seed, args.graders, api_key="" if args.dry_run else openrouter.key(),
                        dry_run=args.dry_run, workers=args.workers)
     the_run.refused_report()

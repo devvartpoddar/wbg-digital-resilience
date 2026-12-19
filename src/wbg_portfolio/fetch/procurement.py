@@ -57,7 +57,7 @@ def projects_emptied(plans_ok, new_rows, packages_path, empty_docs=()):
 
 def plan_pdfs_only(projects, args, log):
     """Download the plan PDFs the cleaned packages draw on, and nothing else. The run's second
-    pass (pipeline.bring_up_to_date) uses it: the renditions were parsed and the tables written minutes before,
+    pass (corpus_update.bring_up_to_date) uses it: the renditions were parsed and the tables written minutes before,
     and doing both again for the whole cohort holds several gigabytes for no change. The plan
     listings are asked for again over the network. A project whose listing or PDF download
     failed is moved to the failed list of the fetch status, so it is fetched again on the

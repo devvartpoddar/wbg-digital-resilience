@@ -26,7 +26,7 @@ import re
 from wbg_portfolio.shared import control_panel, files
 from wbg_portfolio.shared import openrouter
 from wbg_portfolio.shared import http
-from wbg_portfolio.shared.spend import close_window, open_window
+from wbg_portfolio.shared.spend import close_window, open_paid_window, require_max_spend
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
@@ -151,9 +151,8 @@ def summary(conn, corpus, slug, floor, top=None):
 
 def run(args, data):
     """The ./wbg_portfolio try command."""
-    if not args.list and not args.dry_run and args.max_spend is None:
-        raise SystemExit("try: it calls a paid model; give --max-spend <US$> (a scratch measure: "
-                         "under 0.50), or --dry-run for the estimate")
+    if not args.list and not args.dry_run:
+        require_max_spend(args.max_spend, "try: it calls a paid model", "a scratch measure: under 0.50")
     conn = db.connect()
     try:
         return _run(args, data, conn)
@@ -176,7 +175,7 @@ def _run(args, data, conn):
     key = "" if args.dry_run else openrouter.key()
     command = {"try": slug, "projects": sorted(args.projects) if args.projects else None}
     if not args.dry_run:
-        print(open_window(data, command, args.max_spend), flush=True)
+        open_paid_window(data, command, args.max_spend, "try: it calls a paid model", "a scratch measure: under 0.50")
     name, definition, phrases, patterns = args.name or slug.replace("_", " "), args.definition, list(args.phrase or []), list(args.pattern or [])
     if args.expand:
         got = expand(conn, args.expand, key, dry_run=args.dry_run)

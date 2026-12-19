@@ -373,6 +373,11 @@ def test_the_run_sheet_walks_the_stages_in_order():
         pipeline.stages_between("measure", "search")
 
 
+def test_the_stretches_the_run_sheet_names_are_stages_of_the_sheet_in_order():
+    assert pipeline.NOT_ESTIMATED == ("fetch", "prepare")
+    assert pipeline.NAMES.index(pipeline.ADD_FROM) < pipeline.NAMES.index(pipeline.ADD_TO)
+
+
 def test_from_a_stage_that_runs_only_when_named_runs_that_stage_alone():
     args = cli._parser().parse_args(["run", "--from", "defects"])      # the real argument parser
     assert pipeline.stages_between(args.from_stage, args.to_stage, args.only) == ["defects"]
