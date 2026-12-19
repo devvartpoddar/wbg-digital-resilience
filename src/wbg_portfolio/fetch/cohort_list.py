@@ -41,7 +41,7 @@ def listing(from_fy, to_fy, instruments, delay=None, log=print):
                                           lambda d: list((d.get("projects") or {}).values()),
                                           what=what, expected=("id",), page=ROWS, delay=delay)
             except RuntimeError as exc:
-                raise SystemExit(f"cohort_build: {exc}") from None
+                raise SystemExit(f"cohort_list: {exc}") from None
             for r in recs:
                 if r.get("boardapprovaldate"):
                     out.setdefault(r["id"], r)

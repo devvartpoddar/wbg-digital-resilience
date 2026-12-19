@@ -114,6 +114,7 @@ def _award_row(rec, pid):
     amounts = []
     for s in supp:
         try:
+            # A supplier with no amount counts as 0 (written in docs/method/fetch.md).
             amounts.append(float(s.get("supplier_contr_amount") or 0))
         except (TypeError, ValueError):
             # One supplier's amount that cannot be read leaves the sum blank: a total of the
