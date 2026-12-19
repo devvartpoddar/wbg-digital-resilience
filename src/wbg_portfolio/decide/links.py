@@ -17,7 +17,6 @@ from wbg_portfolio.shared.cohort import included_projects
 from wbg_portfolio.search import embed, score as search
 from wbg_portfolio.shared import control_panel, labels
 from wbg_portfolio.shared import join_keys
-from wbg_portfolio.shared.spend import Spend
 from wbg_portfolio.shared.paths import where
 
 
@@ -211,19 +210,12 @@ def package_vectors(conn, data, packages, api_key, log, dry_run=False):
     root = embed.cache_root(data, model, dim)
     unique = {p["sha"]: p["text"] for p in packages}
     todo = [s for s in unique if not embed.is_cached(root, s, dim)]
-    if todo:
-        if not api_key:
-            if not dry_run:
-                raise SystemExit(f"link: {len(todo)} package description(s) are not embedded yet and no key is set")
-            log(f"link: {len(todo)} package description(s) are not embedded yet; a dry run does not embed them")
-        else:
-            with Spend(conn, "link:embed", "", model) as sp:
-                sp.check(embed.estimate_usd(sum(len(unique[s]) for s in todo)),
-                         "estimate from the descriptions' length")
-                _, failures = embed.fetch_missing(todo, unique, root, dim, model=model, api_key=api_key,
-                                                  base_url=embed.DEFAULT_BASE, log=log, spend=sp)
-            if failures:
-                raise SystemExit(f"link: {len(failures)} package description(s) failed to embed")
+    if todo and not api_key and dry_run:
+        log(f"link: {len(todo)} package description(s) are not embedded yet; a dry run does not embed them")
+    else:
+        embed.embed_missing(conn, "link:embed", "", unique, root, dim, model=model, api_key=api_key,
+                            base_url=embed.DEFAULT_BASE, log=log, what="package description",
+                            basis="estimate from the descriptions' length")
     out = numpy.zeros((len(packages), dim), dtype="float32")
     for i, p in enumerate(packages):
         blob = embed.read_cached(root, p["sha"], dim)

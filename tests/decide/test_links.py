@@ -330,7 +330,7 @@ def test_a_dry_run_reports_the_unembedded_texts_and_carries_on(tmp_path):
 def test_a_real_run_with_no_key_stops_before_scoring_against_nothing(tmp_path):
     with pytest.raises(SystemExit) as caught:
         links.package_vectors(None, str(tmp_path), PACKAGES, "", lambda line: None)
-    assert "are not embedded yet and no key is set" in str(caught.value)
+    assert "package description(s) are not embedded yet and $WBG_OPENROUTER_KEY is not set" in str(caught.value)
 
 
 def test_the_strong_link_cosines_carry_a_dry_run_too(tmp_path, monkeypatch):
