@@ -6,15 +6,8 @@ import csv, os
 import numpy
 
 from wbg_portfolio.shared import control_panel
+from wbg_portfolio.shared.cohort import included_projects
 from wbg_portfolio.shared.paths import where
-
-
-def included_projects(path=None):
-    """The project ids of the cohort file's `included = true` rows: the one scope of
-    every paid question (Corpus.in_scope, links.load_packages)."""
-    from wbg_portfolio.shared.paths import cohort_path
-    with open(path or cohort_path(), newline="", encoding="utf-8") as fh:
-        return {r["project_id"].strip() for r in csv.DictReader(fh) if r["included"].strip().lower() == "true"}
 
 
 def window(length, start, end, chars):

@@ -1,6 +1,8 @@
 """The dashboard's own rules and script, added to the kit's (kit.page css= and script=):
 the slim top bar, the search icon that opens its box, the investment and policy marks,
-and the list of linked packages."""
+the headline tiles, the lists of linked packages, and the phone (390 pixels wide): tiles two
+to a row, a bar's label above it, rows instead of a wide table, controls a finger can tap
+and a menu that closes once a view is chosen."""
 
 CSS = """
 /* ---- the slim top bar: title, tabs, then the filters; the search is an icon that opens its box */
@@ -40,6 +42,49 @@ CSS = """
 .wbg-link.strong { color: var(--k-blue); }
 .wbg-link.asset { color: var(--k-ink2); }
 .wbg-lead { max-width: 110ch; }
+.wbg-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.wbg-columns { columns: 2 440px; column-gap: 16px; }
+.wbg-strength { font-size: var(--k-fs-s); color: var(--k-muted); }
+.wbg-tap { cursor: pointer; }
+/* ---- the coming-up list: one button per package, in columns on a wide screen */
+.wbg-coming { display: flex; flex-direction: column; }
+.wbg-coming-head, .wbg-coming-row { display: grid; grid-template-columns: 92px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.6fr) 150px 110px;
+  gap: 4px 12px; align-items: start; padding: 8px 4px; text-align: left; }
+.wbg-coming-head { font-size: var(--k-fs-s); font-weight: 600; color: var(--k-muted); border-bottom: 1px solid var(--k-rule); }
+.wbg-coming-row { width: 100%; background: none; border: 0; border-top: 1px solid var(--k-rule); font: inherit; color: inherit; font-size: var(--k-fs-b); }
+.wbg-coming-row:hover { background: var(--k-mist); }
+.wbg-coming-row .am { text-align: right; white-space: nowrap; }
+.wbg-coming-row .ms, .wbg-coming-row .lk, .wbg-coming-row .am, .wbg-coming-row .dt { font-size: var(--k-fs-s); color: var(--k-ink2); }
+.wbg-coming details > summary { padding: 10px 4px; }
+/* ---- the phone */
+@media (max-width: 576px) {
+  .wbg-tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wbg-tiles .kit-tile { padding: 8px 10px; }
+  .wbg-coming-head { display: none; }
+  .wbg-coming-row { grid-template-columns: 1fr auto; padding: 10px 2px; }
+  .wbg-coming-row .dt { grid-column: 1; font-weight: 600; color: var(--k-ink); }
+  .wbg-coming-row .am { grid-column: 2; grid-row: 1; }
+  .wbg-coming-row .pr, .wbg-coming-row .ds, .wbg-coming-row .ms, .wbg-coming-row .lk { grid-column: 1 / -1; }
+  .wbg-coming-row .pr br, .wbg-coming-row .lk br { display: none; }
+  .wbg-coming-row .pr b::after, .wbg-coming-row .lk .wbg-link::after { content: " · "; font-weight: 400; }
+  /* a bar's label sits above it, so the bar keeps the width; the split marks wrap under the count */
+  .kb-row { grid-template-columns: 1fr !important; gap: 0; padding: 4px 0; }
+  .kb-l { text-align: left; font-weight: 600; }
+  .kb-t { min-height: 44px; }
+  .kb-v { display: contents; }
+  .kb-v .wbg-split { flex-basis: 100%; }
+  .kb-v .wbg-split .ip:first-child { margin-left: 0; }
+  .kit-heat { --kh: 44px; }
+  .kit-card, .kit-fold > summary, .wbg-tap, details > summary { min-height: 44px; }
+  .btn, .form-select, .selectize-input, .wbg-find-btn, .collapse-toggle { min-height: 44px; }
+  .wbg-find-btn { width: 44px; }
+  .form-check { min-height: 44px; display: flex; align-items: center; gap: 6px; margin-right: 12px; }
+  .wbg-crumb a { display: inline-block; padding: 12px 0; }
+  .modebar-container { display: none; }
+  .navbar .wbg-top .shiny-input-container { width: calc(50% - 4px) !important; }
+  .navbar .wbg-top .shiny-input-container .form-select { width: 100%; }
+  .navbar .navbar-nav .nav-link { padding-top: 10px; padding-bottom: 10px; }
+}
 .wbg-bar-note { font-size: var(--k-fs-s); color: var(--k-muted); margin: 6px 0 0; }
 """
 
@@ -59,6 +104,16 @@ SCRIPT = """
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') wbgFind(false); });
   if (window.jQuery) jQuery(document).on('change', '#find', function () {
     if (this.value) setTimeout(function () { wbgFind(false); }, 50);
+  });
+  // the pages lay a bar chart out for a phone below charts.NARROW (576) pixels
+  var narrow = function () { if (window.Shiny && Shiny.setInputValue) Shiny.setInputValue('wbg_narrow', window.innerWidth < 576); };
+  document.addEventListener('shiny:connected', narrow);
+  var nt; window.addEventListener('resize', function () { clearTimeout(nt); nt = setTimeout(narrow, 200); });
+  // on a phone the menu folds the views and filters away: picking a view closes it again
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('.navbar .nav-link');
+    var open = document.querySelector('.navbar .navbar-collapse.show');
+    if (link && open && window.bootstrap) bootstrap.Collapse.getOrCreateInstance(open).hide();
   });
   // plotly charts measure their box once: tell them when the side panel has moved the page
   var t; document.addEventListener('transitionend', function () {

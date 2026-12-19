@@ -21,6 +21,7 @@ from wbg_portfolio.shared import openrouter  # noqa: E402
 from wbg_portfolio.shared import http  # noqa: E402
 from wbg_portfolio.shared.spend import CapReached, Spend, call_cost, require_window, tokens  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
+from wbg_portfolio.shared.dates import utc_stamp  # noqa: E402
 from wbg_portfolio.shared import long_steps  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.search import units  # noqa: E402
@@ -316,10 +317,9 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log, spe
                   workers=EMBED_WORKERS):
     """Embed and cache every text in todo, several requests in flight at
     once. `spend` (a spend.Spend) holds each request's estimate against the cap before it
-    is sent and takes its cost as it is paid; with no cap set nothing is asked (require_window).
+    is sent and takes its cost as it is paid (a Spend is made only under a cap).
     Returns (stats, failures)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    require_window("embed")
     stats = {"requests": 0, "tokens": 0, "cost": 0.0, "stored": 0, "retried_singly": 0}
     rate_limit, served = {}, ""
     failures = []
@@ -404,6 +404,47 @@ def token_range(words, chars):
     return int(words * 1.3), int(tokens(chars))
 
 
+def rows_to_embed(data, unit, limit, log):
+    """(rows, id field) of what one vector stands for: the search units that are neither left out
+    nor a copy of another, else the paragraphs marked for the model; the first `limit` with --limit."""
+    if unit == "sentences":
+        every = units.search_units(data)
+        dupes = units.copies(every)
+        rows = [dict(u, copies="|".join(dupes.get(u["unit_id"], [])))
+                for u in every if not u["left_out"] and not u["copy_of"]]
+        id_field = "unit_id"
+        log(f"left out:        {sum(1 for u in every if u['left_out']):,} references and "
+            f"fragments, {sum(1 for u in every if u['copy_of']):,} copies of another unit")
+    else:
+        with open(where(data, "appraisal", "paragraphs.csv"), newline="",
+                  encoding="utf-8") as fh:
+            # Only what prepare/paragraphs.py marks for the model: body prose and footnotes, not front
+            # matter, tables or headings.
+            rows = [r for r in csv.DictReader(fh) if r.get("for_model", "true") == "true"]
+        id_field = "paragraph_id"
+    if limit:
+        rows = rows[:limit]
+    return rows, id_field
+
+
+def write_index(path, unit, rows, index):
+    """The index beside the matrix, a row per vector in matrix order."""
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        if unit == "sentences":
+            # Every unit's context rides with its row, so a search result names its
+            # paragraph, document, projects and component directly.
+            by_id = {r["unit_id"]: r for r in rows}
+            w.writerow(SENTENCE_INDEX_COLS)
+            for i, (uid, sha) in enumerate(index):
+                r = dict(by_id[uid], embedded_sha256=sha)
+                w.writerow([i] + [r[c] for c in SENTENCE_INDEX_COLS[1:]])
+        else:
+            w.writerow(INDEX_COLS)
+            for i, (pid, sha) in enumerate(index):
+                w.writerow([i, pid, sha])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=data_root())
@@ -424,23 +465,7 @@ def main():
     def log(msg):
         print(msg, flush=True)
 
-    if args.unit == "sentences":
-        every = units.search_units(args.data)
-        dupes = units.copies(every)
-        rows = [dict(u, copies="|".join(dupes.get(u["unit_id"], [])))
-                for u in every if not u["left_out"] and not u["copy_of"]]
-        id_field = "unit_id"
-        log(f"left out:        {sum(1 for u in every if u['left_out']):,} references and "
-            f"fragments, {sum(1 for u in every if u['copy_of']):,} copies of another unit")
-    else:
-        with open(where(args.data, "appraisal", "paragraphs.csv"), newline="",
-                  encoding="utf-8") as fh:
-            # Only what prepare/paragraphs.py marks for the model: body prose and footnotes, not front
-            # matter, tables or headings.
-            rows = [r for r in csv.DictReader(fh) if r.get("for_model", "true") == "true"]
-        id_field = "paragraph_id"
-    if args.limit:
-        rows = rows[:args.limit]
+    rows, id_field = rows_to_embed(args.data, args.unit, args.limit, log)
 
     paras = {}
     if args.context != "none":
@@ -506,20 +531,7 @@ def main():
         os.makedirs(d, exist_ok=True)
 
     log("")
-    with open(idx_path + ".part", "w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh, lineterminator="\n")
-        if args.unit == "sentences":
-            # Every unit's context rides with its row, so a search result names its
-            # paragraph, document, projects and component directly.
-            by_id = {r["unit_id"]: r for r in rows}
-            w.writerow(SENTENCE_INDEX_COLS)
-            for i, (uid, sha) in enumerate(index):
-                r = dict(by_id[uid], embedded_sha256=sha)
-                w.writerow([i] + [r[c] for c in SENTENCE_INDEX_COLS[1:]])
-        else:
-            w.writerow(INDEX_COLS)
-            for i, (pid, sha) in enumerate(index):
-                w.writerow([i, pid, sha])
+    write_index(idx_path + ".part", args.unit, rows, index)
     # The matrix is rows of the cache in index order, so when the index is the one on disk
     # and nothing was fetched, the matrix on disk is current and is not written again (it is
     # large; a run with nothing new is cheap).
@@ -551,7 +563,7 @@ def main():
         "usd_spent": round(spend, 4),
         "requests": stats["requests"],
         "rate_limit_headers": stats["rate_limit"],
-        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "created_at": utc_stamp(),
         "host": socket.gethostname(),
     }
     man_path = where(args.data, "embeddings", f"{prefix}{man_name}")

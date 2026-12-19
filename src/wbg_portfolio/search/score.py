@@ -12,7 +12,7 @@ examples a person checked.
 
   PYTHONPATH=src python -m wbg_portfolio.search.score assets
 """
-import argparse, csv, hashlib, json, os, sys, time
+import argparse, csv, hashlib, json, os, sys
 from collections import defaultdict
 
 import numpy
@@ -23,6 +23,7 @@ from wbg_portfolio.shared.spend import Spend  # noqa: E402
 from wbg_portfolio.search import embed  # noqa: E402
 
 from wbg_portfolio.shared import labels  # noqa: E402
+from wbg_portfolio.shared.dates import utc_stamp  # noqa: E402
 
 # Label sets live in inputs/taxonomy/ (the pipeline's) and analysis/labels/ (analysis sets);
 # `taxonomy=None` finds the set in either (src/wbg_portfolio/shared/labels.py).
@@ -253,7 +254,7 @@ def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
                    "labels": labels, "queries": len(queries), "units": n_units,
                    "index_sha256": _sha_file(idx),
                    "model": model, "dimensions": dim, "created_at":
-                   time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                   utc_stamp()},
                   fh, indent=2, sort_keys=True)
         fh.write("\n")
     # The folder appears whole or not at all: an interrupted run leaves only the .part

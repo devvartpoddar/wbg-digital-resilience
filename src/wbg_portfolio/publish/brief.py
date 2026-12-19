@@ -8,7 +8,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.decide.corpus import included_projects
+from wbg_portfolio.shared.cohort import included_projects
 from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import data_root, main_checkout, where
 from wbg_portfolio.shared.selection import select

@@ -1,7 +1,8 @@
 # The About page of WBG Portfolio Review: definitions, scope, the pipeline as one
 # figure with the count each step passes on, the models and the limitations.
-# page(n) takes wbg_portfolio.reader.about.about()'s counts and returns the HTML; a
-# count that is missing is left off the figure. Nothing here queries anything.
+# page(n) takes wbg_portfolio.reader.about.about()'s counts and settings and returns the HTML; a
+# count that is missing is left off the figure, a threshold or a name that is missing says "not
+# available". Nothing here queries anything and no figure is written into the text.
 from __future__ import annotations
 
 import html
@@ -85,8 +86,7 @@ CSS = """
 .wbg-about ol.limits .next{margin-top:5px;color:var(--ink);font-size: var(--k-fs-b)}
 """
 
-MODELS = {"embedding": "openai/text-embedding-3-large", "decision": "typesafe/jev-1.13-20260917",
-          "generative": "anthropic/claude-haiku-5.5"}
+MISSING = "not available"
 
 
 def _n(v, unit=None):
@@ -97,16 +97,20 @@ def _n(v, unit=None):
     return f"{s} {unit}" if unit else s
 
 
-def _p(v, fallback):
-    """A threshold as '0.80', from the control panel when it is given (else the fallback; 'n/a' when neither)."""
-    v = fallback if v is None else v
-    return "n/a" if v is None else f"{float(v):.2f}"
+def _p(v):
+    """A threshold as '0.80', from the published copy of the control panel; MISSING when it has none."""
+    return MISSING if v is None else f"{float(v):.2f}"
+
+
+def _at(v):
+    """'Kept at 0.80 or more.', or that the published data does not record the threshold."""
+    return f"Kept at {_p(v)} or more." if v is not None else "Its threshold is not in the published data."
 
 
 def _grade(v):
-    """A grade on the 0 to 3 scale as '2' (as '2.5' if it were not whole); 'n/a' when it is missing."""
+    """A grade on the 0 to 3 scale as '2' (as '2.5' if it were not whole); MISSING when it is missing."""
     if v is None:
-        return "n/a"
+        return MISSING
     v = float(v)
     return f"{int(v)}" if v.is_integer() else f"{v:g}"
 
@@ -173,11 +177,11 @@ def figure(n: dict) -> str:
     second decision on a measure's sentences, between C4 and C5; it has no
     number of its own."""
     g = lambda group, key: (n.get(group) or {}).get(key)
-    fl, st = n.get("floors") or {}, n.get("settings") or {}
-    f_type, f_pair = _p(fl.get("floor.types"), 0.7), _p(st.get("pair_check_floor"), 0.58)
-    f_asset, f_pkg, f_link = _p(fl.get("asset.floor"), 0.8), _p(fl.get("link.asset_yes"), 0.67), _p(st.get("link_floor"), 0.7)
-    band_low, band_context = _p(fl.get("band.low"), None), _p(fl.get("band.context"), None)
-    second_grade, dig = _grade(fl.get("band.second_grade")), _p(fl.get("digital.floor"), None)
+    fl = n.get("floors") or {}
+    f_type, f_asset, f_pkg, f_link = (_p(fl.get(k)) for k in ("floor.types", "asset.floor", "link.asset_yes",
+                                                              "link.strong_yes"))
+    band_low, band_context = _p(fl.get("band.low")), _p(fl.get("band.context"))
+    second_grade, dig = _grade(fl.get("band.second_grade")), _p(fl.get("digital.floor"))
     f = _Figure()
     AX, AW, MX, MW, BX, BW, FX, FW, CX, CW, DX, DW = 44, 156, 222, 160, 410, 290, 722, 148, 892, 208, 1122, 204
     ax, mx, bx, cx, dx = AX + AW / 2, MX + MW / 2, BX + BW / 2, CX + CW / 2, DX + DW / 2
@@ -230,7 +234,7 @@ def figure(n: dict) -> str:
     tested = _n(g("measures", "overlap_tested"), "sentences tested")
     f.box(BX, 1100, BW, 120, "mod", "C5", "Resolve overlaps",
           "A sentence kept by two measures of one group is tested again for each, with the other definition beside it. "
-          f"Kept at {f_pair} or more." + (f" {tested}." if tested else ""), "DECISION MODEL")
+          + _at(None) + (f" {tested}." if tested else ""), "DECISION MODEL")
     f.box(BX, 1254, BW, 92, "mod", "C6", "Assign types",
           f"Each sentence takes every type of its measure it fits at {f_type} or more.", "DECISION MODEL")
     kept = _n(g("measures", "kept"), "sentences")
@@ -325,34 +329,52 @@ def _sets_note(p: dict) -> str:
 
 
 def _scope(n: dict) -> str:
+    """The cohort, narrowed step by step to the projects with a commitment; a step whose count is missing
+    is left out, and an exclusion note whose counts are missing is not written."""
     p = n.get("projects") or {}
     cohort = p.get("cohort")
     if not cohort:
         return ""
-    with_doc, in_scope = p.get("with_document") or 0, p.get("in_scope") or 0
-    not_approved, other = p.get("not_approved") or 0, p.get("other_instrument") or 0
-    rest = cohort - with_doc - not_approved - other
-    with_c = (n.get("measures") or {}).get("commitment_projects")
+    out = [p.get(k) for k in ("not_approved", "other_instrument", "no_document_found")]
     rows = [(cohort, "Projects in the cohort", _sets_note(p)),
-            (with_doc, "With a document read",
-             (f"Excluded: {not_approved} not yet approved, {other} policy loans and results-based programmes "
-              f"without one, {rest} with no document found.")),
-            (in_scope, "Investment project financing", f"Excluded: {p.get('other_with_document') or 0} other operations with a document.")]
-    if with_c is not None:
-        rows.append((with_c, "With at least one commitment", ""))
+            (p.get("with_document"), "With a document read",
+             "" if None in out else (f"Excluded: {out[0]:,} not yet approved, {out[1]:,} policy loans and "
+                                     f"results-based programmes without one, {out[2]:,} with no document found.")),
+            (p.get("in_scope"), "Investment project financing",
+             "" if p.get("other_with_document") is None
+             else f"Excluded: {p['other_with_document']:,} other operations with a document."),
+            ((n.get("measures") or {}).get("commitment_projects"), "With at least one commitment", "")]
+    rows = [r for r in rows if r[0] is not None]
     return '<div class="cover">' + "".join(
         f'<div class="row"><div class="num">{int(v):,}</div><div class="cell"><div class="b" style="width:{100 * v / cohort:.1f}%"></div>'
         f'<div class="lab">{html.escape(lab)}<small>{html.escape(note)}</small></div></div></div>' for v, lab, note in rows) + "</div>"
 
 
+def _sectors(names) -> str:
+    """'investment projects of 4 sectors (energy, health, urban and education)', the names from the store."""
+    if not names:
+        return f"investment projects of a list of sectors ({MISSING} in the published data)"
+    words = [s.replace("_", " ").lower() for s in names]
+    listed = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+    return f"investment projects of {len(words)} sector{'s' if len(words) > 1 else ''} ({listed})"
+
+
+def _overlap(o: dict) -> str:
+    """The limitation on sentences kept under three or more measures, with the count the store holds."""
+    n, share = o.get("under_three_or_more"), o.get("share_pct")
+    if n is None or share is None:
+        return "Some sentences are kept under three or more measures."
+    return f"{int(n):,} sentences ({float(share):.1f}% of kept sentences) are kept under three or more measures."
+
+
 def page(n: dict) -> str:
     """The whole About view as HTML."""
     fl = n.get("floors") or {}
-    band_low, band_context = _p(fl.get("band.low"), None), _p(fl.get("band.context"), None)
+    band_low, band_context = _p(fl.get("band.low")), _p(fl.get("band.context"))
     second_grade = _grade(fl.get("band.second_grade"))
     lab, p = n.get("labels") or {}, n.get("projects") or {}
-    measures, assets = lab.get("measures") or 14, lab.get("assets") or 13
-    types = (lab.get("types_defined") or 0) + (lab.get("types_proposed") or 0)
+    measures, assets, types = (_n(lab.get(k)) or MISSING for k in ("measures", "assets", "types"))
+    decision = (n.get("models") or {}).get("decision") or MISSING
     as_of = (n.get("as_of") or {}).get("loaded")
     graded = (n.get("grades") or {}).get("graded_sentences")
     scope_n = p.get("in_scope")
@@ -371,13 +393,13 @@ measure. The unit of count is one project, measure, type and digital asset, supp
 <div><dt>Measure</dt><dd>One of {measures} defined categories of action, for example backup power, early
 warning, or cloud strategy. Measures are kept in groups (climate resilience; cloud, datacenters and data; digital access solutions), chosen on
 the Home page; a group's counts never include another's.</dd></div>
-<div><dt>Type</dt><dd>A subcategory of a measure, for example cell broadcast within early warning.{f' {types} types;' if types else ''}
+<div><dt>Type</dt><dd>A subcategory of a measure, for example cell broadcast within early warning. {types} types;
 a sentence may hold more than one.</dd></div>
 <div><dt>Digital asset</dt><dd>One of {assets} defined categories of digital infrastructure or system a project finances, from
 fibre networks to data infrastructure. A commitment whose sentence names none is shown as "No asset named".</dd></div>
 <div><dt>Package</dt><dd>One line of a project's procurement plan, with its method, estimate, dates and status.</dd></div>
 <div><dt>Probability</dt><dd>For a sentence and a definition, the probability the decision model gives to grades 2 and 3
-together: P(grade 2) + P(grade 3). The strength marker beside a sentence shows how far above the threshold it is.</dd></div>
+together: P(grade 2) + P(grade 3). The marker beside a sentence shows where its probability sits against the band rule's thresholds, in words.</dd></div>
 <div><dt>Stage</dt><dd>Where a commitment's linked procurement stands. Coming up: a package is planned, out to tender, or
 past its planned date (overdue). Under way: a contract is signed or being carried out. Completed: a contract is complete.
 Package dropped: a linked package was cancelled or left the plan; the commitment itself may stand. No package linked: none
@@ -389,7 +411,7 @@ country counts or on the map.</dd></div>
 <section><h3>Scope</h3>
 <p class="sub">The cohort has three sets. Digital-led projects, whose object is a digital asset, and digital contributor
 projects, where a digital asset serves another sector's objective, were selected manually. Sectoral projects are the
-investment projects of four sectors (energy, health, urban and education), read in full whatever they say about
+{_sectors(n.get("sectors"))}, read in full whatever they say about
 digital. The app reports on those that are investment project financing and have a disclosed appraisal document or
 project paper.</p>
 {_scope(n)}</section>
@@ -412,14 +434,14 @@ and is reused on later runs.</figcaption></figure></section>
 <section><h3>Models</h3>
 <p class="sub">Three models are used. Versions are fixed, so a later run uses the same model.</p>
 <div class="models">
-<div class="model"><div class="role">Similarity</div><h4>Embedding model</h4><code>{MODELS['embedding']}</code>
+<div class="model"><div class="role">Similarity</div><h4>Embedding model</h4><code>{MISSING}: the published data does not record it</code>
 <p>Represents each sentence, search phrase and package description as a vector of 3,072 dimensions. Used in P2, P4, C1
 and C3: to shortlist sentences by cosine similarity to a definition's search phrases, and to find more sentences like
 those already graded 2 or 3. It takes no decision.</p></div>
-<div class="model"><div class="role">Classification</div><h4>Decision model</h4><code>{MODELS['decision']}</code>
+<div class="model"><div class="role">Classification</div><h4>Decision model</h4><code>{html.escape(str(decision))}</code>
 <p>Reads one item and one question and returns a probability for each permitted answer. Used in C2, in the second look
 and the digital question (C4), in C5, C6, C8 and O2: wherever the pipeline grades or tests.</p></div>
-<div class="model"><div class="role">Second look and types</div><h4>Chat model</h4><code>{MODELS['generative']}</code>
+<div class="model"><div class="role">Second look and types</div><h4>Chat model</h4><code>{MISSING}: the published data does not record it</code>
 <p>Grades every sentence from {band_low} up on the same 0 to 3 scale, gives a second opinion on a sentence's and a
 package's asset, and proposes further types for sentences that fit none (C7). A proposed type is used only once
 accepted manually.</p></div>
@@ -437,22 +459,21 @@ It is kept when the mean with its paragraph-aware probability reaches {band_cont
 <p class="sub">Read the figures in this app with these in mind.</p>
 <ol class="limits">
 <li><h4>Accuracy is measured by models, not people</h4><p>Definitions, search phrases and thresholds were adjusted against
-{f'{int(graded):,}' if graded else 'a sample of'} graded sentences; no model was trained. On the held-out half of an
-evaluation sample graded by three models (December 2026), 92% of kept sentences were right, 81% when only an explicit
-commitment counts. Recall is lower and is undercounted: the sample can only measure what the pipeline asked about.</p></li>
+{f'{int(graded):,}' if graded else 'a sample of'} graded sentences; no model was trained. Each measure's page in Explore gives
+its precision on the graded sample and says which sample that is. Recall is lower and is undercounted: the sample can only
+measure what the pipeline asked about.</p></li>
 <li><h4>Asset attribution is conservative</h4><p>A commitment carries a digital asset only when its own sentence names
-one, and a sentence keeps one asset. Inheritance from the surrounding paragraph is switched off. About half of
-commitments therefore carry no asset.</p><p class="next"><b>Next:</b> improve asset recall without loosening precision.</p></li>
-<li><h4>A re-asked sentence can change grade</h4><p>The decision model does not return the identical answer every time:
-in a repeat test on 160 sentences, 5% of grades changed. Stored answers are reused, so published figures are stable, but
-a full re-run would move a small share of decisions.</p></li>
+one, and a sentence keeps one asset. Inheritance from the surrounding paragraph is switched off. Many commitments
+therefore carry no asset; the Overview counts them as "No asset named".</p><p class="next"><b>Next:</b> improve asset recall without loosening precision.</p></li>
+<li><h4>A re-asked sentence can change grade</h4><p>The decision model does not return the identical answer every time.
+Stored answers are reused, so published figures are stable, but a full re-run would move a small share of decisions.</p></li>
 <li><h4>Package links are low confidence</h4><p>The link between a commitment and a package ranked only modestly above
 chance on the graded sample, and most commitments have no linked package. Treat a link as a lead.</p>
 <p class="next"><b>Next:</b> revise the link question and grade a larger sample.</p></li>
-<li><h4>Types are precise but incomplete</h4><p>An assigned type is correct 91% of the time, but 4 in 10 of
-the types a grader would assign are found. Many commitments show no type.</p></li>
-<li><h4>No check yet on sentences under many measures</h4><p>785 sentences (7.5% of kept sentences) are kept under three or more
-measures. Most are summary statements. They are counted under each measure.</p>
+<li><h4>Types are incomplete</h4><p>A grader assigns types the method does not find, so many commitments show no
+type.</p></li>
+<li><h4>No check yet on sentences under many measures</h4><p>{_overlap(n.get("overlap") or {})} Most are summary
+statements. They are counted under each measure.</p>
 <p class="next"><b>Next:</b> grade these and set a rule.</p></li>
 <li><h4>Documents record intent</h4><p>A commitment is what a document states the project will or may do. Neither a
 commitment nor a completed contract is evidence of delivery. French, Spanish and Portuguese text is classified against

@@ -113,6 +113,48 @@ def _record_round(conn, kind, name, this_run, picks, rnd, cosine):
     conn.commit()
 
 
+def first_round(corpus, qs, scope, cos, gate, pats, stored, top_n):
+    """Round 0, why each pair is asked: near its label's queries (at the gate, or in the top_n
+    cosines), a pattern hit, or an answer already stored. Returns (asked {unit: {label}}, route,
+    round, cosine), the last three keyed (unit, label)."""
+    asked, route, rnd_of, cosine = {}, {}, {}, {}
+    for lid in qs:
+        best = cos.get(lid)
+        order = numpy.argsort(-best, kind="stable") if best is not None and top_n else None
+        top = set(order[:top_n].tolist()) if order is not None else set()
+        for u in scope:
+            i = corpus.row_of[u]
+            c = float(best[i]) if best is not None else 0.0
+            near = c >= gate[lid] or i in top
+            hit = any(p["regex"].search(corpus.texts[u]) for p in pats.get(lid, ()))
+            if near or hit or u in stored[lid]:
+                asked.setdefault(u, set()).add(lid)
+                route[(u, lid)] = "both" if near and hit else ("pattern" if hit else
+                                                              "embedding" if near else "stored")
+                rnd_of[(u, lid)] = 0
+                cosine[(u, lid)] = c                    # read only for what is asked
+    return asked, route, rnd_of, cosine
+
+
+def write_scores(conn, t, kind, name, rows, scope, projects, this_run, fingerprint):
+    """In one transaction: the set's scores (table t) replace its old ones (a scoped run's only within its
+    projects), the run's round record goes, and a whole-cohort run records its fingerprint."""
+    with conn.transaction():
+        where = "kind = %s AND label_set = %s"
+        params = [kind, name]
+        if projects:
+            where += " AND item_id = ANY(%s)"
+            params.append(scope)
+        db.replace(conn, t, SCORE_COLS, rows, where, params)
+        conn.execute(f"DELETE FROM {db.SCHEMA}.funnel_rounds WHERE kind = %s AND label_set = %s AND run = %s",
+                     (kind, name, this_run))
+        if projects is None:
+            conn.execute(f"INSERT INTO {db.SCHEMA}.funnel_state (kind, label_set, fingerprint, finished_at) "
+                         f"VALUES (%s, %s, %s, now()) ON CONFLICT (kind, label_set) DO UPDATE SET "
+                         f"fingerprint = EXCLUDED.fingerprint, finished_at = now()", (kind, name, fingerprint))
+    conn.commit()
+
+
 def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=False, workers=ask.WORKERS,
         log=print, projects=None):
     """The set through the funnel; writes its scores. Returns a summary dict
@@ -152,23 +194,7 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
     for (u, lid), (r, _) in picked_before.items():
         if r and u in stored.get(lid, ()):
             stored[lid].discard(u)
-    # round 0
-    asked, route, rnd_of, cosine = {}, {}, {}, {}
-    for lid in qs:
-        best = cos.get(lid)
-        order = numpy.argsort(-best, kind="stable") if best is not None and s["top"] else None
-        top = set(order[:s["top"]].tolist()) if order is not None else set()
-        for u in scope:
-            i = corpus.row_of[u]
-            c = float(best[i]) if best is not None else 0.0
-            near = c >= gate[lid] or i in top
-            hit = any(p["regex"].search(corpus.texts[u]) for p in pats.get(lid, ()))
-            if near or hit or u in stored[lid]:
-                asked.setdefault(u, set()).add(lid)
-                route[(u, lid)] = "both" if near and hit else ("pattern" if hit else
-                                                              "embedding" if near else "stored")
-                rnd_of[(u, lid)] = 0
-                cosine[(u, lid)] = c                    # read only for what is asked
+    asked, route, rnd_of, cosine = first_round(corpus, qs, scope, cos, gate, pats, stored, s["top"])
     n0 = sum(len(v) for v in asked.values())
     log(f"{name}: {len(qs)} label(s), {len(scope):,} sentences, {n0:,} questions in round 0 "
         f"(gates {', '.join(f'{l} {g:.2f}' for l, g in sorted(gate.items()))})")
@@ -281,20 +307,7 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
                          "served": a.get("served", ""), "route": route[(u, lid)],
                          "round": rnd_of[(u, lid)], "cosine": round(cosine.get((u, lid), 0.0), 6),
                          "rank": None})
-    with conn.transaction():
-        where = "kind = %s AND label_set = %s"
-        params = [kind, name]
-        if projects:
-            where += " AND item_id = ANY(%s)"
-            params.append(scope)
-        db.replace(conn, t, SCORE_COLS, rows, where, params)
-        conn.execute(f"DELETE FROM {db.SCHEMA}.funnel_rounds WHERE kind = %s AND label_set = %s AND run = %s",
-                     (kind, name, this_run))
-        if projects is None:
-            conn.execute(f"INSERT INTO {db.SCHEMA}.funnel_state (kind, label_set, fingerprint, finished_at) "
-                         f"VALUES (%s, %s, %s, now()) ON CONFLICT (kind, label_set) DO UPDATE SET "
-                         f"fingerprint = EXCLUDED.fingerprint, finished_at = now()", (kind, name, print_))
-    conn.commit()
+    write_scores(conn, t, kind, name, rows, scope, projects, this_run, print_)
     summary = {lid: {"asked": sum(1 for u, ls in asked.items() if lid in ls),
                      "yes": sum(1 for u, ls in asked.items() if lid in ls and yes(u, lid)),
                      "rounds": history[lid]} for lid in qs}

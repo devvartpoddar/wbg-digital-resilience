@@ -14,7 +14,7 @@ row with in_projects_interface=false.
 import argparse, json, os, re, sys
 
 from wbg_portfolio.shared.paths import cohort_path, data_root, where  # noqa: E402
-from wbg_portfolio.fetch.documents import read_cohort  # noqa: E402
+from wbg_portfolio.shared.cohort import included_rows  # noqa: E402
 from wbg_portfolio.shared.dates import iso_date  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, write_csv
 
@@ -146,7 +146,7 @@ def main():
     ap.add_argument("--data", default=data_root())
     args = ap.parse_args()
 
-    cohort_rows = read_cohort(args.cohort)
+    cohort_rows = included_rows(args.cohort)
     rows = build([r["project_id"] for r in cohort_rows], args.data,
                  {r["project_id"]: r.get("cohort_set", "") for r in cohort_rows},
                  {r["project_id"]: r.get("sector", "") for r in cohort_rows})

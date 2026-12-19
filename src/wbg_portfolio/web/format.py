@@ -4,7 +4,7 @@ nothing of a visitor's session: every function here gives the same text for the 
 from shiny import ui as cui
 import pandas as pd
 
-from wbg_portfolio.reader import lists
+from wbg_portfolio.reader import counts, lists
 
 
 # The families of measures (the `family` column of a measure's file in the
@@ -49,10 +49,8 @@ SENTENCES_SHOWN = 3     # per project in the side panel before "show more"; all 
 SENTENCES_MAX = 40      # per project, opened
 OPEN_UP_TO = 4          # a side panel of this many projects or fewer shows them all open
 PANEL_PROJECTS = 50     # projects a side panel lists, most commitments first; the download has every one
-COMING_ROWS = 40        # packages the Overview's coming-up list shows
-# How far above its threshold a sentence's probability is, shown as one to
-# three bars and never as a number: at or above these, three bars and two.
-STRENGTH = ((0.95, 3, "Well above the threshold"), (0.88, 2, "Above the threshold"), (0.0, 1, "Near the threshold"))
+COMING_ROWS = 40        # packages the Overview's coming-up list holds
+COMING_SHOWN = 8        # of those, shown before "Show the next ..."
 DOC_KIND = {"pad": "Appraisal document", "additional_financing": "Additional financing paper",
             "restructuring": "Restructuring paper", "project_paper_other": "Project paper"}
 
@@ -103,15 +101,16 @@ def money(usd):
     return f"US${usd / 1e6:,.1f} million" if abs(usd) >= 1e6 else f"US${usd:,.0f}"
 
 
-def strength(p):
-    """Three small bars for how far above the threshold a sentence sits."""
-    if p is None or pd.isna(p):
+def strength(found):
+    """Three small bars and their words for where a sentence's probability sits in the band rule: found is
+    reader about.strength's (bars, words), None for no probability. The words are written, not hovered."""
+    if found is None:
         return None
-    level, label = next((lv, lb) for at, lv, lb in STRENGTH if p >= at)
+    level, label = found
     bars = [cui.span(style=f"display:inline-block;width:4px;height:{6 + 3 * i}px;margin-right:2px;border-radius:1px;"
                            f"background:{'#2458b3' if i < level else '#d9dde3'}") for i in range(3)]
-    return cui.span(*bars, title=label, style="display:inline-flex;align-items:flex-end;margin-right:8px",
-                    **{"aria-label": label})
+    return cui.span(cui.span(*bars, style="display:inline-flex;align-items:flex-end;margin-right:6px"),
+                    cui.span(label, class_="wbg-strength"), style="display:inline-flex;align-items:center;margin-right:8px")
 
 
 def source(kind, date):
@@ -140,8 +139,8 @@ def base_line(of, what):
 
 def of_which(df):
     """'of which 12 investment, 10 policy': the split of a frame's commitments (callers add the brackets they need)."""
-    inv = int((df["instrument"] == "investment").sum())
-    return f"of which {inv:,} investment, {len(df) - inv:,} policy"
+    inv, pol = counts.instruments(df)
+    return f"of which {inv:,} investment, {pol:,} policy"
 
 
 def family_name(f):

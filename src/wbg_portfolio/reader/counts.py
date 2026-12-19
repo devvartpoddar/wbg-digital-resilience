@@ -15,12 +15,121 @@ def headline(df):
     if df.empty:
         return {"commitments": 0, "keyed_commitments": 0, "paragraph_groups": 0, "projects": 0, "countries": 0,
                 "measures": 0, "linked_share": None}
-    countries = df.loc[~df["is_regional"].fillna(False).astype(bool), "country_code"].dropna()
     buckets = int((df["commitment_key"] == "paragraph").sum())
     return {"commitments": len(df), "keyed_commitments": len(df) - buckets, "paragraph_groups": buckets,
             "projects": df["project_id"].nunique(),
-            "countries": countries.nunique(), "measures": df["label_set"].nunique(),
-            "linked_share": float((df["stage"] != "No package linked").mean())}
+            "countries": countries(df), "measures": df["label_set"].nunique(),
+            "linked_share": linked_share(df, "commitments")}
+
+
+def countries(df):
+    """The countries of a frame of commitments or projects; a regional project has none."""
+    return int(df.loc[~df["is_regional"].fillna(False).astype(bool), "country_code"].dropna().nunique())
+
+
+def n_in_unit(df, unit):
+    """How many df holds in the unit the page counts in: its commitments (rows), or its projects once each."""
+    return int(df["project_id"].nunique()) if unit == "projects" else len(df)
+
+
+def instruments(df):
+    """(investment, policy): the commitments of df made for each instrument."""
+    inv = int((df["instrument"] == "investment").sum())
+    return inv, int((df["instrument"] == "policy").sum())
+
+
+def linked_share(df, unit):
+    """The one definition of the share with a linked package: of the commitments, or of the projects with a
+    commitment (a project counts when any of its commitments has a package). None for an empty frame."""
+    if df.empty:
+        return None
+    linked = df["stage"] != "No package linked"
+    if unit == "projects":
+        return df.loc[linked, "project_id"].nunique() / df["project_id"].nunique()
+    return float(linked.mean())
+
+
+def split_counts(df, by, unit):
+    """Investment and policy per value of the column by, in the unit given: {value: (investment, policy)}.
+    Counting projects, a project with both counts in both."""
+    if df.empty:
+        return {}
+    t = tally(df, by, "instrument", unit=unit)
+    out = {}
+    for r in t.itertuples(index=False):
+        inv, pol = out.get(getattr(r, by), (0, 0))
+        n = int(r.n)
+        out[getattr(r, by)] = (inv + n, pol) if r.instrument == "investment" else (inv, pol + n)
+    return out
+
+
+def project_names(df):
+    """{project_id: its name}, with the place added where two projects share a name."""
+    d = df.drop_duplicates("project_id")
+    twice = d["project_name"].duplicated(keep=False)
+    return {r.project_id: (f"{r.project_name} · {r.place}" if t else r.project_name)
+            for r, t in zip(d.itertuples(), twice)}
+
+
+def by_project(df):
+    """One row per project of a frame of commitments: project_id, project_name, place, commitments,
+    investment, policy, measures (sorted names); most commitments first, then by name."""
+    cols = ["project_id", "project_name", "place", "commitments", "investment", "policy", "measures"]
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    g = (df.assign(_inv=df["instrument"] == "investment", _pol=df["instrument"] == "policy")
+           .groupby(["project_id", "project_name", "place"], dropna=False)
+           .agg(commitments=("commitment_id", "size"), investment=("_inv", "sum"), policy=("_pol", "sum"),
+                measures=("measure_name", lambda v: sorted(set(v))))
+           .reset_index())
+    return g.sort_values(["commitments", "project_name"], ascending=[False, True]).reset_index(drop=True)[cols]
+
+
+def by_type(df):
+    """Commitments and projects per type of a frame of commitments: type_name, commitments, projects."""
+    return (df.groupby("type_name").agg(commitments=("commitment_id", "size"), projects=("project_id", "nunique"))
+              .reset_index())
+
+
+def drill_sentences(sent):
+    """One row per project and sentence of the sentences behind a click (sentences() merged with the
+    commitments' project_id, measure_name, type_name, asset_name, stage, instrument), strongest first: a
+    sentence behind several commitments is shown once with every measure, type, asset and instrument it
+    carries, under its most pressing stage (lists.STAGE_URGENCY)."""
+    order = {s: i for i, s in enumerate(lists.STAGE_URGENCY)}
+    return (sent.sort_values("posterior_probability", ascending=False)
+                .groupby(["project_id", "text"], sort=False)
+                .agg(measures=("measure_name", lambda v: sorted(set(v))),
+                     types=("type_name", lambda v: sorted(set(v))),
+                     assets=("asset_name", lambda v: sorted(set(v))),
+                     instruments=("instrument", lambda v: sorted({x for x in v if pd.notna(x) and x})),
+                     stage=("stage", lambda v: min(v, key=lambda s: order.get(s, len(order)))),
+                     p=("posterior_probability", "max"), page_number=("page_number", "first"),
+                     pdf_url=("pdf_url", "first"), document_kind=("document_kind", "first"),
+                     document_date=("document_date", "first"))
+                .reset_index().sort_values("p", ascending=False).reset_index(drop=True))
+
+
+def strongest_by(evidence, col):
+    """The strongest sentence for each value of col (evidence: sentences merged with col), one row each."""
+    return evidence.sort_values("posterior_probability", ascending=False).drop_duplicates(col)
+
+
+# ---------------------------------------------------------------- linked packages
+
+def coming_up(pk):
+    """The linked packages still ahead (the reader's is_still_ahead: Planned or Tendered with a next date),
+    soonest first. pk is packages_detail's frame with package_dates."""
+    return pk[pk["is_still_ahead"].fillna(False).astype(bool)].sort_values(["date", "project_name"]).reset_index(drop=True)
+
+
+def coming_counts(pk):
+    """Of the linked packages at the stage Coming up: those still ahead, those not ahead that carry a date
+    (past their planned date or bid deadline with no contract recorded) and those with no date."""
+    c = pk[pk["stage"] == "Coming up"]
+    ahead = c["is_still_ahead"].fillna(False).astype(bool)
+    return {"ahead": int(ahead.sum()), "past": int((~ahead & c["date"].notna()).sum()),
+            "undated": int((~ahead & c["date"].isna()).sum())}
 
 
 def count(df, *by):

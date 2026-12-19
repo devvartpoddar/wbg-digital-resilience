@@ -17,7 +17,7 @@ from fixtures import run, wide_corpus
 
 
 TABLES = ("commitment_package_links", "commitments", "commitment_members")
-VIEWS = ("not_digital_findings", "commitment_package_links_in_context", "commitment_summary", "commitment_units")
+VIEWS = ("not_digital_findings", "commitment_summary", "commitment_units")
 
 
 def rows(conn, sql):

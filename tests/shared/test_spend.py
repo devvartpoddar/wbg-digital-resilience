@@ -42,6 +42,12 @@ def test_a_paid_call_with_no_cap_set_refuses_to_start(monkeypatch):
     spend.require_window("embed")
 
 
+def test_no_ledger_of_a_paid_step_opens_with_no_cap_set(pg, monkeypatch):
+    monkeypatch.delenv("WBG_SPEND_CAP_USD", raising=False)
+    with pytest.raises(SystemExit, match="t: no spend cap"):
+        spend.Spend(pg, "t", "", "m")
+
+
 def test_a_request_is_held_against_the_cap_with_those_in_flight(pg, monkeypatch):
     monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "1")

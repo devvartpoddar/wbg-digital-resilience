@@ -1,5 +1,5 @@
 """The About page's whole-store counts are counted once at publish (wbg.about_counts) and read from there;
-they must equal a live count, and a store without the table still gives them."""
+they must equal a live count. Its thresholds, models and sectors are the published store's."""
 import pytest
 
 from wbg_portfolio.publish import views
@@ -31,15 +31,31 @@ def test_the_publish_stores_every_whole_store_group(demo):
 
 
 def test_stored_counts_equal_a_live_count(demo):
-    q = query(demo)
-    stored = about.about(q)
-    demo.execute(f"DROP TABLE {db.SCHEMA}.about_counts")
-    live = about.about(q)
-    demo.rollback()
-    for g in views.ABOUT_COUNTS:
-        _same(stored[g], live[g])
-    for g in ("labels", "as_of", "settings", "floors", "grades"):
-        assert stored[g] == live[g]
+    stored = about.about(query(demo))
+    for g, statement in views.ABOUT_COUNTS.items():
+        cur = demo.execute(db.in_schema(statement))
+        live = dict(zip([d.name for d in cur.description], cur.fetchone()))
+        _same({k: stored[g][k] for k in live}, live)
+
+
+def test_the_page_reads_its_models_sectors_and_overlap_from_the_store(demo):
+    n = about.about(query(demo))
+    assert n["models"]["decision"]                                     # the version the findings were answered by
+    assert n["sectors"] and all(s == s.strip() and s for s in n["sectors"])
+    o = n["overlap"]
+    assert 0 <= o["under_three_or_more"] <= o["kept"] == n["measures"]["kept"]
+    assert float(o["share_pct"]) == round(100 * o["under_three_or_more"] / o["kept"], 1)
+    p = n["projects"]
+    assert p["no_document_found"] == p["cohort"] - p["with_document"] - p["not_approved"] - p["other_instrument"]
+
+
+def test_the_strength_marker_reads_the_published_band():
+    levels = about.strength_levels({"band.low": 0.5, "band.context": 0.8})
+    assert about.strength(0.85, levels)[0] == 3 and about.strength(0.8, levels)[0] == 3
+    assert about.strength(0.6, levels)[0] == 2 and about.strength(0.2, levels)[0] == 1
+    assert "0.80" in about.strength(0.9, levels)[1] and about.strength(None, levels) is None
+    moved = about.strength_levels({"band.low": 0.5, "band.context": 0.9})
+    assert about.strength(0.85, moved)[0] == 2                          # the marker moves with the panel
 
 
 def test_the_thresholds_are_the_ones_the_published_data_was_made_with(demo, monkeypatch):

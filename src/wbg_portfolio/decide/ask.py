@@ -31,6 +31,7 @@ from wbg_portfolio.shared import http
 from wbg_portfolio.shared.spend import CapReached, Spend, call_cost, tokens
 from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared import db
+from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.paths import where
@@ -423,7 +424,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
             answers, bad = split(response, b)
             cost = call_cost(response.get("usage"), Q.PRICE_PER_MTOK, upper_bound=request_estimate(b))
             served = response.get("model", "")
-            at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            at = utc_stamp()
             call = Q.sha(b)
             share = cost / max(len(plan), 1)
             rows, states, qs_ = [], {}, {}

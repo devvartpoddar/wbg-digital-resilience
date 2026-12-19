@@ -10,14 +10,6 @@ LEFT JOIN wbg.documents d USING (document_id);
 COMMENT ON VIEW wbg.paragraphs_with_document IS
   'One paragraph with its text and its document''s title, kind and disclosure date.';
 
-DROP VIEW IF EXISTS wbg.paragraph_project_links;
-CREATE VIEW wbg.paragraph_project_links AS
-SELECT pp.paragraph_id, pp.project_id, pp.document_id, pr.project_name, pr.country_name
-FROM wbg.paragraph_projects pp
-LEFT JOIN wbg.projects pr USING (project_id);
-COMMENT ON VIEW wbg.paragraph_project_links IS
-  'One row per paragraph and project (a regional document''s paragraph can belong to several), with the project''s name and country.';
-
 DROP VIEW IF EXISTS wbg.data_as_of;
 CREATE VIEW wbg.data_as_of AS
 SELECT release_id, commit, has_uncommitted_code, loaded_at, appraisal_fetched_date,

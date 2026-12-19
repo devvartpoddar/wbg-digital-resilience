@@ -37,7 +37,8 @@ from wbg_portfolio.decide import links
 from wbg_portfolio.decide import scores
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import labels
-from wbg_portfolio.decide.corpus import included_projects, window
+from wbg_portfolio.decide.corpus import window
+from wbg_portfolio.shared.cohort import included_projects
 from wbg_portfolio.evaluate.draws import uniform
 from wbg_portfolio.shared.paths import where
 
@@ -252,25 +253,6 @@ def _f(x):
 def _cluster(project_ids):
     ids = sorted(p for p in (project_ids or []) if p)
     return (ids[0] if ids else ""), ids
-
-
-def published(conn):
-    """The published rows the populations are read from."""
-    s = db.SCHEMA
-    need = ("measure_findings", "unit_assets", "commitment_package_links")
-    missing = [t for t in need if not db.exists(conn, f"{s}.{t}")]
-    if missing:
-        raise SystemExit(f"check sample: {s} has no {', '.join(missing)}; publish first")
-    mf = db.rows(conn, f"SELECT label_set, label_id, unit_id, project_ids, score_first, score_context, second_grade, "
-                       f"digital_p, is_committed, is_digital, component_number "
-                       f"FROM {s}.measure_findings ORDER BY label_set, label_id, unit_id")
-    ua = db.rows(conn, f"SELECT unit_id, asset_rank, asset_id, subtype_id, asset_level, own_best_probability, "
-                       f"second_look_asset_id, project_ids FROM {s}.unit_assets ORDER BY unit_id, asset_rank")
-    links = db.rows(conn, f"SELECT project_id, label_set, unit_id, package_id, strength, shared_asset_ids, strong_p, "
-                          f"level, level_rank, same_type, component_relation, sentence_component, package_component, "
-                          f"package_cancelled FROM {s}.commitment_package_links "
-                          f"ORDER BY label_set, unit_id, package_id, project_id")
-    return mf, ua, links
 
 
 def commitments_of(conn):

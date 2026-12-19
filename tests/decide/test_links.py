@@ -188,8 +188,8 @@ def test_strong_and_asset_links_are_one_row_per_pair(pg, corpus, fake_chat):
     assert got[(u1, "P1-1")][0] == "strong" and got[(u1, "P1-1")][1] == ["fiber"]
     assert float(got[(u0, "P1-1")][2]) >= 0.7 and set(got) == {(u0, "P1-1"), (u1, "P1-1")}
     assert db.one(pg, f"SELECT package_category FROM {db.SCHEMA}.commitment_package_links LIMIT 1")[0] == "Goods"
-    v = db.rows(pg, f"SELECT unit_id, strength, package_description FROM {db.SCHEMA}.commitment_package_links_in_context")
-    assert {(u, s) for u, s, _ in v} == {(u0, "strong"), (u1, "strong")}
+    v = db.rows(pg, f"SELECT unit_id, strength FROM {db.SCHEMA}.commitment_package_links")
+    assert set(v) == {(u0, "strong"), (u1, "strong")}
     # below link.strong_yes the same pairs are asset-level links: the label says only "same asset"
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.5 WHERE kind = 'package_measure'")
     pg.commit()
@@ -222,7 +222,7 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
     assert db.rows(pg, q) == [("P1-1", "asset", None, 1)]      # the tower sentence shares an asset; the fibre one does not
     assert db.one(pg, f"SELECT measures_linked, commitments_linked, best_commitment_probability "
                       f"FROM {db.SCHEMA}.packages_with_commitments WHERE package_id = 'P1-1'") == (["cra"], 1, None)
-    assert db.one(pg, f"SELECT count(*), min(strength) FROM {db.SCHEMA}.commitment_package_links_in_context") == (1, "asset")
+    assert db.one(pg, f"SELECT count(*), min(strength) FROM {db.SCHEMA}.commitment_package_links") == (1, "asset")
 
 
 def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fake_chat):
@@ -242,7 +242,10 @@ def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fak
         pg, f"SELECT package_id, label_id, has_asset, subtype_id FROM {db.SCHEMA}.package_assets")}
     assert got[("P1-1", "towers")] == (True, "mast") and got[("P1-1", "fiber")] == (False, None)
     # the evaluation sampler reads the published link levels, which use the published type
-    mf, ua, lk = sample.published(pg)
+    lk = db.rows(pg, f"SELECT project_id, label_set, unit_id, package_id, strength, shared_asset_ids, strong_p, "
+                     f"level, level_rank, same_type, component_relation, sentence_component, package_component, "
+                     f"package_cancelled FROM {db.SCHEMA}.commitment_package_links "
+                     f"ORDER BY label_set, unit_id, package_id, project_id")
     units = sample.link_units(lk, sample.load_packages(corpus), sample.commitments_of(pg))
     assert units and all(u["region"] and u["level"] for u in units)
 
@@ -304,8 +307,6 @@ def test_each_link_has_a_level_from_its_type_and_component_and_no_link_is_added_
     assert level_of(pg, u0, "P1-1")[:4] == ("component", 4, False, "same")
     # the types moved the level; the set of links did not move
     assert set(link_rows(pg)) == before
-    order = [r[0] for r in db.rows(pg, f"SELECT level_rank FROM {db.SCHEMA}.commitment_package_links_in_context")]
-    assert order == sorted(order)
     st = db.one(pg, f"SELECT level, level_rank FROM {db.SCHEMA}.commitment_package_status WHERE package_id = 'P1-1' "
                     f"ORDER BY level_rank LIMIT 1")
     assert st == ("component", 4)

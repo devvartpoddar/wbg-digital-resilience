@@ -809,3 +809,10 @@ def test_the_component_name_floor_is_the_shared_constant(monkeypatch):
     assert P.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
     monkeypatch.setattr(P, "SAME_COMPONENT_MIN_CHARS", 60)
     assert P.Components(COMPONENT_ROWS).in_cells("P1", cells) is None
+
+
+def test_a_partial_name_needs_the_partial_floor(monkeypatch):
+    cells = "Shared Weather Stati Quality And Cost- Open - Internationa IDA / 12345 ons, Masts and Rela Post"
+    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
+    monkeypatch.setattr(P, "SAME_COMPONENT_PARTIAL_MIN_CHARS", 60)
+    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells) is None

@@ -24,12 +24,9 @@ SELECT
   {{panel:band.second_grade}}::numeric AS band_second_grade,
   -- The digital rule: a sentence is kept (is_committed) only when is_digital (digital_floor).
   {{panel:digital.floor}}::numeric AS digital_floor,
-  -- Package links: strong when the package, asked alone, is about the measure
-  -- (link_strong_yes); asset when it shares a top-level asset.
-  {{panel:link.strong_yes}}::numeric AS link_strong_yes,
-  {{panel:link.asset_band_low}}::numeric AS link_asset_band_low,
+  -- Package links: asset when the package shares a top-level asset with the sentence and the chat
+  -- model says the package has it (link.asset_yes).
   {{panel:link.asset_yes}}::numeric AS link_asset_yes,
-  {{panel:second.model}} AS second_model,
   -- The floors the publish read the decisions at, kept here so a page quotes the copy the published
   -- data was made with, not the panel as it is now: the first-pass cut the evaluation reads
   -- (floor.default), the types' floor (floor.types) and the asset floor (asset.floor).
@@ -37,7 +34,7 @@ SELECT
   {{panel:floor.types}}::numeric AS floor_types,
   {{panel:asset.floor}}::numeric AS asset_floor;
 COMMENT ON VIEW wbg.dashboard_settings IS
-  'The readings the dashboard views apply (one row), as the control panel held them at the last publish: whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability, the same as link_strong_yes), the share of six-word runs that makes another project''s wording a near copy, the band rule''s thresholds, the digital rule and its floor, the package-link settings, the chat model of the second looks, and the floors the decisions were read at (floor_default, floor_types, asset_floor).';
+  'The readings the dashboard views apply (one row), as the control panel held them at the last publish: whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability), the share of six-word runs that makes another project''s wording a near copy, the band rule''s thresholds, the digital floor, the probability at which the chat model''s yes makes a package have an asset (link_asset_yes), and the floors the decisions were read at (floor_default, floor_types, asset_floor).';
 
 -- The levels of a package link, best first (decide/links.py LINK_LEVELS, put in here at publish, so
 -- the published level_rank and every view and reader that names a level read one list): 1 strong, 2 same

@@ -38,7 +38,6 @@ A reply may carry prose around one JSON object; that object is read (parse), but
 object, with more than one, or with an invalid one is a failure, and a yes is never read out of prose.
 """
 import json
-import time
 from threading import Lock
 
 from wbg_portfolio.shared import openrouter
@@ -46,6 +45,7 @@ from wbg_portfolio.shared import http
 from wbg_portfolio.shared.spend import call_cost, measured_cost, tokens
 from wbg_portfolio.decide import ask as asker
 from wbg_portfolio.shared import db
+from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 
@@ -332,7 +332,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
                     _store_failure(conn, mdl, key[0], key[1], text, str(exc)[:200], state, q)
                     stats["unparsed"] += 1
                 return cost
-            at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            at = utc_stamp()
             with lock:
                 asker._store(conn, mdl, [(key[0], key[1], answer, served, cost, Q.sha(body), at)],
                              {key[0]: state}, {key[1]: q})

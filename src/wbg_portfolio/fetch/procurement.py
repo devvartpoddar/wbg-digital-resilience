@@ -15,7 +15,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from wbg_portfolio.fetch import plan_rows
-from wbg_portfolio.fetch.documents import complete_pdf, get, now_stamp
+from wbg_portfolio.fetch.documents import complete_pdf, get
+from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.prepare.text_rules import fold_chars
 from wbg_portfolio.shared import files, long_steps
 from wbg_portfolio.shared.cohort import included_rows
@@ -119,7 +120,7 @@ class FetchLog:
         fid = sha_text("|".join([source, endpoint, params]).encode())[:16]
         self.rows[fid] = {
             "fetch_id": fid, "source": source, "endpoint": endpoint,
-            "query_params": params, "fetched_at": now_stamp(),
+            "query_params": params, "fetched_at": utc_stamp(),
             "record_count": record_count, "response_sha256": response_sha256,
         }
 
@@ -228,7 +229,7 @@ def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None,
             "disclosure_date": d["disclosure_date"],
             "content_sha256": sha,
             "fetched_at": (old_at if old_sha == sha and old_at else
-                           stamps.get(d["doc_id"]) or now_stamp()),
+                           stamps.get(d["doc_id"]) or utc_stamp()),
         }
         parsed, free = plan_rows.parse_plan_text(text, meta)
         free_text_chars.append(sum(len(x) for x in free))
@@ -397,7 +398,7 @@ def _fetch_plan_file(path, url, refresh, delay):
     if os.path.exists(path) and not refresh:
         with open(path, "rb") as fh:
             return fh.read(), ""
-    stamp = now_stamp()
+    stamp = utc_stamp()
     blob = get(url, timeout=120).content
     refuse_page(blob, f"plan rendition {os.path.basename(path)}")
     store_keeping_old(path, blob)
@@ -580,62 +581,10 @@ def plan_pdfs_only(projects, args, log):
     return 0
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cohort", default=cohort_path())
-    ap.add_argument("--data", default=data_root())
-    ap.add_argument("--limit", type=int, default=0, help="first N projects (smoke run)")
-    ap.add_argument("--projects", default="",
-                    help="comma-separated project ids: fetch only these; the other "
-                         "projects' rows are kept from the earlier run")
-    ap.add_argument("--delay", type=float, default=0.3)
-    ap.add_argument("--workers", type=int, default=6,
-                    help="concurrent plan rendition downloads")
-    ap.add_argument("--refresh", action="store_true",
-                    help="re-download even where a raw file exists")
-    ap.add_argument("--refresh-records", action="store_true",
-                    help="request notices and awards again (they change); plan "
-                         "renditions already on disk are kept")
-    ap.add_argument("--skip-plans", action="store_true")
-    ap.add_argument("--all-plan-pdfs", action="store_true",
-                    help="download the PDF of every listed plan rendition; by default only "
-                         "the plans the cleaned packages table draws on are downloaded")
-    ap.add_argument("--plan-pdfs-only", action="store_true",
-                    help="only download the PDFs of the plans the cleaned packages draw on; "
-                         "no rendition is parsed and no table is written")
-    args = ap.parse_args()
-
-    projects = included_rows(args.cohort)
-    if args.projects:
-        wanted = {p.strip() for p in args.projects.split(",") if p.strip()}
-        projects = [p for p in projects if p["project_id"] in wanted]
-    if args.limit:
-        projects = projects[:args.limit]
-    proc_dir = where(args.data, "procurement")
-    os.makedirs(proc_dir, exist_ok=True)
-
-    log = FetchLog(where(args.data, "fetch_log"))
-    t0 = time.time()
-
-    if args.plan_pdfs_only:
-        return plan_pdfs_only(projects, args, log)
-
-    package_rows, listing_fail, no_plan, plan_fail, free_chars = [], [], [], [], []
-    bundle_docs, empty_docs = [], []
-    pdf_report = {"fetched": 0, "cached": 0, "no_pdf": [], "failed": [], "not_referenced": []}
-    if not args.skip_plans:
-        # Only the plan documents the cleaned packages draw on: the rest can fill nothing.
-        referenced = None if args.all_plan_pdfs else referenced_plan_docs(args.data)
-        previous = {}
-        for r in files.iter_csv(os.path.join(proc_dir, "packages_raw.csv")):
-            previous.setdefault(r["plan_doc_id"], (r["content_sha256"], r["fetched_at"]))
-        (package_rows, listing_fail, no_plan, plan_fail, free_chars, bundle_docs,
-         empty_docs, pdf_report) = collect_plans(projects, args.data, log, args.refresh,
-                                                 args.delay, workers=args.workers,
-                                                 previous=previous,
-                                                 referenced=referenced)
-
-    # Prepare at output, not at input: nothing is dropped for looking irrelevant.
+def _strip_parse_keys(package_rows):
+    """Take the parse's working keys off each row in place and count what they carried:
+    (plan_doc_id -> content hash, glued fragments, columns per section, rows without an
+    Estimated Amount column)."""
     seen_hash = {}
     wrap_seams_total = 0
     section_columns = Counter()
@@ -650,27 +599,12 @@ def main():
         no_estimated_column += 1 if row.pop("_no_est", False) else 0
         if not seen_hash.get(row["plan_doc_id"]):
             seen_hash[row["plan_doc_id"]] = row["content_sha256"]
-    prep = package_rows
+    return seen_hash, wrap_seams_total, section_columns, no_estimated_column
 
-    refresh_records = args.refresh or args.refresh_records
-    notices, notice_fail = collect_notices(projects, args.data, log, refresh_records,
-                                           args.delay)
-    awards, award_fail = collect_awards(projects, args.data, log, refresh_records,
-                                        args.delay)
 
-    # Only the rows of projects fully re-read are replaced: a partial or failed run never
-    # shrinks a table.
-    asked = {p["project_id"] for p in projects}
-    plans_ok = set() if args.skip_plans else asked - (
-        {p for p, _ in listing_fail} | {f[0] for f in plan_fail})
-    emptied = projects_emptied(plans_ok, package_rows, os.path.join(proc_dir, "packages_raw.csv"))
-    if emptied:
-        print(f"WARNING: {len(emptied)} project(s) re-read to NO package row, their earlier rows are "
-              f"KEPT and they are fetched again ({FETCH_RETRY}): {', '.join(sorted(emptied))}",
-              flush=True)
-        plans_ok -= emptied
-    notices_ok = asked - {p for p, _ in notice_fail}
-    awards_ok = asked - {p for p, _ in award_fail}
+def _write_tables(proc_dir, prep, notices, awards, plans_ok, notices_ok, awards_ok):
+    """Write the three raw tables: rows of projects fully re-read replace their old rows,
+    every other project's old rows stay."""
     for name, cols, rows, order, ok in (
             ("packages_raw.csv", RAW_PACKAGE_COLS, prep,
              ("project_id", "plan_version", "record_index"), plans_ok),
@@ -683,24 +617,22 @@ def main():
         rows.sort(key=lambda r: tuple(str(r.get(k, "")).zfill(8) if k == "record_index"
                                       else str(r.get(k, "")) for k in order))
         write_csv(path, cols, rows)
-    log.write()
-    # With --skip-plans the plan rows are kept as they were, which is not a failed fetch:
-    # the status covers only what this run asked for. A project with a plan PDF that could not be
-    # downloaded is not fully fetched: its rows are written, and it is fetched again on the schedule of
-    # every failed fetch (FETCH_RETRY), so the PDF is asked for again.
-    done = fully_fetched(asked, plans_ok, notices_ok, awards_ok, pdf_report, args.skip_plans)
-    write_fetch_status(args.data, "procurement", sorted(done), sorted(asked - done))
 
+
+def _write_report(report, *, t0, projects, prep, package_rows, notices, awards, seen_hash,
+                  section_columns, no_estimated_column, wrap_seams_total, free_chars,
+                  bundle_docs, no_plan, empty_docs, emptied, listing_fail, pdf_report,
+                  plan_fail, notice_fail, award_fail):
+    """Write the run report: counts, the parser's column variants, and every failure list."""
     distinct_versions = len({(r["project_id"], r["plan_version"]) for r in prep})
     distinct_hashes = len({r["content_sha256"] for r in prep})
     by_project = {}
     for r in prep:
         by_project.setdefault(r["project_id"], set()).add(r["plan_version"])
 
-    report = where(args.data, "reports", "fetch_procurement.txt")
     os.makedirs(os.path.dirname(report), exist_ok=True)
     with open(report, "w", encoding="utf-8") as fh:
-        fh.write(f"run at            {now_stamp()}   ({time.time() - t0:.0f}s)\n")
+        fh.write(f"run at            {utc_stamp()}   ({time.time() - t0:.0f}s)\n")
         fh.write(f"projects included {len(projects)}\n")
         fh.write(f"projects with plans {len(by_project)}\n")
         fh.write(f"plan documents fetched/cached: {len(seen_hash)} "
@@ -777,6 +709,103 @@ def main():
         fh.write(f"award failures ({len(award_fail)}):\n")
         for pid, exc in award_fail:
             fh.write(f"  {pid}\t{exc}\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cohort", default=cohort_path())
+    ap.add_argument("--data", default=data_root())
+    ap.add_argument("--limit", type=int, default=0, help="first N projects (smoke run)")
+    ap.add_argument("--projects", default="",
+                    help="comma-separated project ids: fetch only these; the other "
+                         "projects' rows are kept from the earlier run")
+    ap.add_argument("--delay", type=float, default=0.3)
+    ap.add_argument("--workers", type=int, default=6,
+                    help="concurrent plan rendition downloads")
+    ap.add_argument("--refresh", action="store_true",
+                    help="re-download even where a raw file exists")
+    ap.add_argument("--refresh-records", action="store_true",
+                    help="request notices and awards again (they change); plan "
+                         "renditions already on disk are kept")
+    ap.add_argument("--skip-plans", action="store_true")
+    ap.add_argument("--all-plan-pdfs", action="store_true",
+                    help="download the PDF of every listed plan rendition; by default only "
+                         "the plans the cleaned packages table draws on are downloaded")
+    ap.add_argument("--plan-pdfs-only", action="store_true",
+                    help="only download the PDFs of the plans the cleaned packages draw on; "
+                         "no rendition is parsed and no table is written")
+    args = ap.parse_args()
+
+    projects = included_rows(args.cohort)
+    if args.projects:
+        wanted = {p.strip() for p in args.projects.split(",") if p.strip()}
+        projects = [p for p in projects if p["project_id"] in wanted]
+    if args.limit:
+        projects = projects[:args.limit]
+    proc_dir = where(args.data, "procurement")
+    os.makedirs(proc_dir, exist_ok=True)
+
+    log = FetchLog(where(args.data, "fetch_log"))
+    t0 = time.time()
+
+    if args.plan_pdfs_only:
+        return plan_pdfs_only(projects, args, log)
+
+    package_rows, listing_fail, no_plan, plan_fail, free_chars = [], [], [], [], []
+    bundle_docs, empty_docs = [], []
+    pdf_report = {"fetched": 0, "cached": 0, "no_pdf": [], "failed": [], "not_referenced": []}
+    if not args.skip_plans:
+        # Only the plan documents the cleaned packages draw on: the rest can fill nothing.
+        referenced = None if args.all_plan_pdfs else referenced_plan_docs(args.data)
+        previous = {}
+        for r in files.iter_csv(os.path.join(proc_dir, "packages_raw.csv")):
+            previous.setdefault(r["plan_doc_id"], (r["content_sha256"], r["fetched_at"]))
+        (package_rows, listing_fail, no_plan, plan_fail, free_chars, bundle_docs,
+         empty_docs, pdf_report) = collect_plans(projects, args.data, log, args.refresh,
+                                                 args.delay, workers=args.workers,
+                                                 previous=previous,
+                                                 referenced=referenced)
+
+    # Prepare at output, not at input: nothing is dropped for looking irrelevant.
+    seen_hash, wrap_seams_total, section_columns, no_estimated_column = _strip_parse_keys(package_rows)
+    prep = package_rows
+
+    refresh_records = args.refresh or args.refresh_records
+    notices, notice_fail = collect_notices(projects, args.data, log, refresh_records,
+                                           args.delay)
+    awards, award_fail = collect_awards(projects, args.data, log, refresh_records,
+                                        args.delay)
+
+    # Only the rows of projects fully re-read are replaced: a partial or failed run never
+    # shrinks a table.
+    asked = {p["project_id"] for p in projects}
+    plans_ok = set() if args.skip_plans else asked - (
+        {p for p, _ in listing_fail} | {f[0] for f in plan_fail})
+    emptied = projects_emptied(plans_ok, package_rows, os.path.join(proc_dir, "packages_raw.csv"))
+    if emptied:
+        print(f"WARNING: {len(emptied)} project(s) re-read to NO package row, their earlier rows are "
+              f"KEPT and they are fetched again ({FETCH_RETRY}): {', '.join(sorted(emptied))}",
+              flush=True)
+        plans_ok -= emptied
+    notices_ok = asked - {p for p, _ in notice_fail}
+    awards_ok = asked - {p for p, _ in award_fail}
+    _write_tables(proc_dir, prep, notices, awards, plans_ok, notices_ok, awards_ok)
+    log.write()
+    # With --skip-plans the plan rows are kept as they were, which is not a failed fetch:
+    # the status covers only what this run asked for. A project with a plan PDF that could not be
+    # downloaded is not fully fetched: its rows are written, and it is fetched again on the schedule of
+    # every failed fetch (FETCH_RETRY), so the PDF is asked for again.
+    done = fully_fetched(asked, plans_ok, notices_ok, awards_ok, pdf_report, args.skip_plans)
+    write_fetch_status(args.data, "procurement", sorted(done), sorted(asked - done))
+
+    report = where(args.data, "reports", "fetch_procurement.txt")
+    _write_report(report, t0=t0, projects=projects, prep=prep, package_rows=package_rows,
+                  notices=notices, awards=awards, seen_hash=seen_hash,
+                  section_columns=section_columns, no_estimated_column=no_estimated_column,
+                  wrap_seams_total=wrap_seams_total, free_chars=free_chars,
+                  bundle_docs=bundle_docs, no_plan=no_plan, empty_docs=empty_docs,
+                  emptied=emptied, listing_fail=listing_fail, pdf_report=pdf_report,
+                  plan_fail=plan_fail, notice_fail=notice_fail, award_fail=award_fail)
 
     print(f"plan PDFs: {pdf_report['fetched']} downloaded, {pdf_report['cached']} on disk, "
           f"{len(pdf_report['failed'])} failed (logged, skipped), "

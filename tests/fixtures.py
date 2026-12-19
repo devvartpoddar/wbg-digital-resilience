@@ -98,7 +98,7 @@ def items(n, word="hazard assessment"):
 
 def wide_corpus(corpus, fake_model, monkeypatch):
     """Three sentences committed to the measure (the third is not digital), unit 1 with no
-    first-pass asset, a key that is no key, the spend cap variables restored afterwards."""
+    first-pass asset, a key that is no key (the spend window is conftest's spend_window)."""
     fake_model.also_yes = ("fibre backbone", "road will be widened")
     fake_model.no_fibre = ("fibre backbone",)
     fake_model.strong_too = ("consulting on roads",)       # a package with no asset that names the measure
@@ -107,8 +107,6 @@ def wide_corpus(corpus, fake_model, monkeypatch):
     scores[:3, :] = 0.9
     numpy.save(os.path.join(folder, "scores.npy"), scores)
     monkeypatch.setattr(openrouter, "key", lambda required=False: "k")
-    for var in ("WBG_SPEND_CAP_USD", "WBG_SPEND_SINCE"):
-        monkeypatch.setenv(var, "")
     return corpus
 
 

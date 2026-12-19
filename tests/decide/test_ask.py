@@ -117,6 +117,15 @@ def test_the_spend_cap_stops_before_a_step_that_would_pass_it(pg, fake_model, mo
     assert not fake_model
 
 
+def test_a_decision_step_with_no_cap_set_refuses_before_it_asks(pg, fake_model, monkeypatch):
+    monkeypatch.delenv("WBG_SPEND_CAP_USD", raising=False)
+    _, st = ask.ask(pg, "m", items(2), stage="t", api_key="", dry_run=True, batch=10, log=lambda *_: None)
+    assert st["to_ask"] == 1
+    with pytest.raises(SystemExit, match="no spend cap"):
+        ask.ask(pg, "m", items(2), stage="t", api_key="k", batch=10, log=lambda *_: None)
+    assert not fake_model
+
+
 def test_an_incomplete_answer_is_a_failure_and_is_not_stored(pg, monkeypatch):
     from wbg_portfolio.shared import openrouter
     monkeypatch.setattr(openrouter, "post", lambda *a, **k: {"model": "m", "answers": {}})

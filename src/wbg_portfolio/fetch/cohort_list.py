@@ -9,11 +9,11 @@ plus project_name, lending_instrument, status and commitment_usd_millions; it
 never writes inputs/config/cohort.csv. Only board-approved operations are listed,
 and a listing shorter than the interface's own count stops the run.
 """
-import argparse, datetime, sys
+import argparse, csv, datetime, sys
 
 from wbg_portfolio.fetch.procurement import fetch_pages
 from wbg_portfolio.fetch.projects import PROJECTS  # noqa: E402
-from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
+from wbg_portfolio.shared.paths import cohort_path, data_root, where  # noqa: E402
 from wbg_portfolio.shared.files import write_csv
 
 ROWS = 200
@@ -60,7 +60,7 @@ def rows_for(recs, version):
         out.append({"project_id": r["id"], "country_code": r.get("countrycode", ""),
                     "region": r.get("regionname", ""), "approval_fy": r.get("approvalfy", ""),
                     "practice": practice(r), "included": "true", "exclusion_reason": "",
-                    "cohort_version": version, "project_name": r.get("project_name", ""),
+                    "cohort_set": "", "sector": "", "cohort_version": version, "project_name": r.get("project_name", ""),
                     "lending_instrument": r.get("lendinginstr", ""),
                     "status": r.get("status", ""),
                     "commitment_usd_millions": f"{float(amt) / 1e6:.1f}" if amt else ""})
@@ -68,8 +68,18 @@ def rows_for(recs, version):
 
 
 COLS = ["project_id", "country_code", "region", "approval_fy", "practice", "included",
-        "exclusion_reason", "cohort_version", "project_name", "lending_instrument", "status",
-        "commitment_usd_millions"]
+        "exclusion_reason", "cohort_set", "sector", "cohort_version", "project_name",
+        "lending_instrument", "status", "commitment_usd_millions"]
+
+
+def check_header(path=None):
+    """Stop when the cohort file's columns are not the first columns written here, so a
+    row copied from the list always lands in the right column."""
+    with open(path or cohort_path(), newline="", encoding="utf-8") as fh:
+        header = next(csv.reader(fh), [])
+    if COLS[:len(header)] != header:
+        raise SystemExit(f"cohort_list: {path or cohort_path()} has columns {header}, but this "
+                         f"list writes {COLS[:len(header)]}; change COLS to match before copying rows")
 
 
 def main():
@@ -85,6 +95,7 @@ def main():
           f"{args.instrument}")
     if args.count:
         return 0
+    check_header()
     rows = rows_for(recs, datetime.date.today().isoformat())
     out = where(args.data, "reports", f"cohort_candidates_fy{args.from_fy}-{args.to_fy}.csv")
     write_csv(out, COLS, rows)

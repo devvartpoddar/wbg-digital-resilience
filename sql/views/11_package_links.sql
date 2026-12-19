@@ -2,21 +2,6 @@
 -- plan (src/wbg_portfolio/decide/links.py): which asset a package buys, and which
 -- commitments it is linked to (by the measure, or by a shared asset). Nothing is cut in the tables; the
 -- views carry the probabilities so a question chooses its threshold.
-DROP VIEW IF EXISTS wbg.package_assets_in_context;
-CREATE VIEW wbg.package_assets_in_context AS
-SELECT pa.package_id, pa.project_id, pr.cohort_set, pr.project_name, pr.country_name, pr.region,
-       pa.label_id AS asset_id, l.label_name AS asset_name, pa.cosine, pa.cosine_rank, pa.probability, pa.posterior_probability,
-       pa.has_asset, pa.subtype_id, st.subtype_name,
-       p.description_clean, p.category, p.method_code, p.status, p.planned_date,
-       p.estimated_amount_usd, p.in_latest_plan, p.component_number, p.component_name
-FROM wbg.package_assets pa
-JOIN wbg.packages p USING (package_id)
-LEFT JOIN wbg.projects pr ON pr.project_id = pa.project_id
-LEFT JOIN wbg.labels l ON l.label_set = 'assets' AND l.label_id = pa.label_id
-LEFT JOIN wbg.asset_subtypes st ON st.asset_id = pa.label_id AND st.subtype_id = pa.subtype_id;
-COMMENT ON VIEW wbg.package_assets_in_context IS
-  'One row per package and asset the decision model was asked about, with the asset''s name, the package''s plan columns and its project. has_asset says whether the package has the asset (link.asset_yes, or the chat model''s yes from link.asset_band_low); subtype_id and subtype_name are its type, by the chat model; a package may have several assets.';
-
 DROP VIEW IF EXISTS wbg.packages_with_commitments;
 CREATE VIEW wbg.packages_with_commitments AS
 SELECT p.package_id, p.project_id, pr.cohort_set, pr.project_name, pr.country_name, pr.region,

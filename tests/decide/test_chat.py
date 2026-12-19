@@ -187,6 +187,16 @@ def test_the_spend_cap_stops_a_chat_step_before_it_asks(pg, fake_chat, monkeypat
     assert not fake_chat.calls
 
 
+def test_a_chat_step_with_no_cap_set_refuses_before_it_asks_and_a_dry_run_needs_none(pg, fake_chat, monkeypatch):
+    monkeypatch.delenv("WBG_SPEND_CAP_USD", raising=False)
+    item = [("a", {"sentence": "one"}, GRADE)]
+    _, st = chat.ask(pg, item, stage="t", api_key="", dry_run=True, **QUIET)
+    assert st["to_ask"] == 1
+    with pytest.raises(SystemExit, match="no spend cap"):
+        chat.ask(pg, item, stage="t", api_key="k", **QUIET)
+    assert not fake_chat.calls
+
+
 # ------------------------------------------------------------ the context state
 
 def test_the_context_state_adds_the_paragraph_and_the_plain_state_is_unchanged(corpus, monkeypatch):
@@ -418,8 +428,8 @@ def test_publish_carries_the_new_columns_and_keeps_the_not_digital_out_of_the_co
     assert [(u, p) for u, p, _ in nd] == [(u1, "P1")]
     assert u1 not in {u for (u,) in db.rows(pg, f"SELECT unit_id FROM {db.SCHEMA}.commitment_units")}
     assert u0 in {u for (u,) in db.rows(pg, f"SELECT unit_id FROM {db.SCHEMA}.commitment_units")}
-    assert db.one(pg, f"SELECT band_low, digital_floor, second_model "
-                      f"FROM {db.SCHEMA}.dashboard_settings") == (0.5, 0.5, "anthropic/claude-haiku-5.5")
+    assert db.one(pg, f"SELECT band_low, digital_floor "
+                      f"FROM {db.SCHEMA}.dashboard_settings") == (0.5, 0.5)
 
 
 def test_a_published_schema_that_still_has_the_old_column_publishes_again(pg, corpus, fake_chat, fake_model):

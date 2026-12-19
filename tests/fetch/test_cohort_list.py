@@ -63,13 +63,17 @@ def test_rows_are_included_and_ready_to_copy_into_the_cohort():
 
 def test_main_writes_the_candidates_file_and_never_the_cohort(tmp_path, monkeypatch):
     _serve(monkeypatch, {"2024": [_rec("P1")]})
-    monkeypatch.setattr("sys.argv", ["x", "--from-fy", "2024", "--to-fy", "2024", "--data", str(tmp_path)])
+    cohort = tmp_path / "cohort.csv"
+    cohort.write_text(",".join(cohort_list.COLS[:10]) + "\n", encoding="utf-8")
+    monkeypatch.setenv("WBG_COHORT", str(cohort))
+    data = tmp_path / "data"
+    monkeypatch.setattr("sys.argv", ["x", "--from-fy", "2024", "--to-fy", "2024", "--data", str(data)])
     assert cohort_list.main() == 0
-    out = tmp_path / "reports" / "cohort_candidates_fy2024-2024.csv"
+    out = data / "reports" / "cohort_candidates_fy2024-2024.csv"
     with open(out, newline="", encoding="utf-8") as fh:
         got = list(csv.DictReader(fh))
     assert [r["project_id"] for r in got] == ["P1"] and list(got[0]) == cohort_list.COLS
-    assert sorted(os.listdir(tmp_path)) == ["reports"]
+    assert sorted(os.listdir(data)) == ["reports"]
 
 
 def test_count_writes_nothing(tmp_path, monkeypatch):
@@ -78,3 +82,19 @@ def test_count_writes_nothing(tmp_path, monkeypatch):
                                      "--data", str(tmp_path)])
     assert cohort_list.main() == 0
     assert os.listdir(tmp_path) == []
+
+
+def test_columns_start_with_the_cohort_files_real_header():
+    from wbg_portfolio.shared.paths import REPO
+    real = os.path.join(REPO, "inputs", "config", "cohort.csv")
+    cohort_list.check_header(real)
+    with open(real, newline="", encoding="utf-8") as fh:
+        header = next(csv.reader(fh))
+    assert cohort_list.COLS[:len(header)] == header
+
+
+def test_a_cohort_file_with_other_columns_stops_the_run(tmp_path):
+    bad = tmp_path / "cohort.csv"
+    bad.write_text("project_id,included,cohort_version\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="change COLS"):
+        cohort_list.check_header(str(bad))

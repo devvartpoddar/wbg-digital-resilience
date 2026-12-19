@@ -11,12 +11,12 @@ reweights. Precision and recall are given twice: lenient (two of three graders g
 strict (two of three give 3, or yes with none unsure).
 """
 import json
-import time
 from collections import Counter
 
 import numpy
 
 from wbg_portfolio.shared import files
+from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.decide import kept
 from wbg_portfolio.evaluate import graders as G
 from wbg_portfolio.publish import tables
@@ -291,28 +291,13 @@ def load(conn, data, seed, graders):
     return out, no_truth, gone
 
 
-def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
-    """The sweep on the tuning set, the named settings on the holdout set, the report and the holdout
-    figures. Returns the report's path."""
-    rows, no_truth, gone = load(conn, data, seed, graders)
-    split = lambda kind, s: [r for r in rows.get(kind, []) if r["set"] == s]
-    cur, extra = current(), given(settings)
-    lines = [f"# Evaluation of sample s{seed}: tuned on the tuning set, reported on the holdout set", "",
-             "Graded by three models (" + ", ".join(graders) + "), not by people. Lenient: at least two of the "
-             "three give 2 or 3 (or yes); strict: at least two give 3 (or yes, with none unsure). The graders are "
-             "known to be generous on sentences that say the project may do something, so read the strict figure "
-             "beside the lenient one. Every figure is weighted by one over the item's chance of being drawn; ranges "
-             "are 90 per cent, from resampling projects. Recall counts only what the pipeline asked about.", "",
-             "Items with no truth (fewer than two readable graders): "
-             + (", ".join(f"{k} {v}" for k, v in sorted(no_truth.items())) or "none")
-             + (f"; {gone} left out because their measure is no longer in the label files" if gone else "") + ".", ""]
-    holdout = {"seed": seed, "graders": list(graders)}
-
-    # ---- measures
+def measure_section(split, cur, extra, holdout, seed, log):
+    """The band and digital rules: the frontier on the tuning set, the named rules on the holdout set."""
+    lines = []
     tr, ho = split("measure", "tuning"), split("measure", "holdout")
     lines += ["## Measures: the band rule and the digital rule", "",
               f"Graded pairs: {len(tr)} tuning, {len(ho)} holdout.", ""]
-    named, strong_named, types_named, asset_named = [], None, None, None
+    named = []
     if tr:
         ft = measure_frame(tr)
         pts = [(r, measure_figures(ft, r)) for r in _grid()]
@@ -359,8 +344,13 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
                   f"kept pairs the graders read as not digital: {_p(fh.ratio(nd, kd), fh.boot(nd, kd))} (of the kept "
                   f"pairs at least two graders answered).", ""]
         holdout["quality"] = quality_rows(fh, ho, cur, seed)
+    return lines
 
-    # ---- the strong link
+
+def strong_link_section(split, cur, extra, holdout):
+    """link.strong_yes: swept on the tuning set, the named thresholds on the holdout set, and the never-asked gap."""
+    lines = []
+    strong_named = None
     lines += ["## The strong link (package asked about a measure)", ""]
     for s in ("tuning", "holdout"):
         rs = [r for r in split("package_measure", s) if r["score"] is not None]
@@ -400,8 +390,12 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
                   f"(lenient; range {holdout['never_asked']['lenient']['range'][0]:,.0f}-"
                   f"{holdout['never_asked']['lenient']['range'][1]:,.0f}), "
                   f"{holdout['never_asked']['strict']['estimate']:,.0f} strict, from {len(gap)} graded holdout pairs.", ""]
+    return lines
 
-    # ---- the link ladder
+
+def link_ladder_section(split, holdout):
+    """The holdout share of links, by published level, where the package delivers the commitment."""
+    lines = []
     ho_links = split("link", "holdout")
     if ho_links:
         lines += ["## Links by level (holdout set): share where carrying out the package delivers the commitment",
@@ -424,8 +418,13 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
         lines += ["", "Levels as published (commitment_package_links.level). The linked sentences' commitments, by "
                       "the key that made them: " + (", ".join(f"{k} {v}" for k, v in sorted(keyed.items())) or "none")
                   + ".", ""]
+    return lines
 
-    # ---- types
+
+def types_section(split, cur, extra, holdout):
+    """floor.types: swept on the tuning set, the named floors on the holdout set."""
+    lines = []
+    types_named = None
     lines += ["## Types (floor.types)", ""]
     for s in ("tuning", "holdout"):
         rs = [r for r in split("types", s)]
@@ -453,8 +452,13 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
                              f"{_p(m['lenient_recall'], m['lenient_recall_range'])} | {_p(m['share_no_type'])} | "
                              f"{m['n_precision']} / {m['n_recall']} / {m['n']} |")
             lines.append("")
+    return lines
 
-    # ---- assets
+
+def assets_section(split, cur, extra, holdout):
+    """asset.floor: swept on the tuning set, the named floors on the holdout set, and the second look."""
+    lines = []
+    asset_named = None
     lines += ["## Sentence assets (asset.floor)", ""]
     for s in ("tuning", "holdout"):
         rs = [r for r in split("asset", s) if not r["truth"]["split"]]
@@ -497,6 +501,31 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
                           f"{_p(f.ratio(sl_right, sl), f.boot(sl_right, sl))}, asset where the graders see none "
                           f"{_p(f.ratio(sl_none, sl))}, other asset {_p(f.ratio(sl - sl_right - sl_none, sl))} "
                           f"({int(sl.sum())} graded).", ""]
+    return lines
+
+
+def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
+    """The sweep on the tuning set, the named settings on the holdout set, the report and the holdout
+    figures. Returns the report's path."""
+    rows, no_truth, gone = load(conn, data, seed, graders)
+    split = lambda kind, s: [r for r in rows.get(kind, []) if r["set"] == s]
+    cur, extra = current(), given(settings)
+    lines = [f"# Evaluation of sample s{seed}: tuned on the tuning set, reported on the holdout set", "",
+             "Graded by three models (" + ", ".join(graders) + "), not by people. Lenient: at least two of the "
+             "three give 2 or 3 (or yes); strict: at least two give 3 (or yes, with none unsure). The graders are "
+             "known to be generous on sentences that say the project may do something, so read the strict figure "
+             "beside the lenient one. Every figure is weighted by one over the item's chance of being drawn; ranges "
+             "are 90 per cent, from resampling projects. Recall counts only what the pipeline asked about.", "",
+             "Items with no truth (fewer than two readable graders): "
+             + (", ".join(f"{k} {v}" for k, v in sorted(no_truth.items())) or "none")
+             + (f"; {gone} left out because their measure is no longer in the label files" if gone else "") + ".", ""]
+    holdout = {"seed": seed, "graders": list(graders)}
+
+    lines += measure_section(split, cur, extra, holdout, seed, log)
+    lines += strong_link_section(split, cur, extra, holdout)
+    lines += link_ladder_section(split, holdout)
+    lines += types_section(split, cur, extra, holdout)
+    lines += assets_section(split, cur, extra, holdout)
 
     report = where(data, "reports", f"evaluation_s{seed}.md")
     files.write_atomic(report, "\n".join(lines) + "\n")
@@ -524,7 +553,7 @@ def quality_rows(f, rows, cur, seed):
     MIN_PER_MEASURE holdout items or more, the overall figures (scope overall) otherwise."""
     kept = measure_kept(f, cur)
     right = f.right["lenient"]
-    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    at = utc_stamp()
     overall = (f.ratio(kept * right, kept), f.ratio(kept * right * f.cand, right * f.cand))
     out = []
     for name in sorted({r["label_set"] for r in rows}):

@@ -6,7 +6,7 @@ recall (docs/method/decisions.md, "Grading and evaluation").
 Design weights (one over the item's chance of being drawn) weight every
 precision and recall reported; the fits use them raised to
 posterior.fit_weight_power (0 = unweighted)."""
-import math, os, time
+import math, os
 
 from wbg_portfolio.decide import asset_map, fits, kept, posterior, scores, skip
 from wbg_portfolio.decide import questions as Q
@@ -14,9 +14,13 @@ from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.evaluate import draws
 from wbg_portfolio.shared import control_panel, db, labels
 from wbg_portfolio.shared.paths import where
+from wbg_portfolio.shared.dates import utc_stamp
 
 
 FIT_KINDS = ("type",)            # yes, unsure or no; every other kind is graded 0-3
+# The kinds a layer is fitted for: its input is a sentence's vector. A package has none, and its labels are
+# the assets set's ids, whose one layer row each (fits key) belongs to the asset kind.
+LAYER_KINDS = ("measure", "asset", "type")
 FLOOR_OF = {"measure": None, "asset": "asset.floor", "type": "floor.types", "package_asset": "link.asset_yes"}
 
 
@@ -134,16 +138,18 @@ def evaluate_kind(conn, corpus, kind, names, log, grid=False):
     lines = [f"## {kind}", ""]
     if not bl:
         return lines + ["- no grades with a score", ""], {}
-    specs = posterior.fit_pooled(train, s) if s["pool"] else \
-        {k: sp for k, (g, sc, v, q) in train.items() if (sp := posterior.fit(g, sc, v, q, k, s))}
-    for lset in {k[0] for k in bl}:
-        fits.write(conn, "layer", lset, {k[1]: dict(sp, question_sha=sp["question_sha256"])
-                                         for k, sp in specs.items() if k[0] == lset})
+    specs = {}
+    if kind in LAYER_KINDS:
+        specs = posterior.fit_pooled(train, s) if s["pool"] else \
+            {k: sp for k, (g, sc, v, q) in train.items() if (sp := posterior.fit(g, sc, v, q, k, s))}
+        for lset in {k[0] for k in bl}:
+            fits.write(conn, "layer", lset, {k[1]: dict(sp, question_sha=sp["question_sha256"])
+                                             for k, sp in specs.items() if k[0] == lset})
     oof = posterior.out_of_fold_all(train, s) if train else {}
     layer_on = control_panel.flag("posterior.on")
     target = float(control_panel.require("floor.target_precision"))
     lines.append(f"- {sum(len(b[0]) for b in bl.values())} graded rows over {len(bl)} labels; layer "
-                 f"{'fitted for ' + str(len(specs)) + ' labels' if specs else 'not fitted (too few grades)'}; "
+                 f"{'fitted for ' + str(len(specs)) + ' labels' if specs else 'not fitted (too few grades)' if kind in LAYER_KINDS else 'not fitted (a package has no sentence vector)'}; "
                  f"posterior.on is {'on: the layer decides' if layer_on else 'off: the raw score decides'}; "
                  f"fit weights = design weight ** {s['fit_weight_power']}")
     raw_all, oof_all, ys, ws = [], [], [], []
@@ -288,7 +294,7 @@ def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
                     p, r = band_pr(rs, committed[lset], lid)
                     quality.append({"label_set": lset, "version": "", "question_sha256": qsha,
                                     "sheet": "evaluation" if des == "eval" else "training", "graded_units": len(rs),
-                                    "precision": p, "recall": r, "evaluated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                                    "precision": p, "recall": r, "evaluated_at": utc_stamp(),
                                     "report_path": "data/reports/evaluate.md", "scope": "measure"})
     from wbg_portfolio.publish import tables
     if measures_failed:

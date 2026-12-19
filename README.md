@@ -15,14 +15,21 @@ Reads World Bank appraisal documents for what each project commits to for the di
                                                      # links and its place on the dashboards; analysis/README.md)
 ./wbg_portfolio publish                              # every decision read again from the scores, then the views
 
+./wbg_portfolio try e_waste --expand "e-waste" --max-spend 0.50   # a scratch measure, never in the commitments
+./wbg_portfolio check sample --seed 1                # the evaluation: draw a sample from what is published (data/samples/s1/)
+./wbg_portfolio check grade  --seed 1 --max-spend 4  # three grader models grade every item
+./wbg_portfolio check tune   --seed 1                # tune the band rule on one part, report precision and recall on the other (asks no model)
+                                                     # docs/method/evaluation.md; the grades are the models', not a person's
+
+# the older person-graded path, kept because it fits the skip gates (docs/method/decisions.md)
 ./wbg_portfolio check draw --seed 3                  # grading tasks for a person or an agent (data/review/tasks_s3.jsonl)
 ./wbg_portfolio check fill --seed 3 --file fills_s3.jsonl --grader <who>   # read the grades into the store
-./wbg_portfolio check evaluate                       # the person-graded path: precision and recall of every decision; fits the skip gates
+./wbg_portfolio check evaluate                       # precision and recall of every decision from those grades; fits the skip gates
 ./wbg_portfolio check import                         # once: the grades of the old file sheets into the store
 
 ./wbg_portfolio list    --region "South Asia"        # which cohort projects a selection covers
 ./wbg_portfolio summary --country KE                 # where each selected project stands
-./wbg_portfolio status                               # one screen: release, what the store holds, spend, what waits
+./wbg_portfolio status                               # one screen: release, what the store holds, spend
 ./wbg_portfolio defects                              # known defects counted in the text and the tables (data/reports/)
 python -m pytest                                     # tests (not on the box; every pull request runs them with Postgres)
 ```

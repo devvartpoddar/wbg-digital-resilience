@@ -201,6 +201,85 @@ def translations(docs):
     return out
 
 
+def check_reparse(paras, before):
+    """(changed, gone) against the last run; stops when a paragraph's text moved under an unchanged parser."""
+    unstable, changed, gone = [], 0, 0
+    now = {p["paragraph_id"]: p for p in paras}
+    for pid, (sha, parser) in before.items():
+        p = now.get(pid)
+        if p is None:
+            gone += 1
+        elif p["text_sha256"] != sha:
+            if parser == p["parser"]:
+                unstable.append(pid)
+            else:
+                changed += 1
+    if unstable:
+        raise SystemExit(
+            f"{len(unstable)} paragraphs changed text with the parser unchanged, "
+            f"e.g. {unstable[:3]}: the PDF read is not reproducible. Nothing written.")
+    return changed, gone
+
+
+def write_report(data, version, paras, rejected, sents, doc_parts, per_doc, not_cleaned, stats, changed, gone):
+    """Write reports/clean.txt and return the paragraphs-by-block counter."""
+    blocks = Counter(p["block"] for p in paras)
+    sections = Counter(p["section_path"] for p in paras)
+    with open(where(data, "reports", "clean.txt"), "w", encoding="utf-8") as fh:
+        fh.write(f"parser: {version}\n")
+        fh.write(f"documents cleaned: {len(per_doc)}\n")
+        fh.write(f"documents not cleaned: {len(not_cleaned)}\n")
+        for d, why in not_cleaned:
+            fh.write(f"  {d}  {why}\n")
+        moved = [r for r in doc_parts if r["assigned_by"] == "datasheet_other_operation"]
+        fh.write(f"documents given to the operation their data sheet names: {len(moved)}\n")
+        for r in moved:
+            fh.write(f"  {r['doc_id']}  listed under {r['listed_project_ids']}, "
+                     f"data sheet names {r['project_ids']}\n")
+        fh.write(f"paragraphs kept:   {len(paras)}\n")
+        fh.write(f"  given to the model (for_model): "
+                 f"{sum(p['for_model'] == 'true' for p in paras)}\n")
+        fh.write(f"paragraphs dropped:{len(rejected)}\n")
+        fh.write(f"sentences:         {len(sents)}\n")
+        fh.write(f"since the last run: {changed} paragraphs changed text under a new "
+                 f"parser, {gone} no longer exist\n\n")
+        fh.write("counters:\n")
+        for k in sorted(stats):
+            fh.write(f"  {k}: {stats[k]}\n")
+        fh.write("\nby block:\n")
+        for k, v in blocks.most_common():
+            fh.write(f"  {v:>7}  {k}\n")
+        fh.write("\ntop section paths:\n")
+        for k, v in sections.most_common(30):
+            fh.write(f"  {v:>7}  {k or '(none)'}\n")
+        fh.write("\ndocuments with no narrative paragraphs:\n")
+        for d, kind, total, kept, narr, pct in per_doc:
+            if narr == 0:
+                fh.write(f"  {d}  kind={kind}  spans={total} kept={kept}\n")
+        low = sorted((pct, d, kind) for d, kind, t, kp, nr, pct in per_doc)
+        fh.write("\ntext retention against the PDF's own text, lowest 15:\n")
+        for pct, d, kind in low[:15]:
+            fh.write(f"  {pct:5.1f}%  {d}  {kind}\n")
+        if low:
+            fh.write(f"  median {sorted(p for p, *_ in low)[len(low)//2]:.1f}%\n")
+    return blocks
+
+
+def print_warnings(per_doc, not_cleaned):
+    """Say on the run's own output what read empty or was not read."""
+    # An appraisal document read with no narrative at all gives the pipeline nothing to ask about:
+    # its section headings were not recognised (or it is not in a language the reader handles). Said
+    # here, on the run's own output, so it is seen without opening reports/clean.txt.
+    empty = sorted(d for d, kind, _t, _k, narr, _p in per_doc if narr == 0 and kind in ("pad", "additional_financing"))
+    if empty:
+        print(f"  clean: {len(empty)} appraisal document(s) read with no narrative paragraph, so nothing in them "
+              f"is searched or asked (reports/clean.txt lists them): {', '.join(empty[:20])}"
+              + (" ..." if len(empty) > 20 else ""))
+    by_reason = Counter(why.split(" of English document")[0].split(": ")[0] for _d, why in not_cleaned)
+    if not_cleaned:
+        print("  clean: not read: " + "; ".join(f"{n} {why}" for why, n in by_reason.most_common()))
+
+
 def main():
     from wbg_portfolio.prepare import sentences
     from wbg_portfolio.prepare import component_tags
@@ -323,22 +402,7 @@ def main():
             f"{len(dupes)} duplicate paragraph_id values, e.g. {dupes[:3]}. "
             "documents.csv must hold one row per doc_id, with project_ids pipe-delimited.")
 
-    # The re-parse check.
-    unstable, changed, gone = [], 0, 0
-    now = {p["paragraph_id"]: p for p in paras}
-    for pid, (sha, parser) in before.items():
-        p = now.get(pid)
-        if p is None:
-            gone += 1
-        elif p["text_sha256"] != sha:
-            if parser == p["parser"]:
-                unstable.append(pid)
-            else:
-                changed += 1
-    if unstable:
-        raise SystemExit(
-            f"{len(unstable)} paragraphs changed text with the parser unchanged, "
-            f"e.g. {unstable[:3]}: the PDF read is not reproducible. Nothing written.")
+    changed, gone = check_reparse(paras, before)
 
     for path, body in staged:
         write_if_changed(path, body)
@@ -349,60 +413,13 @@ def main():
                              ("document_parts.csv", doc_parts, DOC_PART_COLS)):
         write_csv(where(args.data, "appraisal", name), cols, rows)
 
-    blocks = Counter(p["block"] for p in paras)
-    sections = Counter(p["section_path"] for p in paras)
-    with open(where(args.data, "reports", "clean.txt"), "w", encoding="utf-8") as fh:
-        fh.write(f"parser: {version}\n")
-        fh.write(f"documents cleaned: {len(per_doc)}\n")
-        fh.write(f"documents not cleaned: {len(not_cleaned)}\n")
-        for d, why in not_cleaned:
-            fh.write(f"  {d}  {why}\n")
-        moved = [r for r in doc_parts if r["assigned_by"] == "datasheet_other_operation"]
-        fh.write(f"documents given to the operation their data sheet names: {len(moved)}\n")
-        for r in moved:
-            fh.write(f"  {r['doc_id']}  listed under {r['listed_project_ids']}, "
-                     f"data sheet names {r['project_ids']}\n")
-        fh.write(f"paragraphs kept:   {len(paras)}\n")
-        fh.write(f"  given to the model (for_model): "
-                 f"{sum(p['for_model'] == 'true' for p in paras)}\n")
-        fh.write(f"paragraphs dropped:{len(rejected)}\n")
-        fh.write(f"sentences:         {len(sents)}\n")
-        fh.write(f"since the last run: {changed} paragraphs changed text under a new "
-                 f"parser, {gone} no longer exist\n\n")
-        fh.write("counters:\n")
-        for k in sorted(stats):
-            fh.write(f"  {k}: {stats[k]}\n")
-        fh.write("\nby block:\n")
-        for k, v in blocks.most_common():
-            fh.write(f"  {v:>7}  {k}\n")
-        fh.write("\ntop section paths:\n")
-        for k, v in sections.most_common(30):
-            fh.write(f"  {v:>7}  {k or '(none)'}\n")
-        fh.write("\ndocuments with no narrative paragraphs:\n")
-        for d, kind, total, kept, narr, pct in per_doc:
-            if narr == 0:
-                fh.write(f"  {d}  kind={kind}  spans={total} kept={kept}\n")
-        low = sorted((pct, d, kind) for d, kind, t, kp, nr, pct in per_doc)
-        fh.write("\ntext retention against the PDF's own text, lowest 15:\n")
-        for pct, d, kind in low[:15]:
-            fh.write(f"  {pct:5.1f}%  {d}  {kind}\n")
-        if low:
-            fh.write(f"  median {sorted(p for p, *_ in low)[len(low)//2]:.1f}%\n")
+    blocks = write_report(args.data, version, paras, rejected, sents, doc_parts, per_doc,
+                          not_cleaned, stats, changed, gone)
 
     print(f"\n{len(paras)} paragraphs, {len(sents)} sentences from {len(per_doc)} documents "
           f"({len(rejected)} dropped; {len(not_cleaned)} documents not cleaned)")
     print("  blocks: " + "  ".join(f"{k}={v}" for k, v in blocks.most_common()))
-    # An appraisal document read with no narrative at all gives the pipeline nothing to ask about:
-    # its section headings were not recognised (or it is not in a language the reader handles). Said
-    # here, on the run's own output, so it is seen without opening reports/clean.txt.
-    empty = sorted(d for d, kind, _t, _k, narr, _p in per_doc if narr == 0 and kind in ("pad", "additional_financing"))
-    if empty:
-        print(f"  clean: {len(empty)} appraisal document(s) read with no narrative paragraph, so nothing in them "
-              f"is searched or asked (reports/clean.txt lists them): {', '.join(empty[:20])}"
-              + (" ..." if len(empty) > 20 else ""))
-    by_reason = Counter(why.split(" of English document")[0].split(": ")[0] for _d, why in not_cleaned)
-    if not_cleaned:
-        print("  clean: not read: " + "; ".join(f"{n} {why}" for why, n in by_reason.most_common()))
+    print_warnings(per_doc, not_cleaned)
     return 0
 
 

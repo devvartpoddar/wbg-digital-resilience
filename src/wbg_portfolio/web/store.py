@@ -7,7 +7,6 @@ visitor's own."""
 import sys, threading, time
 
 import kit
-import pandas as pd
 
 from wbg_portfolio.reader import about as reader_about, lists
 from wbg_portfolio.web import about
@@ -46,6 +45,11 @@ def about_counts():
     return stored(("about",), lambda: reader_about.about(kit.query_df))
 
 
+def strength_levels():
+    """The strength marker's levels, from the published thresholds (reader about.strength_levels)."""
+    return reader_about.strength_levels(about_counts()["floors"])
+
+
 def about_html():
     try:
         return stored(("about_html",), lambda: about.page(about_counts()))
@@ -71,7 +75,7 @@ def packages_of(f, i):
     publish for each, which package_frame narrows. The instrument stays in the read because it decides which
     links are in view (a package's strength and measures are those of the links of that instrument)."""
     extra = {"instrument": i} if i else {}
-    return stored(("packages", f, i), lambda: with_dates(lists.packages_detail(kit.query_df, f, **extra)))
+    return stored(("packages", f, i), lambda: lists.package_dates(lists.packages_detail(kit.query_df, f, **extra)))
 
 
 def sentences_of(ids):
@@ -131,18 +135,3 @@ def keep_warm():
 def start_warming():
     """Starts keep_warm once per process: kit.cached keeps the thread it returns."""
     return threading.Thread(target=keep_warm, name="wbg-warm", daemon=True).start()
-
-
-def with_dates(pk):
-    """The date that matters for a package (the next date while it is still to come, else the date
-    it was signed, else the date it was due) and which of them it is."""
-    pk = pk.copy()
-    if pk.empty:
-        return pk.assign(date=pd.Series(dtype="datetime64[ns]"), date_kind=pd.Series(dtype=str))
-    nxt, sig, due = (pd.to_datetime(pk[c]) for c in ("next_date", "signed_date", "due_date"))
-    pk["date"] = nxt.fillna(sig).fillna(due)
-    pk["date_kind"] = "planned"
-    pk.loc[nxt.isna() & sig.notna(), "date_kind"] = "signed"
-    pk.loc[nxt.isna() & sig.isna(), "date_kind"] = "was due"
-    pk.loc[pk["date"].isna(), "date_kind"] = None
-    return pk

@@ -1,4 +1,6 @@
 """A translated document is not read when the English version of the same kind is on file (paragraphs.translations)."""
+import pytest
+
 from wbg_portfolio.prepare import paragraphs
 
 
@@ -22,3 +24,10 @@ def test_a_file_is_written_whole_and_left_alone_when_unchanged(tmp_path):
     paragraphs.write_if_changed(path, "Text with é\nsecond line\n")
     assert __import__("os").stat(path).st_mtime_ns == before
     assert not __import__("os").path.exists(path + ".part")
+
+
+def test_a_changed_text_under_the_same_parser_stops_the_run():
+    now = [{"paragraph_id": "d:p1", "text_sha256": "new", "parser": "v1"}]
+    with pytest.raises(SystemExit, match="not reproducible"):
+        paragraphs.check_reparse(now, {"d:p1": ("old", "v1")})
+    assert paragraphs.check_reparse(now, {"d:p1": ("old", "v0"), "d:p2": ("x", "v0")}) == (1, 1)

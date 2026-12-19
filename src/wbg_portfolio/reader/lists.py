@@ -45,12 +45,11 @@ def numbers(df):
 
 # The one cohort test, written once: every query says "<alias>.cohort_set = %(cohort)s" and _sql
 # widens it here, so a cohort argument is a set (digital, digital_contributor, sectoral) or a
-# sector list whatever the set ("sector:energy", "sector:health", ...; projects.sector, read by name
-# like family, so a store published before the column existed still loads: it has no sector lists).
+# sector list whatever the set ("sector:energy", "sector:health", ...; projects.sector, "a|b").
 _COHORT = re.compile(r"(\w+)\.cohort_set = %\(cohort\)s(?:::text)?")
 _COHORT_SQL = (r"(\1.cohort_set = %(cohort)s::text OR \1.project_id IN ("
                r"SELECT cp.project_id FROM wbg.projects cp, "
-               r"unnest(string_to_array(to_jsonb(cp)->>'sector', '|')) AS cs "
+               r"unnest(string_to_array(cp.sector, '|')) AS cs "
                r"WHERE 'sector:' || cs = %(cohort)s::text))")
 
 
@@ -67,12 +66,11 @@ def cohorts(q):
         FROM wbg.projects WHERE cohort_set <> '' GROUP BY 1
         UNION ALL
         SELECT 'sector:' || s, 'sector', count(*)
-        FROM wbg.projects p, unnest(string_to_array(to_jsonb(p)->>'sector', '|')) AS s WHERE s <> '' GROUP BY 1
+        FROM wbg.projects p, unnest(string_to_array(p.sector, '|')) AS s WHERE s <> '' GROUP BY 1
         ORDER BY 2 DESC, 1""")))
-    if "label" not in df:
-        df["label"] = [COHORT_NAMES.get(v, v.replace("_", " ").capitalize()) if k == "set"
-                       else v.removeprefix("sector:").replace("_", " ").capitalize() + " sector projects"
-                       for v, k in zip(df.get("value", []), df.get("kind", []))]
+    df["label"] = [COHORT_NAMES.get(v, v.replace("_", " ").capitalize()) if k == "set"
+                   else v.removeprefix("sector:").replace("_", " ").capitalize() + " sector projects"
+                   for v, k in zip(df.get("value", []), df.get("kind", []))]
     return df
 
 
@@ -86,12 +84,10 @@ def commitments(q, cohort=None):
     stage. cohort:
     None for every project, else a cohort_set ('digital', 'digital_contributor', 'sectoral') or a
     sector list ('sector:energy'; see cohorts()).
-    family is the measure's family (climate, cloud_data), read by name so a
-    store published before families existed still loads (the column is then
-    empty and the app shows everything as one family)."""
+    family is the measure's family (climate, cloud_data; "a|b" for a measure in two)."""
     df = numbers(q(sql("""
         SELECT c.commitment_id, c.project_id, c.project_name, c.cohort_set, c.country_name,
-               c.country_code, c.region, c.is_regional, to_jsonb(c)->>'family' AS family,
+               c.country_code, c.region, c.is_regional, c.family,
                c.label_set, c.measure_name,
                c.instrument, c.commitment_key, c.commitment_label,
                c.asset_id, c.asset_name, c.subtype_id, c.subtype_name, c.type_id, c.type_name,
@@ -168,7 +164,7 @@ def measures(q):
     commitments counts every commitment, paragraph groups included: keyed_commitments (grouped by
     an asset type or a measure type) plus paragraph_groups (buckets)."""
     return numbers(q(sql("""
-        SELECT label_set, measure_name, to_jsonb(m)->>'family' AS family, definition, commitments,
+        SELECT label_set, measure_name, family, definition, commitments,
                keyed_commitments, paragraph_groups,
                projects, countries, types, graded_sheet, graded_units, precision, graded_scope
         FROM wbg.measure_summary m ORDER BY commitments DESC NULLS LAST, measure_name"""), None))
@@ -193,16 +189,11 @@ def assets(q):
 
 
 def project(q, project_id):
-    """Everything the project view shows beside its commitments: the header
-    (one row), the assets its sentences name, its components with cost, the
-    documents read, and its linked packages with their stage."""
+    """What the project view shows beside its commitments: the header (one row), its components with
+    cost and the documents read."""
     p = {"pid": project_id}
     return {
         "header": numbers(q(sql("SELECT * FROM wbg.project_header WHERE project_id = %(pid)s"), p)),
-        "assets": numbers(q(sql("""
-            SELECT asset_id, asset_name, sentences_naming_it, sentences_from_paragraph, best_probability
-            FROM wbg.project_assets WHERE project_id = %(pid)s
-            ORDER BY sentences_naming_it DESC NULLS LAST, asset_name"""), p)),
         "components": numbers(q(sql("""
             SELECT component_level, component_number, component_name, cost_usd_millions, cost_covers
             FROM wbg.project_components WHERE project_id = %(pid)s
@@ -210,29 +201,23 @@ def project(q, project_id):
         "documents": q(sql("""
             SELECT document_id, document_kind, document_date, title, pdf_url
             FROM wbg.project_documents WHERE project_id = %(pid)s ORDER BY document_date"""), p),
-        "packages": packages(q, project_id),
     }
 
 
-def packages(q, project_id):
-    """The packages linked to a project's commitments, once each, with the
-    date that matters (next date while still to come, else the due date)."""
-    df = numbers(q(sql("""
-        SELECT DISTINCT ON (package_id) package_id, description_clean AS description, category,
-               method_code, estimated_amount_usd, package_status, next_date, due_date, signed_date
-        FROM wbg.commitment_package_status WHERE project_id = %(pid)s
-        ORDER BY package_id, link_probability DESC NULLS LAST"""), {"pid": project_id}))
-    if df.empty:
-        return df.assign(stage=pd.Series(dtype=str), date=pd.Series(dtype="datetime64[ns]"),
-                         date_kind=pd.Series(dtype=str))
-    df["stage"] = df["package_status"].map(stage)
-    df["date"] = df["next_date"].fillna(df["signed_date"]).fillna(df["due_date"])
-    # Which date it is, so a chart that mixes them can say so.
-    df["date_kind"] = "planned"
-    df.loc[df["next_date"].isna() & df["signed_date"].notna(), "date_kind"] = "signed"
-    df.loc[df["next_date"].isna() & df["signed_date"].isna(), "date_kind"] = "was due"
-    df.loc[df["date"].isna(), "date_kind"] = None
-    return df.sort_values(["date", "package_id"], na_position="last").reset_index(drop=True)
+def package_dates(pk):
+    """packages_detail's frame with the date that matters for a package (the next date while it is still
+    to come, else the date it was signed, else the date it was due) and date_kind, which of them it is
+    (planned, signed, was due; empty with no date)."""
+    pk = pk.copy()
+    if pk.empty:
+        return pk.assign(date=pd.Series(dtype="datetime64[ns]"), date_kind=pd.Series(dtype=object))
+    nxt, sig, due = (pd.to_datetime(pk[c]) for c in ("next_date", "signed_date", "due_date"))
+    pk["date"] = nxt.fillna(sig).fillna(due)
+    pk["date_kind"] = "planned"
+    pk.loc[nxt.isna() & sig.notna(), "date_kind"] = "signed"
+    pk.loc[nxt.isna() & sig.isna(), "date_kind"] = "was due"
+    pk.loc[pk["date"].isna(), "date_kind"] = None
+    return pk
 
 
 # ---------------------------------------------------------------- the redesigned dashboard

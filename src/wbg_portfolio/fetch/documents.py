@@ -13,6 +13,7 @@ import urllib.parse
 from wbg_portfolio.shared import http  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.cohort import included_rows
+from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 WDS = "https://search.worldbank.org/api/v3/wds"
 WDS_PAGE = 100      # documents per page of one type for one project
@@ -60,10 +61,6 @@ def get(url, *, timeout=60, tries=http.FETCH_TRIES):
         if url.startswith("http://"):
             url = "https://" + url[len("http://"):]
     raise http.Transport(f"too many redirects from {url}")
-
-
-def now_stamp():
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 def complete_pdf(blob):
@@ -123,7 +120,7 @@ def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
         notes.append(f"{pid}\t{doc['doc_id']}\tno pdfurl published")
         return None, ""
     try:
-        stamp = now_stamp()
+        stamp = utc_stamp()
         blob = get(doc["pdfurl"], timeout=120).content
     except Exception as exc:
         counts["pdf_missing"] += 1
@@ -145,6 +142,50 @@ def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
 
 # Still imported under this name by prepare/projects.py.
 read_cohort = included_rows
+
+
+def _keep_earlier(previous, listed, by_doc, pdf_dir, counts):
+    """Carry into by_doc the documents an earlier run recorded for projects this run did not
+    list, so a partial run never shrinks the corpus."""
+    for old in previous.values():
+        kept = {p for p in old["project_ids"].split("|") if p and p not in listed}
+        if not kept and old["doc_id"] not in by_doc and \
+                os.path.exists(os.path.join(pdf_dir, f"{old['doc_id']}.pdf")):
+            # Listed, but the listing omits a document whose PDF is on disk: a shorter
+            # (paged or throttled) listing must not shrink the corpus.
+            kept = {p for p in old["project_ids"].split("|") if p}
+            counts["kept_not_relisted"] = counts.get("kept_not_relisted", 0) + 1
+        if not kept:
+            continue
+        if old["doc_id"] in by_doc:
+            by_doc[old["doc_id"]]["_projects"] |= kept
+        else:
+            row = {c: old.get(c, "") for c in DOC_COLS if c != "project_ids"}
+            by_doc[old["doc_id"]] = dict(row, _projects=kept)
+            counts["kept_from_earlier_run"] = counts.get("kept_from_earlier_run", 0) + 1
+
+
+def _write_report(report, projects, rows, seen, missing, counts, notes):
+    """Write the fetch report: counts, documents by kind, silent projects and every note."""
+    os.makedirs(os.path.dirname(report), exist_ok=True)
+    with open(report, "w", encoding="utf-8") as fh:
+        fh.write(f"projects in cohort (included): {len(projects)}\n")
+        fh.write(f"projects with >=1 document:    {len(seen)}\n")
+        fh.write(f"documents written:             {len(rows)}\n")
+        for k, v in counts.items():
+            fh.write(f"  {k}: {v}\n")
+        kinds = {}
+        for r in rows:
+            kinds[r["doc_kind"]] = kinds.get(r["doc_kind"], 0) + 1
+        fh.write("by kind:\n")
+        for k in sorted(kinds):
+            fh.write(f"  {k}: {kinds[k]}\n")
+        fh.write(f"\nprojects yielding nothing ({len(missing)}):\n")
+        for p in missing:
+            fh.write(f"  {p}\n")
+        fh.write("\nnotes:\n")
+        for line in notes:
+            fh.write(f"  {line}\n")
 
 
 def main():
@@ -228,7 +269,7 @@ def main():
                     "doc_kind": classify(doc["doc_type"], doc["title"]),
                     "title": doc["title"], "disclosure_date": doc["disclosure_date"],
                     "lang": doc["lang"],
-                    "fetched_at": stamp or now_stamp(),
+                    "fetched_at": stamp or utc_stamp(),
                     # The interface gives some addresses as http; the same address serves
                     # https, which a browser will open.
                     "pdf_url": re.sub(r"^http://", "https://", doc["pdfurl"]),
@@ -239,25 +280,7 @@ def main():
             if n % 10 == 0:
                 print(f"  ...{n}/{len(projects)} projects, {len(by_doc)} documents", flush=True)
 
-    # A project this run did not list - outside a --limit smoke run, or its listing failed -
-    # keeps the documents an earlier run recorded for it, so a partial run never shrinks the
-    # corpus.
-    for old in previous.values():
-        kept = {p for p in old["project_ids"].split("|") if p and p not in listed}
-        if not kept and old["doc_id"] not in by_doc and \
-                os.path.exists(os.path.join(pdf_dir, f"{old['doc_id']}.pdf")):
-            # Listed, but the listing omits a document whose PDF is on disk: a shorter
-            # (paged or throttled) listing must not shrink the corpus.
-            kept = {p for p in old["project_ids"].split("|") if p}
-            counts["kept_not_relisted"] = counts.get("kept_not_relisted", 0) + 1
-        if not kept:
-            continue
-        if old["doc_id"] in by_doc:
-            by_doc[old["doc_id"]]["_projects"] |= kept
-        else:
-            row = {c: old.get(c, "") for c in DOC_COLS if c != "project_ids"}
-            by_doc[old["doc_id"]] = dict(row, _projects=kept)
-            counts["kept_from_earlier_run"] = counts.get("kept_from_earlier_run", 0) + 1
+    _keep_earlier(previous, listed, by_doc, pdf_dir, counts)
     rows = []
     for did in sorted(by_doc):
         row = dict(by_doc[did])
@@ -274,25 +297,7 @@ def main():
     seen = {p for r in rows for p in r["project_ids"].split("|")}
     missing = [p["project_id"] for p in projects if p["project_id"] not in seen]
     report = where(args.out, "reports", "fetch.txt")
-    os.makedirs(os.path.dirname(report), exist_ok=True)
-    with open(report, "w", encoding="utf-8") as fh:
-        fh.write(f"projects in cohort (included): {len(projects)}\n")
-        fh.write(f"projects with >=1 document:    {len(seen)}\n")
-        fh.write(f"documents written:             {len(rows)}\n")
-        for k, v in counts.items():
-            fh.write(f"  {k}: {v}\n")
-        kinds = {}
-        for r in rows:
-            kinds[r["doc_kind"]] = kinds.get(r["doc_kind"], 0) + 1
-        fh.write("by kind:\n")
-        for k in sorted(kinds):
-            fh.write(f"  {k}: {kinds[k]}\n")
-        fh.write(f"\nprojects yielding nothing ({len(missing)}):\n")
-        for p in missing:
-            fh.write(f"  {p}\n")
-        fh.write("\nnotes:\n")
-        for line in notes:
-            fh.write(f"  {line}\n")
+    _write_report(report, projects, rows, seen, missing, counts, notes)
 
     print(f"\n{len(rows)} documents from {len(seen)}/{len(projects)} projects")
     print("  " + "  ".join(f"{k}={v}" for k, v in counts.items()))

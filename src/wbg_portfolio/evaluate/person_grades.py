@@ -6,13 +6,14 @@
 The grader writes {task_id, grade[, rationale]} per task. Grades are keyed
 on the item's text and the label (never a position or a run); the question
 the grade was given under is recorded as provenance."""
-import csv, json, os, time
+import csv, json, os
 from collections import defaultdict
 
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate import draws
 from wbg_portfolio.shared import control_panel, db, labels
 from wbg_portfolio.shared.paths import where
+from wbg_portfolio.shared.dates import utc_stamp
 
 
 # ---------------------------------------------------------------- fills and grades
@@ -61,7 +62,7 @@ def grade_rows(tasks, fills, source, grader_default=""):
     for t in tasks:
         by_block[t["block"]].append(t)
     rows = []
-    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    now = utc_stamp()
     lo = min(control_panel.grades())
     qsha = {}
 
@@ -171,7 +172,7 @@ def import_legacy(conn, data, log=print):
     package_assets.csv) into the store, once."""
     import glob
     rows = []
-    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    now = utc_stamp()
     lo = min(control_panel.grades())
     for path in sorted(glob.glob(where(data, "labels", "*_units.csv"))):
         name = os.path.basename(path)[:-len("_units.csv")]

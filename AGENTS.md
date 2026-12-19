@@ -10,7 +10,7 @@ The pipeline reads World Bank Project Appraisal Documents (PADs) and procurement
 
 Reading and model calls are what a task costs. So:
 
-- Start with `./wbg_portfolio status`: one screen saying what the store holds, what was spent and what is waiting. `.agents/skills/wbg/SKILL.md` is the session-start skill for any agent working here, Claude or Hephaestus; read it once.
+- Start with `./wbg_portfolio status`: one screen saying what the store holds, and what was spent. `.agents/skills/wbg/SKILL.md` is the session-start skill for any agent working here, Claude or Hephaestus; read it once.
 - Read `docs/methodology.md` (a short index), then **only** the `docs/method/` file for the code you change. `docs/method/history.md` is evidence, not instructions: open it only when a choice needs its numbers.
 - Find code with a search, then read the lines around it. Do not read a whole source file over 300 lines, a whole method file you are not changing, or anything under `data/` beyond the rows you need.
 - Every threshold is one line of `inputs/config/control_panel.csv` (read by `src/wbg_portfolio/shared/control_panel.py`; a missing line fails loudly); never put a number a person tunes back into code.

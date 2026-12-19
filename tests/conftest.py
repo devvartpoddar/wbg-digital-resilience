@@ -63,6 +63,14 @@ def cohort_file(tmp_path_factory, monkeypatch):
     return path
 
 
+@pytest.fixture(autouse=True)
+def spend_window(monkeypatch):
+    """An open spend window, as ./wbg_portfolio run --max-spend opens one: every paid step refuses
+    to start without it, and the fake models are paid steps. A test of the refusal removes it."""
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", "1000")
+    monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01T00:00:00Z")
+
+
 def write_csv(path, cols, rows):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:

@@ -126,3 +126,25 @@ def test_the_overlap_views_count_on_the_commitments_base(plain):
     counted = {r[0] for r in db.rows(plain, f"SELECT project_id FROM {s}.counted_projects")}
     near = {r[0] for r in db.rows(plain, f"SELECT DISTINCT project_id FROM {s}.unit_wording_overlap")}
     assert off not in counted and on in counted and near and near <= counted
+
+
+RETIRED = ("notices_with_package", "awards_with_package", "latest_plan_packages", "paragraph_project_links",
+           "paragraph_grades_with_text", "search_paragraphs_with_text", "package_assets_in_context",
+           "commitment_evidence", "commitment_package_links_in_context")
+
+
+def test_a_store_holding_a_retired_view_loses_it_at_publish(plain):
+    s = db.SCHEMA
+    for name in RETIRED:
+        plain.execute(f"CREATE VIEW {s}.{name} AS SELECT 1 AS one")
+    views.finish(plain, log=lambda *_: None)
+    left = [n for n in RETIRED if db.one(plain, "SELECT to_regclass(%s)", (f"{s}.{n}",))[0]]
+    assert left == []
+
+
+def test_the_dashboard_settings_hold_only_what_something_reads(plain):
+    cols = {r[0] for r in db.rows(plain, "SELECT attname FROM pg_attribute WHERE attrelid = %s::regclass "
+                                         "AND attnum > 0 AND NOT attisdropped", (f"{db.SCHEMA}.dashboard_settings",))}
+    assert cols == {"ipf_only", "package_link_min_probability", "near_copy_share", "band_low", "band_context",
+                    "band_second_grade", "digital_floor", "link_asset_yes", "floor_default", "floor_types",
+                    "asset_floor"}

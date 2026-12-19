@@ -11,7 +11,7 @@ from wbg_portfolio.shared.paths import PACKAGE, cohort_path, data_root, where
 # Each stage after fetching: its name, its file, the code it depends on, the files it reads and
 # the files it writes.
 STAGES = [
-    ("projects", "prepare/projects.py", ["prepare/projects.py", "fetch/documents.py"],
+    ("projects", "prepare/projects.py", ["prepare/projects.py", "shared/cohort.py"],
      [("projects_json", "*.json"), ("documents",), ("cohort",)],
      [("projects",)]),
     ("clean", "prepare/paragraphs.py",

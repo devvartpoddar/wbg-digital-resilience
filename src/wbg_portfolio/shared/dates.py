@@ -53,3 +53,8 @@ def iso_date(value, order=None):
     else:
         return ""
     return _valid(y, mo, d)
+
+
+def utc_stamp():
+    """Now, UTC, as 2026-01-31T09:05:00Z: the one format every written time stamp uses."""
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -4,15 +4,17 @@
   spend.call_cost(usage, ...)     what one call cost, from the provider's usage
   spend.tokens(chars)             the tokens a text is counted as (four characters a token)
 
-Every call that costs money goes through a Spend: it checks the cap before a
-step and before each request, and adds what each call paid. A stage file run by
-itself pays only inside a window (require_window). Its ledger row is written at the first call
+Every call that costs money goes through a Spend: it refuses to start with no
+cap set (require_window: a dry run asks nothing and makes none), checks the cap
+before a step and before each request, and adds what each call paid. Its ledger row is written at the first call
 and brought up to date (and committed) at every call, so a kill loses at most
 the call in flight from the ledger, as from the answers, and a restarted run's
 cap sees what the killed one spent. The cap is $WBG_SPEND_CAP_USD less what the
 ledger records since $WBG_SPEND_SINCE (both set by ./wbg_portfolio run
 --max-spend, the window kept across restarts by open_window)."""
 import datetime, json, os, threading, time
+
+from wbg_portfolio.shared.dates import utc_stamp
 
 
 class CapReached(SystemExit):
@@ -59,11 +61,11 @@ def cap_left(conn):
 
 
 def require_window(what):
-    """A stage file run by itself (python -m ...) pays only under a cap: with no window open (only
-    ./wbg_portfolio run, try and check grade open one, from --max-spend) it refuses to start."""
+    """Nothing is paid for without a cap: with no window open (./wbg_portfolio run, try and check
+    grade open one, from --max-spend) a paid step refuses to start, whoever calls it."""
     if not os.environ.get("WBG_SPEND_CAP_USD"):
         raise SystemExit(f"{what}: no spend cap is set, and this would pay for a model; run it through "
-                         f"./wbg_portfolio run with --max-spend <US$>")
+                         f"./wbg_portfolio run (or try, check grade) with --max-spend <US$>")
 
 
 MEASURED_MIN_CALLS = 20        # paid requests the ledger needs before their average is the estimate
@@ -92,9 +94,11 @@ class Spend:
     s.check(estimate); then per request s.hold(its estimate) before it is sent and
     s.add(cost, release=that estimate) once it is paid. `lock` is the lock the step's
     workers hold while they write to the same connection: the ledger is written
-    under it, so it never lands inside a worker's transaction."""
+    under it, so it never lands inside a worker's transaction. With no cap set it refuses to
+    start (require_window), so no paid path can run uncapped."""
 
     def __init__(self, conn, stage, label_set, model, lock=None):
+        require_window(stage)
         self.conn, self.stage, self.label_set, self.model = conn, stage, label_set, model
         self.lock = lock or threading.Lock()
         self.calls, self.cost, self.held, self.t0, self.at = 0, 0.0, 0.0, time.time(), None
@@ -200,7 +204,7 @@ def open_window(data, command, cap):
     windows = _windows(data)
     since = windows.get(key)
     if not since:
-        since = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = utc_stamp()
         windows[key] = since
         files.write_atomic(_windows_path(data), json.dumps(windows, indent=1, sort_keys=True))
         note = ""

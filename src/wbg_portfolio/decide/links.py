@@ -13,7 +13,7 @@ import numpy
 
 from wbg_portfolio.decide import ask, asset_map, kept, scores
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.decide.corpus import included_projects
+from wbg_portfolio.shared.cohort import included_projects
 from wbg_portfolio.search import embed, score as search
 from wbg_portfolio.shared import control_panel, labels
 from wbg_portfolio.shared import join_keys

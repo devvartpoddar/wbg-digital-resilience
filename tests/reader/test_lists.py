@@ -22,16 +22,15 @@ def test_stage_names():
 
 def test_package_date_says_which_date():
     rows = pd.DataFrame({
-        "package_id": ["a", "b", "c", "d"], "description": ["w", "x", "y", "z"], "category": [None] * 4,
-        "method_code": [None] * 4, "estimated_amount_usd": [1.0, 2.0, 3.0, 4.0],
-        "package_status": ["Planned", "Contract signed", "Overdue", "Cancelled"],
+        "package_id": ["a", "b", "c", "d"], "package_status": ["Planned", "Contract signed", "Overdue", "Cancelled"],
         "next_date": pd.to_datetime(["2030-01-01", None, None, None]),
         "due_date": pd.to_datetime(["2030-01-01", "2020-01-01", "2021-01-01", None]),
         "signed_date": pd.to_datetime([None, "2020-06-01", None, None])})
-    p = lists.packages(lambda sql, params: rows.copy(), "P1").set_index("package_id")
+    p = lists.package_dates(rows).set_index("package_id")
     assert p.loc["a", "date_kind"] == "planned" and p.loc["b", "date_kind"] == "signed"
+    assert p.loc["b", "date"] == pd.Timestamp("2020-06-01")
     assert p.loc["c", "date_kind"] == "was due" and pd.isna(p.loc["d", "date"]) and pd.isna(p.loc["d", "date_kind"])
-    assert p.loc["d", "stage"] == lists.DROPPED
+    assert lists.package_dates(rows.iloc[0:0])["date"].empty
 
 
 # ------------------------------------------------------------------ the redesigned dashboard

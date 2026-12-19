@@ -14,7 +14,7 @@ Where each job's code lives. The folders are in the order a run goes, and a fold
 | `publish/` | Write the tables and views the app reads, and record the release. | `postgres.py`, `corpus_tables.py`, `tables.py`, `views.py`, `schema.py`, `release.py`, `run_note.py`, `brief.py` | `docs/method/postgres.md`, `docs/method/running.md` |
 | `evaluate/` | Draw a sample from what is published, have it graded, tune the thresholds and report. | `sample.py`, `graders.py`, `tune.py`, `draws.py`, `person_grades.py`, `fit.py` | `docs/method/evaluation.md` |
 | `reader/` | Every query and number the app shows. Read only, no Shiny. | `lists.py`, `counts.py`, `downloads.py`, `about.py` | `docs/method/dashboards.md` |
-| `web/` | The pages of the app. | `pages.py`, `format.py`, `store.py`, `about.py`, `look.py` | `docs/method/dashboards.md` |
+| `web/` | The pages of the app. | `pages.py`, `charts.py`, `side_panel.py`, `downloads.py`, `format.py`, `store.py`, `about.py`, `look.py` | `docs/method/dashboards.md` |
 | (top) | The run sheet (`pipeline.py`: the stages in order, one line each, and the run that walks them) and the command line (`cli.py`: reads the arguments, calls the code that does the work). They may import any folder; no folder imports them. | `pipeline.py`, `cli.py` | `docs/method/running.md` |
 
 **Why `reader/` is not inside `web/`.** Importing anything under `web/` loads Shiny, which the pipeline's own environment does not have. The reader's tests run there, so the reader stays outside.

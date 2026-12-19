@@ -36,7 +36,7 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
     assert {(m, u) for m, u in db.rows(pg, f"SELECT label_set, unit_id FROM {S}.not_digital_findings")} == nd
     # every table and view that holds kept sentences
     for rel in ("commitment_members", "commitment_units", "commitment_package_links",
-                "commitment_package_links_in_context", "commitment_sentences"):
+                "commitment_sentences"):
         got = {u for (u,) in db.rows(pg, f"SELECT DISTINCT unit_id FROM {S}.{rel}")}
         assert not got & units, rel
     kept_mf = {u for (u,) in db.rows(pg, f"SELECT unit_id FROM {S}.measure_findings_in_context WHERE is_committed")}
@@ -70,7 +70,10 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
                                             f"WHERE passes_measure_rule")[0]
     assert at["kept"] < at["at_threshold"]
     # the evaluation sampler: kept is committed and digital, and the not-digital pairs are never kept
-    mf, ua, _ = sample.published(pg)
+    mf = db.rows(pg, f"SELECT label_set, label_id, unit_id, project_ids, score_first, score_context, second_grade, "
+                     f"digital_p, is_committed, is_digital, component_number FROM {S}.measure_findings")
+    ua = db.rows(pg, f"SELECT unit_id, asset_rank, asset_id, subtype_id, asset_level, own_best_probability, "
+                     f"second_look_asset_id, project_ids FROM {S}.unit_assets ORDER BY unit_id, asset_rank")
     m = {(x[0], x[2]): bool(x[8] and x[9]) for x in mf}                  # label_set, unit_id: committed and digital
     assert all(not m[k] for k in nd)
     assert not {x["unit_id"] for x in sample.asset_units(mf, ua, {})} & units

@@ -24,7 +24,7 @@ Schema `wbg` is what the app reads, rebuilt by every publish; `wbg_store` is the
 | `commitment_sentences` | commitment x distinct sentence | the evidence: text, posterior, firmness, document, `page_number`, `pdf_url` |
 | `commitment_package_status` (stored but for `package_status` and `next_date`, which are as of today) | commitment x linked package | what is linked and when it comes: `strength`, `level`, `level_rank`, the two flags, `package_status`, `next_date`, amount |
 | `packages_with_commitments` | package | a package's view: the measures and commitments linked to it, best level |
-| `package_status` | package | where a package stands and its next date |
+| `package_status`, `upcoming_packages` | package | where a package stands and its next date; `upcoming_packages` is those still ahead |
 | `measure_findings_in_context` | sentence x measure scored | below the commitment: every scored sentence, `is_committed`, `passes_measure_rule`, route, round, scores, asset, type |
 | `not_digital_findings` | sentence that passed the band rule but not the digital question | why a measure's hits were dropped |
 | `measure_overlap` | pair of measures | how many kept sentences two measures share |
@@ -140,7 +140,7 @@ group by 1 order by 2 desc
 
 ## 4. Traps
 
-- **Upcoming.** `is_upcoming` (in `packages_with_commitments` and the link views) reads the plan's status only, so a package planned years ago that never moved still counts. For what is still ahead use `package_status in ('Planned', 'Tendered')` with a `next_date`; the app's stage "Coming up" adds Overdue.
+- **Upcoming.** Two words, so say which. The stage "Coming up" (`wbg.package_stage(package_status)`) is Overdue, Planned or Tendered. What is still ahead, the list to act on, is `wbg.is_still_ahead(package_status, next_date)`: Planned or Tendered with a `next_date`; the view `upcoming_packages` holds those packages. A package planned years ago that never moved is Overdue, not still ahead.
 - **Quality figures.** A measure with `graded_scope = 'overall'` shows the overall holdout figure, not its own. Say so, or quote only the measures with their own, always with `graded_units`. The graders are models, not a person.
 - **Dates.** `next_date` means different things by status (bid deadline when Tendered, due date when Planned); `planned_date` is the plan's first date and can be years stale. Say which date you show.
 - **Paragraph buckets.** `commitment_key = 'paragraph'` rows are leftovers grouped by paragraph; count them apart from keyed commitments.

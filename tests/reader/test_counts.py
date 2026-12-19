@@ -19,9 +19,6 @@ def test_the_app_reads_commitments_with_stage_place_and_sentences(pg, corpus, fa
     assert df["stage"].iloc[0] in lists.STAGES and df["place"].iloc[0]
     assert lists.commitments(q, cohort="no such set").empty
     assert "family" in df and "family" in lists.measures(q)
-    pg.execute(f"ALTER VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN family TO was_family")
-    assert lists.commitments(q)["family"].isna().all()        # a store published before families
-    pg.execute(f"ALTER VIEW {db.SCHEMA}.commitment_summary RENAME COLUMN was_family TO family")
     h = counts.headline(df)
     assert h["commitments"] == 1 and h["projects"] == 1 and h["measures"] == 1
     b = counts.board(df)
@@ -48,8 +45,7 @@ def test_the_app_reads_measures_types_assets_and_a_project(pg, corpus, fake_mode
     assert {"towers", "fiber"} <= set(lists.assets(q)["asset_id"])
     p = lists.project(q, "P1")
     assert p["header"]["project_id"].tolist() == ["P1"]
-    assert p["packages"]["package_id"].tolist() == ["P1-1"] and p["packages"]["stage"].iloc[0] in lists.STAGES
-    assert {"assets", "components", "documents"} <= set(p)
+    assert set(p) == {"header", "components", "documents"}       # what the project page shows, one query each
 
 
 def test_the_frame_helpers_take_an_empty_frame():
@@ -90,3 +86,62 @@ def test_sentences_by_counts_a_sentence_once_however_many_commitments_hold_it():
     assert df.groupby("asset_name")["sentences"].sum()["Towers"] == 4
     assert counts.sentences_by(df.iloc[0:0], sentences, "asset_name").empty
     assert counts.sentences_by(df, sentences.iloc[0:0], "asset_name").empty
+
+
+def _frame():
+    return pd.DataFrame({
+        "commitment_id": ["c1", "c2", "c3", "c4", "c5"], "project_id": ["A", "A", "B", "C", "C"],
+        "project_name": ["Roads", "Roads", "Roads", "Power", "Power"], "place": ["North", "North", "South", "East", "East"],
+        "instrument": ["investment", "policy", "investment", "investment", "investment"],
+        "measure_name": ["m1", "m2", "m1", "m1", "m1"], "type_name": ["t1", "t1", "t2", lists.NO_TYPE, "t1"],
+        "stage": ["Coming up", "No package linked", "No package linked", "No package linked", "Completed"],
+        "label_set": ["m1", "m2", "m1", "m1", "m1"], "commitment_key": ["type"] * 5,
+        "country_code": ["NN", "NN", "SS", "EE", "EE"], "is_regional": [False] * 5})
+
+
+def test_a_count_is_in_the_unit_the_page_says_and_the_linked_share_has_one_definition():
+    df = _frame()
+    assert counts.n_in_unit(df, "commitments") == 5 and counts.n_in_unit(df, "projects") == 3
+    assert counts.instruments(df) == (4, 1)
+    assert counts.linked_share(df, "commitments") == 0.4
+    assert counts.linked_share(df, "projects") == 2 / 3                 # A and C have a linked package
+    assert counts.linked_share(df.iloc[0:0], "projects") is None
+    assert counts.headline(df)["linked_share"] == counts.linked_share(df, "commitments")
+    assert counts.split_counts(df, "measure_name", "commitments") == {"m1": (4, 0), "m2": (0, 1)}
+    assert counts.split_counts(df, "measure_name", "projects") == {"m1": (3, 0), "m2": (0, 1)}
+
+
+def test_projects_of_one_name_are_told_apart_by_place_and_counted_each():
+    df = _frame()
+    assert counts.project_names(df) == {"A": "Roads · North", "B": "Roads · South", "C": "Power"}
+    p = counts.by_project(df).set_index("project_id")
+    assert p.index.tolist() == ["C", "A", "B"]                         # most commitments, then by name
+    assert p.loc["A", ["commitments", "investment", "policy"]].tolist() == [2, 1, 1]
+    assert p.loc["A", "measures"] == ["m1", "m2"]
+    t = counts.by_type(df).set_index("type_name")
+    assert t.loc["t1", ["commitments", "projects"]].tolist() == [3, 2]
+
+
+def test_a_sentence_behind_two_commitments_is_shown_once_under_its_most_pressing_stage():
+    sent = pd.DataFrame({
+        "project_id": ["A", "A", "A"], "text": ["Masts.", "Masts.", "Power."], "posterior_probability": [0.9, 0.9, 0.7],
+        "measure_name": ["m1", "m2", "m1"], "type_name": ["t1", "t2", "t1"], "asset_name": ["Towers"] * 3,
+        "instrument": ["investment", "policy", None], "stage": ["Completed", "Coming up", "No package linked"],
+        "page_number": [3, 3, 4], "pdf_url": ["u"] * 3, "document_kind": ["pad"] * 3, "document_date": [None] * 3})
+    d = counts.drill_sentences(sent)
+    assert d["text"].tolist() == ["Masts.", "Power."]
+    assert d.loc[0, "stage"] == "Coming up" and d.loc[0, "measures"] == ["m1", "m2"]
+    assert d.loc[0, "instruments"] == ["investment", "policy"] and d.loc[1, "instruments"] == []
+    best = counts.strongest_by(sent.assign(posterior_probability=[0.6, 0.9, 0.8]), "measure_name")
+    assert best.set_index("measure_name")["text"].to_dict() == {"m2": "Masts.", "m1": "Power."}
+
+
+def test_still_ahead_is_the_readers_column_not_a_date_on_the_page():
+    pk = pd.DataFrame({
+        "package_id": ["a", "b", "c", "d", "e"], "project_name": ["P"] * 5,
+        "stage": ["Coming up", "Coming up", "Coming up", "Coming up", "Under way"],
+        # b: a tendered package whose bid deadline has passed though its plan date is ahead: not still ahead
+        "is_still_ahead": [True, False, False, False, False],
+        "date": pd.to_datetime(["2031-01-01", "2032-01-01", "2020-01-01", None, "2020-01-01"])})
+    assert counts.coming_up(pk)["package_id"].tolist() == ["a"]
+    assert counts.coming_counts(pk) == {"ahead": 1, "past": 2, "undated": 1}
