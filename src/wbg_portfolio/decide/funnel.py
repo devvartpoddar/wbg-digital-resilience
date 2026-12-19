@@ -174,7 +174,7 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
         pats.setdefault(pt["label_id"], []).append(pt)
     t = table(conn)
     scope = [r["unit_id"] for r in corpus.index if corpus.in_scope(r["unit_id"], projects)]
-    states = {u: Q.sha(corpus.state(u)) for u in scope}
+    states = {u: corpus.state_sha(u) for u in scope}
     print_ = Q.sha({"model": model, "states": sorted(states.items()), "questions": sorted(qshas.values()),
                     "gate": sorted(gate.items()),
                     "patterns": sorted((p["label_id"], p["pattern"], p["regex"].flags) for ps in pats.values() for p in ps),

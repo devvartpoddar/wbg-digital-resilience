@@ -100,8 +100,8 @@ def _legacy(data, model, state, question, aliases):
         except OSError:
             continue
         except ValueError:                      # unread, a paid answer would be asked and paid for again unseen
-            raise SystemExit(f"ask: the old answer file {path} is not readable JSON; repair it, or delete it "
-                             f"to have that answer asked (and paid for) again")
+            raise SystemExit(f"ask: the old answer file {path} is not readable JSON; repair it, or move it "
+                             f"out of the store to have that answer asked (and paid for) again")
         if m == model or e.get("model") == model:
             return e
     return None

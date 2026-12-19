@@ -64,3 +64,13 @@ def test_a_sentence_not_found_in_its_paragraph_is_counted_and_logged_once(corpus
     c.note_unplaced(lines.append)
     c.note_unplaced(lines.append)
     assert len(lines) == 1 and "1 sentence(s) not found in their paragraph" in lines[0]
+
+
+def test_a_sentences_state_checksum_is_the_one_its_answers_are_stored_under():
+    from wbg_portfolio.decide import questions as Q
+    c = Corpus.__new__(Corpus)
+    c._state_shas = {}
+    c.state = lambda u: {"section": "", "sentence": f"text of {u}", "component": "Données"}
+    assert c.state_sha("u1") == Q.sha(c.state("u1"))
+    c.state = lambda u: {"sentence": "changed"}
+    assert c.state_sha("u1") == Q.sha({"section": "", "sentence": "text of u1", "component": "Données"})   # worked out once

@@ -5,6 +5,7 @@ import csv, os
 
 import numpy
 
+from wbg_portfolio.decide.questions import sha
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.cohort import included_projects
 from wbg_portfolio.shared.paths import where
@@ -47,6 +48,7 @@ class Corpus:
             for r in sorted(csv.DictReader(fh), key=lambda r: r["source"] == "heading"):
                 self.names.setdefault((r["doc_id"], r["number"]), r["name"])
         self.unplaced = set()                 # sentences whose paragraph window had to fall back (paragraph_window)
+        self._state_shas = {}                 # state_sha's memory: every set of a run reads the same sentences
         every = {u["unit_id"]: u for u in units.search_units(data)}
         self._docs, self.texts, self.spans = {}, {}, {}
         for r in self.index:
@@ -106,6 +108,12 @@ class Corpus:
         if self.context == "paragraph":
             state["paragraph"] = self.paragraph_text(r["paragraph_id"])
         return state
+
+    def state_sha(self, unit_id):
+        """The checksum of a sentence's state (the one an answer is stored under), worked out once a corpus."""
+        if unit_id not in self._state_shas:
+            self._state_shas[unit_id] = sha(self.state(unit_id))
+        return self._state_shas[unit_id]
 
     def paragraph_window(self, unit_id, chars):
         """At most `chars` characters of the sentence's paragraph, centred on the sentence (window).
