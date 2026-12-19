@@ -22,7 +22,6 @@ import re
 import sys
 import unicodedata
 
-from wbg_portfolio.prepare.amounts import DOT_THOUSANDS, money_value
 from wbg_portfolio.shared import files
 from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared.paths import data_root, file_sha256, where
@@ -40,6 +39,10 @@ ROW_COLS = ["doc_id", "pdf_sha256", "row_index", "page", "ref_printed", "ref_key
 # upper case, so the match starts at the reference's own first capital.
 REF_IN_CELL = re.compile(r"([A-Z][A-Z0-9]*(?:[-–—]{1,2}[A-Za-z0-9.()]+){2,7})(?:/|$)")
 AMOUNT = re.compile(r"^\d[\d,]*(?:\.\d+)?$")
+# A dot is a thousands separator, not a decimal point, in a figure whose every dot is followed
+# by exactly three digits ('1.500', '12.500', '1.500.000'); '1.5', '12.50' and '0.500' keep a
+# decimal point.
+DOT_THOUSANDS = re.compile(r"[1-9]\d{0,2}(?:\.\d{3})+")
 
 
 def _flat(text):
@@ -66,10 +69,10 @@ def ref_in_cell(cell):
 def parse_amount(cell):
     """'21,828.00' as '21828.00' (the form the text reading stores), or '' when the cell is
     not a plain number. A dot before exactly three digits is a thousands separator
-    ('1.500' is 1500.00, amounts.DOT_THOUSANDS)."""
+    ('1.500' is 1500.00, DOT_THOUSANDS)."""
     s = re.sub(r"\s+", "", cell or "")
     if DOT_THOUSANDS.fullmatch(s):
-        return f"{money_value(s):.2f}"
+        return f"{float(s.replace('.', '')):.2f}"
     if not AMOUNT.match(s):
         return ""
     try:

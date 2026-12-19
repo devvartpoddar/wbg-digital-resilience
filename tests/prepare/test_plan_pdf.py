@@ -78,6 +78,19 @@ def test_amounts_are_plain_numbers_in_the_form_the_text_reading_stores():
     assert plan_pdf.parse_amount("TBD") == "" and plan_pdf.parse_amount("") == ""
 
 
+@pytest.mark.parametrize("cell,amount", [
+    ("1.500", "1500.00"),          # a dot before exactly three digits: thousands
+    ("12.500", "12500.00"),
+    ("1.500.000", "1500000.00"),
+    ("1,500.00", "1500.00"),
+    ("1.5", "1.50"),
+    ("12.50", "12.50"),
+    ("0.500", "0.50"),             # a leading zero is a decimal, not a thousands group
+])
+def test_which_mark_is_a_thousands_separator_in_a_plan_cell(cell, amount):
+    assert plan_pdf.parse_amount(cell) == amount
+
+
 def test_rows_of_a_table_that_continues_without_a_header_use_the_last_header_of_that_width():
     first = table(row("AA-X-100001-GO-RFB", "2 - Weather", "5,000.00"))
     cont = [row("AA-X-100002-GO-RFB", "Component 1", "7.50")]
@@ -132,13 +145,13 @@ def test_a_component_given_as_a_number_alone_is_kept_as_the_plans_number():
 def test_nothing_the_text_reading_produced_is_overwritten_and_a_disagreement_is_counted():
     pk = [package("AA-X-100001-GO-RFB", component_number="1", component="Rules and Institutions for Rural Radio",
                   amount="10.00", amount_source="plan"),
-          package("AA-X-100002-GO-RFB", amount="3.00", amount_source="description")]
+          package("AA-X-100002-GO-RFB", amount="3.00", amount_source="plan")]
     c = merge(pk, pdf_of(("AA-X-100001-GO-RFB", "Component 2: Shared Weather Stations", "99.00"),
                          ("AA-X-100002-GO-RFB", "", "4.00")))
     a, b = pk
     assert (a["component_number"], a["component"], a["estimated_amount"], a["amount_source"]) == \
         ("1", "Rules and Institutions for Rural Radio", "10.00", "plan")
-    assert (b["estimated_amount"], b["amount_source"]) == ("3.00", "description")
+    assert (b["estimated_amount"], b["amount_source"]) == ("3.00", "plan")
     assert a["_plan_pdf_disagrees"] == 1 and a["_plan_pdf_amount_differs"] == 1
     assert c["plan_pdf_plans_accepted"] == 1
 

@@ -13,6 +13,9 @@ _MONTHS = {m: i + 1 for i, m in enumerate(
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 _DMON = re.compile(r"^(\d{1,2})[- ]([A-Za-z]{3})[a-z]*[- ,]+(\d{4})(?:[ T]+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$")
 _NUMERIC = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$")
+# A date as running text writes it: '2025-03-31', '30/06/2024', '14-Sep-2026'.
+_IN_TEXT = re.compile(r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|"
+                      r"\d{1,2}[- ][A-Za-z]{3}[- ]\d{4})\b")
 
 
 def _valid(y, m, d):
@@ -53,6 +56,13 @@ def iso_date(value, order=None):
     else:
         return ""
     return _valid(y, mo, d)
+
+
+def date_in_text(text):
+    """The first date written inside a line of text, as an ISO date, or '' (none, or a numeric
+    date that reads both ways: nothing is stored on a guess)."""
+    m = _IN_TEXT.search(text or "")
+    return iso_date(m.group(1)) if m else ""
 
 
 def utc_stamp(seconds=None):

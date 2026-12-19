@@ -1,4 +1,5 @@
 """One date reader for every interface (src/wbg_portfolio/shared/dates.py)."""
+from wbg_portfolio.shared import dates
 from wbg_portfolio.shared.dates import iso_date
 
 
@@ -23,3 +24,10 @@ def test_utc_stamp_writes_a_given_reading_in_the_same_format():
     from wbg_portfolio.shared.dates import utc_stamp
     assert utc_stamp(0) == "1970-01-01T00:00:00Z"
     assert utc_stamp(1767171900.7) == "2025-12-31T09:05:00Z"
+
+
+def test_the_first_date_inside_a_line_of_text_is_read_or_left_blank():
+    assert dates.date_in_text("Supply of equipment - delivery by 2025-03-31, then 2026-01-01") == "2025-03-31"
+    assert dates.date_in_text("delivery by 14-Sep-2026") == "2026-09-14"
+    assert dates.date_in_text("delivery by 03/06/2024") == ""     # reads both ways: no guess
+    assert dates.date_in_text("no date here") == "" and dates.date_in_text(None) == ""

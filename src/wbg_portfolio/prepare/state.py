@@ -27,7 +27,7 @@ STAGES = [
      [("documents",), ("appraisal", "paragraphs.csv")],
      [("appraisal", "components.csv")]),
     ("clean_procurement", "prepare/packages.py",
-     ["prepare/packages.py", "prepare/amounts.py", "prepare/spacing.py", "prepare/text_rules.py", "fetch/plan_table.py",
+     ["prepare/packages.py", "prepare/spacing.py", "prepare/text_rules.py", "fetch/plan_table.py",
       "prepare/plan_pdf.py", "prepare/notice_links.py", "shared/join_keys.py", "fetch/procurement_vocab.json"],
      [("procurement", "packages_raw.csv"), ("procurement", "notices_raw.csv"),
       ("procurement", "awards_raw.csv"), ("appraisal", "components.csv"),

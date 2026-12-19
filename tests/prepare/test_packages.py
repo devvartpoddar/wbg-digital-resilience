@@ -9,7 +9,7 @@ import pytest
 
 from wbg_portfolio.shared.paths import data_root
 from wbg_portfolio.prepare import packages as P
-from wbg_portfolio.prepare import amounts
+from wbg_portfolio.shared import dates
 from wbg_portfolio.prepare import defects as AP
 from wbg_portfolio.fetch import plan_rows
 from wbg_portfolio.prepare import spacing
@@ -231,11 +231,8 @@ def test_step9_normalises_category(raw, want):
 
 # --------------------------------------------------------- steps 3-4 / final note
 
-def test_amounts_and_dates_inside_a_description_move_to_their_own_columns():
-    amount, date = amounts.extract_amount_and_date(
-        "Supply of equipment (US$ 12,500.00) - delivery by 2025-03-31")
-    assert amount == "12500.00"
-    assert date == "2025-03-31"
+def test_a_date_inside_a_description_is_read():
+    assert dates.date_in_text("Supply of equipment (US$ 12,500.00) - delivery by 2025-03-31") == "2025-03-31"
 
 
 def test_clean_packages_prefers_the_parsed_amount_over_one_found_in_the_text():
@@ -698,21 +695,13 @@ def test_a_row_printed_twice_identically_is_one_package():
     assert len(kept) == 1 and not sup
 
 
-# ------------------------------------------------- amounts and dates in text, again
-
-def test_an_amount_in_the_text_keeps_its_scale_word_and_decimal_comma():
-    assert amounts.extract_amount_and_date("Supply of servers US$ 1.5 million")[0] == "1500000.00"
-    assert amounts.extract_amount_and_date("Travaux USD 2,5 millions")[0] == "2500000.00"
-    assert amounts.extract_amount_and_date("Audit USD 1,5")[0] == "1.50"
-    assert amounts.extract_amount_and_date("Audit USD 1,500")[0] == "1500.00"
-    assert amounts.extract_amount_and_date("Audit 3 bn USD")[0] == "3000000000.00"
-
+# ------------------------------------------------------------- dates in text, again
 
 def test_a_date_in_the_text_is_stored_as_iso_or_not_at_all():
-    assert amounts.extract_amount_and_date("delivery by 30/06/2024")[1] == "2024-06-30"
-    assert amounts.extract_amount_and_date("delivery by 14-Sep-2026")[1] == "2026-09-14"
+    assert dates.date_in_text("delivery by 30/06/2024") == "2024-06-30"
+    assert dates.date_in_text("delivery by 14-Sep-2026") == "2026-09-14"
     # Both readings fit: nothing is stored rather than a guess.
-    assert amounts.extract_amount_and_date("delivery by 03/06/2024")[1] == ""
+    assert dates.date_in_text("delivery by 03/06/2024") == ""
 
 
 def test_a_lone_review_word_at_the_end_is_part_of_the_description():

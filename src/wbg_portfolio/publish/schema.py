@@ -299,7 +299,7 @@ TABLES = {
             "planned_date": "What the plan records.",
             "revised_date": "The revised date the plan records.",
             "estimated_amount_usd": "The plan's estimated amount; see amount_source. US$ when currency is USD.",
-            "amount_source": "plan (the Estimated Amount cell), description (a figure inside the description) or plan_pdf (neither of those; the plan PDF's Estimated Amount column).",
+            "amount_source": "plan (the Estimated Amount cell) or plan_pdf (that cell is blank; the plan PDF's Estimated Amount column). A figure inside the description is never used.",
             "actual_amount_usd": "The plan's actual amount, newest version; a blank stays blank and a zero stays zero.",
             "plan_document_id": "The newest plan version that lists the package.",
             "plan_disclosure_date": "That plan's disclosure date.",

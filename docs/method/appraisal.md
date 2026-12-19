@@ -113,6 +113,6 @@ What the code assumes today, and where.
 - **Dates.** The interfaces send month-day-year dates ("10/31/2028 12:00:00 AM"); `prepare/projects.py` reads approval and closing dates with `iso_date(..., "mdy")`.
 - **Commitment.** `totalcommamt` is in US dollars (`fetch/cohort_list.py`); `commitment_usd_m` is in US$ millions as the interface gives it.
 - **Component costs.** In `prepare/components.py` (`_to_millions`) a cost of `component.dollars_from` (10,000) or more is read as dollars and divided by one million; below it, as millions. A header that says "million" does not change this for a figure at the cut or above.
-- **Thousands separator.** A dot before exactly three digits is a thousands mark in amounts (`prepare/amounts.py`, procurement.md 3.5); this section's tables hold no such figures.
+- **Thousands separator.** A dot before exactly three digits is a thousands mark in amounts (`prepare/plan_pdf.parse_amount`, procurement.md 3.5); this section's tables hold no such figures.
 - **How short is too short.** A paragraph with fewer than `paragraphs.min_words` words is dropped, headings and section titles aside; a sentence with fewer than `sentences.min_words` words is not a sentence; a footnote holding a link and fewer than `paragraphs.citation_max_words` words is a bibliography entry.
 - **Unit codes.** A managing-unit code is a bracketed code, or a leading code holding a digit, or an entry that is a code alone (`prepare/projects.unit_codes`).

@@ -14,9 +14,9 @@ import argparse, os, re, sys, unicodedata
 from collections import Counter, defaultdict
 
 from wbg_portfolio.fetch import plan_table
-from wbg_portfolio.prepare import amounts, notice_links, plan_pdf, spacing
+from wbg_portfolio.prepare import notice_links, plan_pdf, spacing
 from wbg_portfolio.prepare.text_rules import fold_chars
-from wbg_portfolio.shared import control_panel, files, long_steps
+from wbg_portfolio.shared import control_panel, dates, files, long_steps
 from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, SAME_COMPONENT_MIN_CHARS, name_key, normal_number
 from wbg_portfolio.shared.paths import data_root, where
 
@@ -606,11 +606,7 @@ def clean_packages(rows, counters, vocab=None, names=None, comps=None):
         counters[f"component_source_{comp_source or 'none'}"] += 1
         stored_amount = r.get("estimated_amount") or ""
         amount_source = "plan" if stored_amount else ""
-        amount_in_text, date_in_text = amounts.extract_amount_and_date(raw_desc)
-        if not stored_amount and amount_in_text:
-            stored_amount = amount_in_text
-            amount_source = "description"
-            counters["amount_read_from_text"] += 1
+        date_in_text = dates.date_in_text(raw_desc)
         planned = r.get("planned_date") or date_in_text
         if not r.get("planned_date") and date_in_text:
             counters["date_read_from_text"] += 1
@@ -696,8 +692,8 @@ def merge_plan_pdf(packages, pdf, comps, min_share, counters):
       Components.in_cells, the matcher the text reading uses; component_source is "plan_pdf".
       Where the text reading has one and the PDF names another, the text reading stays and
       the disagreement is counted.
-    - Estimated amount: only where the text reading has none (neither the plan's cell nor the
-      description's figure); amount_source is "plan_pdf". A different amount is counted.
+    - Estimated amount: only where the plan's Estimated Amount cell is blank; amount_source is
+      "plan_pdf". A different amount is counted.
     Nothing the text reading produced is overwritten."""
     by_doc = defaultdict(list)
     for r in packages:
@@ -986,8 +982,6 @@ def main():
                  f"{counters['packages_seen_in_more_than_one_version']:,}\n")
         fh.write(f"notices rows                 {counters['notices_in']:,}\n")
         fh.write(f"awards rows                  {counters['awards_in']:,}\n")
-        fh.write(f"amounts read out of the description text: "
-                 f"{counters['amount_read_from_text']:,}\n")
         fh.write(f"dates read out of the description text:   "
                  f"{counters['date_read_from_text']:,}\n")
         fh.write(PDF_LINE.format(**{k: counters[k] for k in PDF_KEYS}))
