@@ -1,7 +1,7 @@
 """The appraisal-document listing (src/wbg_portfolio/fetch/documents.py)."""
 import pytest
 
-from wbg_portfolio.fetch import documents
+from wbg_portfolio.fetch import documents, listing
 
 
 class _Page:
@@ -24,7 +24,7 @@ def _serve(monkeypatch, n_docs, total=None):
         docs = {f"D{i}": {"id": f"D{i}", "display_title": f"Doc {i}", "pdfurl": f"https://a.example/{i}.pdf"}
                 for i in range(first, min(first + rows, n_docs))}
         return _Page({"total": n_docs if total is None else total, "documents": {**docs, "facets": {}}})
-    monkeypatch.setattr(documents, "get", get)
+    monkeypatch.setattr(listing, "get", get)
     return asked
 
 

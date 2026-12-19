@@ -10,7 +10,7 @@ from wbg_portfolio.fetch import plan_rows
 from wbg_portfolio.fetch.documents import complete_pdf
 from wbg_portfolio.shared.http import get
 from wbg_portfolio.fetch.listing import PLAN_PAGE, RETRY_NOTE, WDS, fetch_pages
-from wbg_portfolio.fetch.pages import refuse_page
+from wbg_portfolio.fetch.pages import document_records, refuse_page
 from wbg_portfolio.fetch.stored_files import store_keeping_old
 from wbg_portfolio.shared import control_panel, long_steps
 from wbg_portfolio.shared.dates import utc_stamp
@@ -21,18 +21,13 @@ PLAN_DOCTY = "Procurement Plan"
 PLAN_LIST_KEYS = ("id", "display_title")
 
 
-def _documents(j):
-    """The records of a documents-interface page (its 'facets' entry is not one)."""
-    return [v for k, v in (j.get("documents") or {}).items() if k != "facets"]
-
-
 # --------------------------------------------------------------- plan listing
 
 def list_plans(project_id, log, delay):
     """One project's plan listing: [{doc_id, title, disclosure_date, lang, txturl, pdfurl}]."""
     recs, _ = fetch_pages(WDS, {"projectid": project_id, "docty": PLAN_DOCTY,
                                 "fl": "id,docty,display_title,disclosure_date,txturl,pdfurl,lang,projectid"},
-                          _documents, what=f"plan listing {project_id}", expected=PLAN_LIST_KEYS,
+                          document_records, what=f"plan listing {project_id}", expected=PLAN_LIST_KEYS,
                           page=PLAN_PAGE, delay=delay, timeout=control_panel.require("fetch.list_timeout_seconds"), log=log,
                           source="documents")
     docs = []
