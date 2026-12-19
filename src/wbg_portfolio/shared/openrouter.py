@@ -4,13 +4,13 @@
   openrouter.post(path, body, key)  one OpenRouter call, parsed JSON"""
 import os, stat
 
-from wbg_portfolio.shared import http
+from wbg_portfolio.shared import control_panel, http
 from wbg_portfolio.shared.paths import main_checkout
 
 
 KEY_VAR = "WBG_OPENROUTER_KEY"
 KEY_FILE = os.path.join(".secrets", "wbg-openrouter-key")
-BASE = "https://openrouter.ai/api"
+BASE = control_panel.require("provider.base_url")
 
 
 # OpenRouter's attribution headers: sent with requests to OpenRouter (post, embed), not to other hosts.
@@ -34,9 +34,9 @@ def key(required=False):
     return k
 
 
-def post(path, body, api_key, timeout=60, tries=5):
-    """One OpenRouter POST, as parsed JSON."""
-    r = http.request("POST", BASE + path, json=body, timeout=timeout, tries=tries,
+def post(path, body, api_key, timeout):
+    """One OpenRouter POST, as parsed JSON, tried provider.tries times."""
+    r = http.request("POST", BASE + path, json=body, timeout=timeout, tries=control_panel.require("provider.tries"),
                 headers={**OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
                          "Content-Type": "application/json"})
     try:

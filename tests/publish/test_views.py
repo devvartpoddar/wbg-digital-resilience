@@ -147,4 +147,4 @@ def test_the_dashboard_settings_hold_only_what_something_reads(plain):
                                          "AND attnum > 0 AND NOT attisdropped", (f"{db.SCHEMA}.dashboard_settings",))}
     assert cols == {"ipf_only", "package_link_min_probability", "near_copy_share", "band_low", "band_context",
                     "band_second_grade", "digital_floor", "link_asset_yes", "floor_default", "floor_types",
-                    "asset_floor"}
+                    "asset_floor", "embedding_model", "embedding_dimensions", "chat_model"}

@@ -2,10 +2,10 @@
 created from the names and types in src/wbg_portfolio/publish/schema.py, its rows replaced whole, and the
 checksum that lets an unchanged table be skipped (docs/method/postgres.md)."""
 import contextlib, re
-from datetime import datetime, timezone
 
 from wbg_portfolio.publish import schema as S
 from wbg_portfolio.shared import db
+from wbg_portfolio.shared.dates import utc_stamp
 
 
 LOCK_TIMEOUT = "2min"
@@ -24,7 +24,7 @@ def ident(table):
 
 
 def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return utc_stamp()
 
 
 # ---------------------------------------------------------------- locks

@@ -14,9 +14,10 @@ import argparse, csv, datetime, sys
 from wbg_portfolio.fetch.procurement import fetch_pages
 from wbg_portfolio.fetch.projects import PROJECTS  # noqa: E402
 from wbg_portfolio.shared.paths import cohort_path, data_root, where  # noqa: E402
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.files import write_csv
 
-ROWS = 200
+ROWS = int(control_panel.require("fetch.projects_page"))
 FIELDS = ("id", "project_name", "approvalfy", "boardapprovaldate", "status", "regionname",
           "countrycode", "countryshortname", "lendinginstr", "totalcommamt",
           "project_gp_info")
@@ -25,7 +26,7 @@ INSTRUMENTS = {"ipf": ("Investment Project Financing",),
                "all": ()}
 
 
-def listing(from_fy, to_fy, instruments, delay=0.3, log=print):
+def listing(from_fy, to_fy, instruments, delay=None, log=print):
     """([record], {(fy, instrument): (total, listed)}) for every operation
     approved in the years, by instrument. A listing that comes back shorter
     than the interface's own total stops the run (fetch_pages)."""

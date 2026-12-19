@@ -3,6 +3,8 @@ line (Progress), the exit status that tells a partial run from a whole one, and 
 memory limit on each heavy item (limited)."""
 import time
 
+from wbg_portfolio.shared import control_panel
+
 
 # ------------------------------------------------------------------ long steps
 
@@ -77,8 +79,8 @@ class Progress:
 
 # A PDF reads in about a second a page (docs/method/procurement.md); a read is stopped at three
 # times that, and never sooner than a minute, so only a read that would not finish is cut.
-PDF_SECONDS_PER_PAGE = 3
-PDF_MIN_SECONDS = 60
+PDF_SECONDS_PER_PAGE = control_panel.require("prepare.pdf_seconds_per_page")
+PDF_MIN_SECONDS = control_panel.require("prepare.pdf_min_seconds")
 
 
 def pdf_seconds(path):
@@ -99,7 +101,7 @@ def pdf_seconds(path):
 # The most memory one item's reader may take. An item that needs more is a fault in how it is
 # read, and must fail on its own (it is named and left out) rather than push the machine into
 # swap and stall everything else running on it.
-CHILD_MEMORY = 6 * 1024 ** 3
+CHILD_MEMORY = int(control_panel.require("prepare.reader_memory_gib")) * 1024 ** 3
 
 
 def _limited_child(fn, item, conn):

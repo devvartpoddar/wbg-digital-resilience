@@ -8,6 +8,8 @@ sentence; a scrap under MIN_WORDS words is not a sentence; a lone form answer
 """
 import re
 
+from wbg_portfolio.shared import control_panel
+
 ABBREV = {
     "e.g", "i.e", "etc", "no", "nos", "para", "paras", "vs", "cf", "approx",
     "mr", "ms", "mrs", "dr", "prof", "st", "fig", "figs", "al", "inc", "ltd",
@@ -18,7 +20,7 @@ ABBREV = {
 }
 # A stretch with fewer words than this does not stand alone as a sentence.
 # src/wbg_portfolio/prepare/sensitivity.py varies it, and the abbreviation list.
-MIN_WORDS = 3
+MIN_WORDS = int(control_panel.require("sentences.min_words"))
 BOUNDARY = re.compile(r"[.!?][\"')\]]*\s+(?=[\"'(\[]?[A-Z0-9])")
 # A list marker, in every form the documents print: '(a)', '(iv)', '(1)', and without the
 # opening bracket or with a full stop: 'a)', 'iv)', '1)', 'a.', 'ii.'. A letter is one

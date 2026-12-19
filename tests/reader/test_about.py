@@ -4,7 +4,7 @@ import pytest
 
 from wbg_portfolio.publish import views
 from wbg_portfolio.reader import about
-from wbg_portfolio.shared import db
+from wbg_portfolio.shared import control_panel, db
 
 import demo_seed
 from fixtures import query
@@ -41,6 +41,10 @@ def test_stored_counts_equal_a_live_count(demo):
 def test_the_page_reads_its_models_sectors_and_overlap_from_the_store(demo):
     n = about.about(query(demo))
     assert n["models"]["decision"]                                     # the version the findings were answered by
+    # the embedding and chat models and the vector size are the publish's copy of the panel
+    assert n["models"]["embedding"] == control_panel.require("embed.model")
+    assert n["models"]["chat"] == control_panel.require("second.model")
+    assert int(n["models"]["embedding_dimensions"]) == control_panel.require("embed.dimensions")
     assert n["sectors"] and all(s == s.strip() and s for s in n["sectors"])
     o = n["overlap"]
     assert 0 <= o["under_three_or_more"] <= o["kept"] == n["measures"]["kept"]

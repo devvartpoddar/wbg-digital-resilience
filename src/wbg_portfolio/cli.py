@@ -22,6 +22,10 @@ from wbg_portfolio import pipeline
 from wbg_portfolio.shared.paths import data_root, where
 from wbg_portfolio.shared.selection import select
 from wbg_portfolio.publish import brief
+from wbg_portfolio.decide import ask
+from wbg_portfolio.shared import control_panel
+
+JOBS = int(control_panel.require("search.jobs"))     # label sets searched side by side
 
 
 def _filters(ap):
@@ -158,8 +162,8 @@ def main(argv=None):
     p.add_argument("--to", dest="to_stage", choices=pipeline.NAMES, default=None)
     p.add_argument("--only", choices=pipeline.NAMES, default=None)
     p.add_argument("--measures", nargs="*", default=None, help="the sets (default: every set)")
-    p.add_argument("--jobs", type=int, default=3, help="search sets side by side")
-    p.add_argument("--workers", type=int, default=10, help="model requests in flight")
+    p.add_argument("--jobs", type=int, default=JOBS, help="search sets side by side (search.jobs)")
+    p.add_argument("--workers", type=int, default=ask.WORKERS, help="model requests in flight (ask.workers)")
     p.add_argument("--update", action="store_true", help="fetch the selected projects again")
     p.add_argument("--refresh-projects", action="store_true", help="fetch every project record again")
     p.add_argument("--dry-run", action="store_true", help="estimates only; nothing asked or written")
@@ -170,8 +174,8 @@ def main(argv=None):
                                    "(run --from search --to measure); then run --from link for its links and "
                                    "the publish")
     p.add_argument("label_set", nargs="+")
-    p.add_argument("--jobs", type=int, default=3)
-    p.add_argument("--workers", type=int, default=10)
+    p.add_argument("--jobs", type=int, default=JOBS)
+    p.add_argument("--workers", type=int, default=ask.WORKERS)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--max-spend", type=float, default=None)
     p.add_argument("--fresh-store", action="store_true", help="the answer store is meant to be empty (a new store)")
@@ -186,7 +190,7 @@ def main(argv=None):
     p.add_argument("--pattern", action="append", help="a whole-word regular expression (repeat)")
     p.add_argument("--note")
     p.add_argument("--list", action="store_true", help="what has been tried, with counts")
-    p.add_argument("--workers", type=int, default=10)
+    p.add_argument("--workers", type=int, default=ask.WORKERS)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--max-spend", type=float, default=None, help="US$ the try may spend on models")
     p.add_argument("--fresh-store", action="store_true", help="the answer store is meant to be empty (a new store)")
@@ -205,7 +209,7 @@ def main(argv=None):
                    help="grade, tune: the three grader models (default: %(default)s)")
     p.add_argument("--max-spend", type=float, default=None, help="grade: US$ the graders may spend")
     p.add_argument("--fresh-store", action="store_true", help="grade: the answer store is meant to be empty")
-    p.add_argument("--workers", type=int, default=10, help="grade: model requests in flight")
+    p.add_argument("--workers", type=int, default=ask.WORKERS, help="grade: model requests in flight")
     p.add_argument("--export-for-person", type=int, nargs="?", const=100, default=None, metavar="N",
                    help="grade: write N measure items (default 100) for a person to grade")
     p.add_argument("--read-person", metavar="FILE", help="grade: how the graders agree with a person's grades")

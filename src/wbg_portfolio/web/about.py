@@ -231,10 +231,10 @@ def figure(n: dict) -> str:
     f.box(BX, 962, BW, 104, "mod", None, "Digital question",
           f"Is the sentence about a digital technology? Asked with its paragraph beside it. Kept at {dig} or more.",
           "DECISION MODEL")
-    tested = _n(g("measures", "overlap_tested"), "sentences tested")
+    # No stage tests a sentence kept by two measures against each other; the box says so until one does.
     f.box(BX, 1100, BW, 120, "mod", "C5", "Resolve overlaps",
-          "A sentence kept by two measures of one group is tested again for each, with the other definition beside it. "
-          + _at(None) + (f" {tested}." if tested else ""), "DECISION MODEL")
+          "Not run in this release. A sentence kept by two measures of one group stays under both; the limits "
+          "below give how many.", "DECISION MODEL")
     f.box(BX, 1254, BW, 92, "mod", "C6", "Assign types",
           f"Each sentence takes every type of its measure it fits at {f_type} or more.", "DECISION MODEL")
     kept = _n(g("measures", "kept"), "sentences")
@@ -374,7 +374,9 @@ def page(n: dict) -> str:
     second_grade = _grade(fl.get("band.second_grade"))
     lab, p = n.get("labels") or {}, n.get("projects") or {}
     measures, assets, types = (_n(lab.get(k)) or MISSING for k in ("measures", "assets", "types"))
-    decision = (n.get("models") or {}).get("decision") or MISSING
+    models = n.get("models") or {}
+    decision, embedding, chat = (models.get(k) or MISSING for k in ("decision", "embedding", "chat"))
+    dimensions = _n(models.get("embedding_dimensions")) or MISSING
     as_of = (n.get("as_of") or {}).get("loaded")
     graded = (n.get("grades") or {}).get("graded_sentences")
     scope_n = p.get("in_scope")
@@ -434,14 +436,14 @@ and is reused on later runs.</figcaption></figure></section>
 <section><h3>Models</h3>
 <p class="sub">Three models are used. Versions are fixed, so a later run uses the same model.</p>
 <div class="models">
-<div class="model"><div class="role">Similarity</div><h4>Embedding model</h4><code>{MISSING}: the published data does not record it</code>
-<p>Represents each sentence, search phrase and package description as a vector of 3,072 dimensions. Used in P2, P4, C1
+<div class="model"><div class="role">Similarity</div><h4>Embedding model</h4><code>{html.escape(str(embedding))}</code>
+<p>Represents each sentence, search phrase and package description as a vector of {dimensions} dimensions. Used in P2, P4, C1
 and C3: to shortlist sentences by cosine similarity to a definition's search phrases, and to find more sentences like
 those already graded 2 or 3. It takes no decision.</p></div>
 <div class="model"><div class="role">Classification</div><h4>Decision model</h4><code>{html.escape(str(decision))}</code>
 <p>Reads one item and one question and returns a probability for each permitted answer. Used in C2, in the second look
 and the digital question (C4), in C5, C6, C8 and O2: wherever the pipeline grades or tests.</p></div>
-<div class="model"><div class="role">Second look and types</div><h4>Chat model</h4><code>{MISSING}: the published data does not record it</code>
+<div class="model"><div class="role">Second look and types</div><h4>Chat model</h4><code>{html.escape(str(chat))}</code>
 <p>Grades every sentence from {band_low} up on the same 0 to 3 scale, gives a second opinion on a sentence's and a
 package's asset, and proposes further types for sentences that fit none (C7). A proposed type is used only once
 accepted manually.</p></div>

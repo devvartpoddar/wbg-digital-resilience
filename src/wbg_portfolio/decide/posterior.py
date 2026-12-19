@@ -35,23 +35,24 @@ def _projects(p):
 
 
 def _near(v):
-    """posterior.near_copy as a number: 'off' (or blank) lets every graded
+    """posterior.near_copy as a number: 'off' lets every graded
     sentence vote but the sentence itself."""
-    if isinstance(v, str) and v.strip().lower() in ("", "off", "none"):
+    if isinstance(v, str) and v.strip().lower() in ("off", "none"):
         return 2.0
     return float(v)
 
 
 def settings():
-    return {"sharpness": float(control_panel.get("posterior.sharpness", 20)),
+    """The layer's settings, each read from its panel line."""
+    return {"sharpness": float(control_panel.require("posterior.sharpness")),
             "centroid": control_panel.flag("posterior.centroid"),
-            "ridge": float(control_panel.get("posterior.ridge", 1.0)),
-            "min_graded": int(control_panel.get("posterior.min_graded", 20)),
-            "min_each": int(control_panel.get("posterior.min_each", 5)),
-            "near_copy": _near(control_panel.get("posterior.near_copy", "off")),
+            "ridge": float(control_panel.require("posterior.ridge")),
+            "min_graded": int(control_panel.require("posterior.min_graded")),
+            "min_each": int(control_panel.require("posterior.min_each")),
+            "near_copy": _near(control_panel.require("posterior.near_copy")),
             "pool": control_panel.flag("posterior.pool"),
-            "folds": int(control_panel.get("posterior.folds", 5)),
-            "fit_weight_power": float(control_panel.get("posterior.fit_weight_power", 0.0))}
+            "folds": int(control_panel.require("posterior.folds")),
+            "fit_weight_power": float(control_panel.require("posterior.fit_weight_power"))}
 
 
 class _Graded:

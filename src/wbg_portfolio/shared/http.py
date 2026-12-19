@@ -6,6 +6,8 @@ import random, time
 
 import requests
 
+from wbg_portfolio.shared import control_panel
+
 
 HEADERS = {"User-Agent": "wbg-digital-resilience (research)"}
 
@@ -16,7 +18,7 @@ RETRY = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
 # What fetching from the World Bank interfaces adds: a throttled interface answers 403, and any
 # 5xx is tried again; a PDF host is slow, so one more try.
 FETCH_RETRY = frozenset({403, 408, 429} | set(range(500, 600)))
-FETCH_TRIES = 6
+FETCH_TRIES = int(control_panel.require("fetch.tries"))
 FETCH_HEADERS = {"User-Agent": "wbg-digital-resilience/0.1 (research; "
                                "+https://github.com/devvartpoddar/wbg-digital-resilience)"}
 
@@ -51,7 +53,7 @@ class Refused(RuntimeError):
 FATAL_STATUS = frozenset({401, 402})
 
 
-def request(method, url, *, timeout=60, tries=5, retry=RETRY, headers=None, **kw):
+def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
     """One request, retried with backoff and jitter on connection errors and
     the status codes in `retry` (Retry-After honoured). Any other 4xx is
     Refused at once; the response is returned otherwise."""

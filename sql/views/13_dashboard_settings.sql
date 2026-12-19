@@ -32,9 +32,15 @@ SELECT
   -- (floor.default), the types' floor (floor.types) and the asset floor (asset.floor).
   {{panel:floor.default}}::numeric AS floor_default,
   {{panel:floor.types}}::numeric AS floor_types,
-  {{panel:asset.floor}}::numeric AS asset_floor;
+  {{panel:asset.floor}}::numeric AS asset_floor,
+  -- The models the published data was made with, as the About page names them: the embedding model
+  -- and its vector size (embed.model, embed.dimensions) and the chat model (second.model). The
+  -- decision model is read from the findings themselves (measure_findings.model_served).
+  {{panel:embed.model}}::text AS embedding_model,
+  {{panel:embed.dimensions}}::integer AS embedding_dimensions,
+  {{panel:second.model}}::text AS chat_model;
 COMMENT ON VIEW wbg.dashboard_settings IS
-  'The readings the dashboard views apply (one row), as the control panel held them at the last publish: whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability), the share of six-word runs that makes another project''s wording a near copy, the band rule''s thresholds, the digital floor, the probability at which the chat model''s yes makes a package have an asset (link_asset_yes), and the floors the decisions were read at (floor_default, floor_types, asset_floor).';
+  'The readings the dashboard views apply (one row), as the control panel held them at the last publish: whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability), the share of six-word runs that makes another project''s wording a near copy, the band rule''s thresholds, the digital floor, the probability at which the chat model''s yes makes a package have an asset (link_asset_yes), the floors the decisions were read at (floor_default, floor_types, asset_floor), and the embedding model, its vector size and the chat model the data was made with.';
 
 -- The levels of a package link, best first (decide/links.py LINK_LEVELS, put in here at publish, so
 -- the published level_rank and every view and reader that names a level read one list): 1 strong, 2 same
@@ -73,7 +79,7 @@ COMMENT ON FUNCTION wbg.https(text) IS 'A link with http:// made https://.';
 DROP FUNCTION IF EXISTS wbg.same_component(text, text) CASCADE;
 CREATE FUNCTION wbg.same_component(a text, b text) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
-  SELECT coalesce(a, '') <> '' AND (a = b OR (least(length(a), length(b)) >= {{same_component_min_chars}}
+  SELECT coalesce(a, '') <> '' AND (a = b OR (least(length(a), length(b)) >= {{panel:component.same_name_min_chars}}
          AND (a LIKE b || '%' OR b LIKE a || '%')))
 $$;
 COMMENT ON FUNCTION wbg.same_component(text, text) IS

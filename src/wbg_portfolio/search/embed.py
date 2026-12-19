@@ -17,7 +17,7 @@ import argparse, csv, hashlib, json, os, socket, sys, time
 import numpy
 
 from wbg_portfolio.shared.paths import REPO as ROOT
-from wbg_portfolio.shared import openrouter  # noqa: E402
+from wbg_portfolio.shared import control_panel, openrouter  # noqa: E402
 from wbg_portfolio.shared import http  # noqa: E402
 from wbg_portfolio.shared.spend import CapReached, Spend, call_cost, require_window, tokens  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
@@ -26,20 +26,20 @@ from wbg_portfolio.shared import long_steps  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.search import units  # noqa: E402
 
-DEFAULT_MODEL = "openai/text-embedding-3-large"
-DEFAULT_DIM = 3072
-DEFAULT_BASE = "https://openrouter.ai/api/v1"
+DEFAULT_MODEL = control_panel.require("embed.model")
+DEFAULT_DIM = int(control_panel.require("embed.dimensions"))
+DEFAULT_BASE = openrouter.BASE + "/v1"
 
 # US$ a million tokens: the estimate, and the cost of a response that reports none.
-PRICE_PER_MTOK = 0.13
+PRICE_PER_MTOK = float(control_panel.require("embed.price_in_per_mtok"))
 
 # A request carries an ARRAY of texts, so the corpus is a few hundred requests rather than
 # tens of thousands of calls.
-CHUNK_ITEMS = 96
-CHUNK_CHARS = 200_000
+CHUNK_ITEMS = int(control_panel.require("embed.batch_items"))
+CHUNK_CHARS = int(control_panel.require("embed.batch_chars"))
 
-# text-embedding-3 accepts 8,191 tokens for a single input.
-MAX_TEXT_CHARS = 28_000
+# The most one input may hold: the embedding model's own input limit, in characters.
+MAX_TEXT_CHARS = int(control_panel.require("embed.max_text_chars"))
 
 INDEX_COLS = ["row", "paragraph_id", "text_sha256"]
 # A searched unit is never left out or a copy; 'copies' lists the units that print the same
@@ -70,8 +70,7 @@ class TransportError(RuntimeError):
 # Everything below this line and everything above the caller is deliberately
 # ignorant of how vectors arrive.
 
-def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, dimensions=None,
-                timeout=180, tries=5):
+def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, dimensions=None):
     """Return (vectors, meta) for texts, in input order. THE transport seam."""
     url = base_url.rstrip("/") + "/embeddings"
     payload = {
@@ -84,7 +83,9 @@ def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, dimensions=None
     if dimensions:
         payload["dimensions"] = dimensions
     try:
-        r = http.request("POST", url, json=payload, timeout=timeout, tries=tries,
+        r = http.request("POST", url, json=payload,
+                         timeout=control_panel.require("embed.timeout_seconds"),
+                         tries=control_panel.require("provider.tries"),
                         headers={**openrouter.OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
                                  "Content-Type": "application/json"})
     except http.Refused as exc:
@@ -275,7 +276,7 @@ def chunked(shas, unique):
         yield batch
 
 
-EMBED_WORKERS = 4   # requests in flight at once
+EMBED_WORKERS = int(control_panel.require("embed.workers"))   # requests in flight at once
 
 
 def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url, log):

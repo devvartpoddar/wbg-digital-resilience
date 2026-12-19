@@ -3,6 +3,8 @@ spells them, so a sentence, a component row and a procurement package meet on th
 Kept out of prepare/text_rules.py so that changing one does not change the PDF reader's version."""
 import re, unicodedata
 
+from wbg_portfolio.shared import control_panel
+
 
 # A component's number as a document prints it: 2, 2.1, or lettered (A, B.1, A1) or roman
 # (II, III). A lone capital letter or a run of I, V, X only: "Component ICT" has no number.
@@ -74,8 +76,8 @@ def component_relation(a, b):
 
 # Two component names (name_key) are one component when they are equal, or one starts the other and the
 # shorter has at least this many characters (a restructuring paper shortens a heading; a short key would
-# match too much). The views' wbg.same_component reads the same number, put in at publish.
-SAME_COMPONENT_MIN_CHARS = 12
+# match too much). The views' wbg.same_component reads the same panel line.
+SAME_COMPONENT_MIN_CHARS = int(control_panel.require("component.same_name_min_chars"))
 
 
 def same_component(a, b):

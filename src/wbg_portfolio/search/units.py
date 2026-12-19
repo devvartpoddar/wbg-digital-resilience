@@ -25,7 +25,7 @@ UNIT_COLS = ["unit_id", "kind", "paragraph_id", "doc_id", "project_ids", "block"
              "lead_in_end", "left_out", "copy_of", "template_projects", "template_share"]
 from wbg_portfolio.shared import control_panel  # noqa: E402
 TEMPLATE_SHINGLE = int(control_panel.require("text.shingle_words"))  # words per run, shared with the views
-TEMPLATE_MIN_PROJECTS = 2   # a shingle is template wording when this many other projects print it
+TEMPLATE_MIN_PROJECTS = int(control_panel.require("text.template_min_projects"))  # other projects printing a run
 
 WORD = re.compile(r"[^\W\d_]{2,}")
 CITATION = re.compile(r"\b(?:19|20)\d\d[a-z]?\b|\[link\]|\bhttps?:|www\.", re.I)
@@ -37,7 +37,7 @@ VERB = re.compile(r"\b(?:will|shall|would|should|must|is|are|was|were|be|been|be
 FIRM = re.compile(r"\b(?:will|shall)\b", re.I)
 NUMBERED = re.compile(r"^(?:\d+(?:\.\d+)*\.?|\(?[ivxlc]+\)|\(?[a-z]\)|[A-Z]\.)\s")
 MINOR = {"and", "or", "of", "the", "for", "to", "in", "on", "a", "an", "with", "by", "at", "from"}
-MIN_WORDS = 4           # fewer words than this is a scrap
+MIN_WORDS = int(control_panel.require("units.min_words"))   # fewer words than this is a scrap
 TITLE_WORDS = 10        # a title is at most this many words, nearly all capitalised
 TITLE_CAPITALISED = 0.8 # ...this share of its content words capitalised
 UNVERBED_NOTE = 12      # a footnote this short with no verb is a citation or a caption

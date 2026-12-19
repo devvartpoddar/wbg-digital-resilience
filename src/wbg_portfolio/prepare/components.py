@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from wbg_portfolio.prepare import component_tags
 from wbg_portfolio.prepare.document_projects import project_at, project_parts
 from wbg_portfolio.prepare.pdf_layout import _title_line
-from wbg_portfolio.shared import files, long_steps
+from wbg_portfolio.shared import control_panel, files, long_steps
 from wbg_portfolio.shared.files import write_csv
 from wbg_portfolio.shared.join_keys import name_key, number_key, same_component, uses_roman
 from wbg_portfolio.shared.paths import data_root, file_sha256, where
@@ -65,15 +65,18 @@ def _num(v):
     return float(m.group(1).replace(",", "")) if m else None
 
 
+DOLLARS_FROM = control_panel.require("component.dollars_from")
+
+
 def _to_millions(value, header_text):
     """Data sheets state costs in US$ millions, except the 2024 template, which
-    prints full dollars ('58,000,000.00'). A figure over 10,000 cannot be a
+    prints full dollars ('58,000,000.00'). A figure at component.dollars_from or over cannot be a
     component cost in millions, so it is read as dollars."""
     if value is None:
         return ""
-    if "million" in (header_text or "").lower() and value < 10_000:
+    if "million" in (header_text or "").lower() and value < DOLLARS_FROM:
         return f"{value:.2f}"
-    return f"{value / 1e6:.2f}" if value >= 10_000 else f"{value:.2f}"
+    return f"{value / 1e6:.2f}" if value >= DOLLARS_FROM else f"{value:.2f}"
 
 
 def _cell(c):

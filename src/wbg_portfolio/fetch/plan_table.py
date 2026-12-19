@@ -12,6 +12,8 @@ import json
 import os
 import re
 
+from wbg_portfolio.shared import control_panel
+
 # The procurement vocabularies (section names, column catalogues, status, method, category,
 # language and placeholder words) are data, kept beside the code in procurement_vocab.json;
 # clean_procurement reads them from VOCAB too.
@@ -70,7 +72,7 @@ HEADER_MAX_LINES = 22    # a section's heading band is at most this many lines
 ANCHOR_WITHIN = 3        # the column heading follows a section name within this many lines
 WIDE_HEADER_GAPS = 3     # a heading line with this many column gaps proves the columns survived
 LABEL_MIN_PREFIX = 5     # characters of a column label that locate it in the heading band
-ALIGNED_FLOOR = 0.8      # share of collapsed records carrying a figure for their columns to be trusted
+ALIGNED_FLOOR = float(control_panel.require("plan_text.aligned_share"))  # share of collapsed records with a figure
 REF_CHAIN_MAX = 3        # segments of a 'REF / REF / description' chain read as references
 
 

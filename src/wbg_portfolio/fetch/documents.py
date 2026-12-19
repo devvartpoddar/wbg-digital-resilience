@@ -10,13 +10,13 @@ Resumable: a PDF already on disk is not fetched again.
 import argparse, os, re, sys, time
 import urllib.parse
 
-from wbg_portfolio.shared import http  # noqa: E402
+from wbg_portfolio.shared import control_panel, http  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
-WDS = "https://search.worldbank.org/api/v3/wds"
-WDS_PAGE = 100      # documents per page of one type for one project
+WDS = control_panel.require("fetch.documents_url")
+WDS_PAGE = int(control_panel.require("fetch.documents_page"))      # documents per page of one type for one project
 
 # The appraisal document of an investment operation, and of its additional financings.
 DOC_TYPES = ("Project Appraisal Document", "Project Paper")
@@ -48,7 +48,7 @@ MAX_REDIRECTS = 5
 PDF_TAIL = 2048
 
 
-def get(url, *, timeout=60, tries=http.FETCH_TRIES):
+def get(url, *, timeout, tries=http.FETCH_TRIES):
     """GET through http.request (the retry policy of shared/http.py), following redirects here so an http://
     Location is upgraded to https: the proxy refuses plain http and answers
     with a 403 page that would be stored as the document."""
@@ -77,7 +77,7 @@ def list_docs(project_id, doc_type):
         q = urllib.parse.urlencode({
             "format": "json", "rows": str(WDS_PAGE), "os": str(offset), "projectid": project_id,
             "docty": doc_type, "fl": "id,docty,display_title,disclosure_date,pdfurl,lang,owner"})
-        data = get(f"{WDS}?{q}", timeout=45).json()
+        data = get(f"{WDS}?{q}", timeout=control_panel.require("fetch.documents_list_timeout_seconds")).json()
         batch = [v for k, v in data.get("documents", {}).items() if k != "facets"]
         seen += len(batch)
         for val in batch:
@@ -121,7 +121,7 @@ def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
         return None, ""
     try:
         stamp = utc_stamp()
-        blob = get(doc["pdfurl"], timeout=120).content
+        blob = get(doc["pdfurl"], timeout=control_panel.require("fetch.file_timeout_seconds")).content
     except Exception as exc:
         counts["pdf_missing"] += 1
         notes.append(f"{pid}\t{doc['doc_id']}\tPDF FETCH FAILED\t{exc}")
@@ -196,8 +196,10 @@ def main():
     ap.add_argument("--projects", default="",
                     help="comma-separated project ids: fetch only these; the rest keep "
                          "what earlier runs recorded")
-    ap.add_argument("--delay", type=float, default=0.5, help="seconds between requests")
-    ap.add_argument("--workers", type=int, default=4, help="projects fetched at once")
+    ap.add_argument("--delay", type=float, default=control_panel.require("fetch.documents_delay_seconds"),
+                    help="seconds between requests")
+    ap.add_argument("--workers", type=int, default=control_panel.require("fetch.documents_workers"),
+                    help="projects fetched at once")
     args = ap.parse_args()
 
     projects = included_rows(args.cohort)

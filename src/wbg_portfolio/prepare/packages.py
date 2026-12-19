@@ -25,7 +25,7 @@ CLEAN_VERSION = "proc-clean-11"
 
 # When the text carries only the start of a component's name, that start must be at least this
 # many characters (join_keys.SAME_COMPONENT_MIN_CHARS is the floor for any match).
-SAME_COMPONENT_PARTIAL_MIN_CHARS = 15
+SAME_COMPONENT_PARTIAL_MIN_CHARS = int(control_panel.require("component.partial_name_min_chars"))
 
 # Another package's borrower reference inside a description: the parser missed a record
 # boundary and stitched the next record on.

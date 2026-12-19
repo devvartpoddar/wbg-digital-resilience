@@ -16,7 +16,7 @@ from collections import Counter
 
 from wbg_portfolio.shared.paths import data_root, file_sha256, where  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
-from wbg_portfolio.shared import long_steps  # noqa: E402
+from wbg_portfolio.shared import control_panel, long_steps  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_csv
 from wbg_portfolio.prepare.pdf_layout import SECTION_TITLE_MAX_CHARS  # noqa: E402
 from wbg_portfolio.prepare.text_rules import TOKEN, ROMAN, annex_match  # noqa: E402
@@ -37,16 +37,16 @@ REJ_COLS = ["unit_id", "doc_id", "reason", "n_chars"]
 
 # A PDF whose text layer holds fewer characters than this is a scan, not a document that can
 # be read by layout.
-PDF_MIN_CHARS = 2000
+PDF_MIN_CHARS = int(control_panel.require("paragraphs.pdf_min_chars"))
 # A unit with fewer words than this is dropped (headings and section titles aside).
-MIN_TOKENS = 5
+MIN_TOKENS = int(control_panel.require("paragraphs.min_words"))
 # Footnotes are mostly references ('ITU. 2021. Global Cybersecurity Index 2020.'), which a
 # sentence splitter can only cut into nonsense.
 SENTENCE_BLOCKS = {"narrative", "annex"}
 # What the embedding and the decision model are given: the body prose and its footnotes.
 MODEL_BLOCKS = {"narrative", "annex", "footnote"}
 # A footnote holding a link and fewer words than this is a bibliography entry.
-CITATION_MAX_WORDS = 15
+CITATION_MAX_WORDS = int(control_panel.require("paragraphs.citation_max_words"))
 # The PDF reader's own version: bump it when prepare/pdf_layout.py or prepare/text_rules.py change how a PDF
 # is read in a way their constants do not show.
 PARSER = "pdf-layout-3"

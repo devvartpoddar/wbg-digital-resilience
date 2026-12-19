@@ -16,10 +16,11 @@ import urllib.parse
 
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 from wbg_portfolio.fetch.documents import get  # noqa: E402
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.fetch.procurement import store_keeping_old
 
-PROJECTS = "https://search.worldbank.org/api/v2/projects"
+PROJECTS = control_panel.require("fetch.projects_url")
 
 # What a project is, where, when, how large, and which Global Practice leads it
 # (project_gp_info).
@@ -31,14 +32,14 @@ FIELDS = ("id", "project_name", "status", "boardapprovaldate", "approvalfy",
 
 # The interface's v3 form holds records v2 lacks and is the more current: it carries a
 # closing date revised by an extension and the commitment after cancellations.
-PROJECTS_V3 = "https://search.worldbank.org/api/v3/projects"
+PROJECTS_V3 = control_panel.require("fetch.projects_v3_url")
 V3_FIRST = ("project_name", "status", "boardapprovaldate", "closingdate", "regionname",
             "countrycode", "countryshortname")
 
 
 def _record(url, project_id):
     q = urllib.parse.urlencode({"format": "json", "id": project_id, "fl": ",".join(FIELDS)})
-    data = get(f"{url}?{q}", timeout=60).json()
+    data = get(f"{url}?{q}", timeout=control_panel.require("fetch.list_timeout_seconds")).json()
     rec = (data.get("projects") or {}).get(project_id) or {}
     return {k: rec[k] for k in FIELDS if k in rec}
 
@@ -77,7 +78,7 @@ def fetch_record(project_id):
     return merge(_record(PROJECTS, project_id), _record(PROJECTS_V3, project_id))
 
 
-def fetch(project_ids, data, delay=0.3):
+def fetch(project_ids, data, delay):
     """Fetch and store each project's record. Returns (found, missing, failed)."""
     found, missing, failed = [], [], []
     for pid in project_ids:
@@ -101,7 +102,7 @@ def main():
     ap.add_argument("--out", default=data_root())
     ap.add_argument("--projects", default="",
                     help="comma-separated project ids: fetch only these")
-    ap.add_argument("--delay", type=float, default=0.3)
+    ap.add_argument("--delay", type=float, default=control_panel.require("fetch.delay_seconds"))
     args = ap.parse_args()
 
     ids = [r["project_id"] for r in included_rows(args.cohort)]

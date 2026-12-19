@@ -43,21 +43,27 @@ FLOORS = {"floor.default": "floor_default", "floor.types": "floor_types", "asset
           "link.asset_yes": "link_asset_yes", "link.strong_yes": "package_link_min_probability",
           "band.low": "band_low", "band.context": "band_context",
           "band.second_grade": "band_second_grade", "digital.floor": "digital_floor"}
+# The models the publish names (wbg.dashboard_settings), beside the decision model the findings record:
+# {name in about()["models"]: column}.
+MODELS = {"embedding": "embedding_model", "embedding_dimensions": "embedding_dimensions", "chat": "chat_model"}
 
 
 def about(q):
     """The counts and settings the About page prints, each group read by its own statement:
     {group: {name: value}}. A statement that fails raises: a page that silently leaves a count out
     reads as a count of zero. Every count is of the projects that count (wbg.counted_projects) and
-    their documents. The thresholds are the published copy's (FLOORS); sectors is the sectoral set's
-    sectors by name."""
-    row = q(lists.sql("SELECT " + ", ".join(FLOORS.values()) + " FROM wbg.dashboard_settings"), None).iloc[0]
+    their documents. The thresholds and the embedding and chat models are the published copy's (FLOORS,
+    MODELS); the decision model is the findings' own; sectors is the sectoral set's sectors by name."""
+    row = q(lists.sql("SELECT " + ", ".join([*FLOORS.values(), *MODELS.values()]) + " FROM wbg.dashboard_settings"),
+            None).iloc[0]
     out = {"floors": {key: float(row[col]) for key, col in FLOORS.items()}}
+    named = {key: (None if pd.isna(row[col]) else row[col]) for key, col in MODELS.items()}
     out.update({g: dict(c or {}) for g, c in q(lists.sql("SELECT grp, counts FROM wbg.about_counts"), None)
                 .itertuples(index=False)})
     for name, statement in _LIVE.items():
         df = q(lists.sql(statement), None)
         out[name] = {} if df.empty else {k: (None if pd.isna(v) else v) for k, v in df.iloc[0].items()}
+    out["models"] = {**named, **out["models"]}
     g = q(f"SELECT count(*) AS graded_sentences FROM {db.STORE}.grades WHERE kind = 'measure'", None)
     out["grades"] = {"graded_sentences": int(g.iloc[0, 0])}
     out["sectors"] = q(lists.sql(_SECTORS), None)["sector"].tolist()

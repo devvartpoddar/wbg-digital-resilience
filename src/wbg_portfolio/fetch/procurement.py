@@ -18,25 +18,26 @@ from wbg_portfolio.fetch import plan_rows
 from wbg_portfolio.fetch.documents import complete_pdf, get
 from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.prepare.text_rules import fold_chars
-from wbg_portfolio.shared import files, long_steps
+from wbg_portfolio.shared import control_panel, files, long_steps
 from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.shared.dates import iso_date
 from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status
 
 
-WDS = "https://search.worldbank.org/api/v3/wds"
-NOTICES = "https://search.worldbank.org/api/v2/procnotices"
-AWARDS = "https://search.worldbank.org/api/contractdata"
+WDS = control_panel.require("fetch.documents_url")
+NOTICES = control_panel.require("fetch.notices_url")
+AWARDS = control_panel.require("fetch.awards_url")
 PLAN_DOCTY = "Procurement Plan"
-PAGE = 500          # records per page from the notices and awards interfaces
-PLAN_PAGE = 200     # documents per page from the documents interface
+PAGE = int(control_panel.require("fetch.records_page"))         # records per page, notices and awards
+PLAN_PAGE = int(control_panel.require("fetch.plans_page"))      # documents per page, plan listing
+OFFSET_CAP = int(control_panel.require("fetch.offset_cap"))     # a listing stops past this offset
 # When a fetch that failed is tried again (pipeline.bring_up_to_date: a project not fully fetched is fetched again on
 # the next day's run, or at once with --update), as a skipped item's line says it.
 FETCH_RETRY = "the project is fetched again on the next day's run, or now with --update"
 
 
-def last_page(batch, records, response, offset, cap=20000, page=PAGE):
+def last_page(batch, records, response, offset, cap=OFFSET_CAP, page=PAGE):
     """Whether a paged listing is done: its own total is reached when it gives
     one, else a page came back empty or short."""
     total = _total(response)
@@ -52,13 +53,16 @@ def _total(response):
         return None
 
 
-def fetch_pages(url, params, items, *, what, expected=(), page=PAGE, delay=0.3, timeout=90,
+def fetch_pages(url, params, items, *, what, expected=(), page=PAGE, delay=None, timeout=None,
                 log=None, source=""):
     """(records, total) of a paged listing. `params` is the query without
     paging, `items(json)` the page's records; every page is checked for HTML,
     for JSON and for the `expected` keys, and recorded in `log`. Raises
     RuntimeError when fewer records came back than the interface's own total,
-    so a truncated list is never written."""
+    so a truncated list is never written. delay and timeout not given are the panel's
+    fetch.delay_seconds and fetch.records_timeout_seconds."""
+    delay = control_panel.require("fetch.delay_seconds") if delay is None else delay
+    timeout = timeout or control_panel.require("fetch.records_timeout_seconds")
     records, offset = [], 0
     while True:
         q = urllib.parse.urlencode({"format": "json", "rows": str(page), "os": str(offset),
@@ -134,7 +138,8 @@ def list_plans(project_id, log, delay):
     recs, _ = fetch_pages(WDS, {"projectid": project_id, "docty": PLAN_DOCTY,
                                 "fl": "id,docty,display_title,disclosure_date,txturl,pdfurl,lang,projectid"},
                           _documents, what=f"plan listing {project_id}", expected=PLAN_LIST_KEYS,
-                          page=PLAN_PAGE, delay=delay, timeout=60, log=log, source="documents")
+                          page=PLAN_PAGE, delay=delay, timeout=control_panel.require("fetch.list_timeout_seconds"), log=log,
+                          source="documents")
     docs = []
     for val in recs:
         did = str(val.get("id") or "").strip()
@@ -157,7 +162,7 @@ def list_plans(project_id, log, delay):
 
 # ---------------------------------------------------------------- main stages
 
-def collect_plans(projects, data, log, refresh, delay, workers=6, previous=None,
+def collect_plans(projects, data, log, refresh, delay, workers, previous=None,
                   referenced=None):
     """List every project's plans, download the renditions, then parse them."""
     previous = previous or {}
@@ -256,7 +261,7 @@ def _fetch_plan_pdf(path, url, refresh, delay):
     HTML page with status 200, a cut connection truncates."""
     if os.path.exists(path) and not refresh:
         return "", False
-    blob = get(url, timeout=180).content
+    blob = get(url, timeout=control_panel.require("fetch.plan_pdf_timeout_seconds")).content
     if not complete_pdf(blob):
         raise RuntimeError(f"plan PDF {os.path.basename(path)}: not a whole PDF "
                            f"({len(blob)} bytes), not stored")
@@ -399,7 +404,7 @@ def _fetch_plan_file(path, url, refresh, delay):
         with open(path, "rb") as fh:
             return fh.read(), ""
     stamp = utc_stamp()
-    blob = get(url, timeout=120).content
+    blob = get(url, timeout=control_panel.require("fetch.file_timeout_seconds")).content
     refuse_page(blob, f"plan rendition {os.path.basename(path)}")
     store_keeping_old(path, blob)
     time.sleep(delay)
@@ -719,8 +724,8 @@ def main():
     ap.add_argument("--projects", default="",
                     help="comma-separated project ids: fetch only these; the other "
                          "projects' rows are kept from the earlier run")
-    ap.add_argument("--delay", type=float, default=0.3)
-    ap.add_argument("--workers", type=int, default=6,
+    ap.add_argument("--delay", type=float, default=control_panel.require("fetch.delay_seconds"))
+    ap.add_argument("--workers", type=int, default=control_panel.require("fetch.plan_workers"),
                     help="concurrent plan rendition downloads")
     ap.add_argument("--refresh", action="store_true",
                     help="re-download even where a raw file exists")

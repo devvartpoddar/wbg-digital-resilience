@@ -17,3 +17,9 @@ def test_utc_stamp_is_the_one_written_format(monkeypatch):
     import re
     from wbg_portfolio.shared.dates import utc_stamp
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", utc_stamp())
+
+
+def test_utc_stamp_writes_a_given_reading_in_the_same_format():
+    from wbg_portfolio.shared.dates import utc_stamp
+    assert utc_stamp(0) == "1970-01-01T00:00:00Z"
+    assert utc_stamp(1767171900.7) == "2025-12-31T09:05:00Z"

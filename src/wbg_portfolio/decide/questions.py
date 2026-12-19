@@ -16,9 +16,9 @@ from wbg_portfolio.shared.paths import REPO as ROOT, where
 
 
 ASSETS = "assets"
-MODEL = "typesafe/jev-1.13-20260917"
-ALIASES = ("typesafe/jev-1.13",)
-PRICE_PER_MTOK = 0.042          # US$ per million input tokens, for estimates only
+MODEL = control_panel.require("first.model")
+ALIASES = tuple(a for a in str(control_panel.require("first.model_aliases")).split("|") if a)
+PRICE_PER_MTOK = float(control_panel.require("first.price_in_per_mtok"))     # for estimates only
 SENTENCE = "the sentence from a World Bank project appraisal document in the 'sentence' field"
 PACKAGE = "the procurement package in the 'package' field"
 SENTENCE_FIELD = "the sentence in the 'sentence' field"     # the digital and asset questions' plain subject

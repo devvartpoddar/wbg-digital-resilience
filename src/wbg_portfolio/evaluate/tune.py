@@ -24,9 +24,9 @@ from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.paths import where
 
-BOOT = 500                  # bootstrap replicates
-MIN_PER_MEASURE = 30        # holdout items a measure needs for its own figures
-BALANCED_POINTS = 0.03      # the balanced point may give up this much lenient precision
+BOOT = int(control_panel.require("evaluation.bootstrap"))                       # bootstrap replicates
+MIN_PER_MEASURE = int(control_panel.require("evaluation.min_per_measure"))      # holdout items for own figures
+BALANCED_POINTS = float(control_panel.require("evaluation.balanced_points"))    # lenient precision given up
 NA = float("nan")
 THRESHOLDS = [round(0.30 + 0.05 * i, 2) for i in range(14)]          # 0.30 .. 0.95
 

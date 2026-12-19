@@ -21,7 +21,6 @@ state, so which items share a request depends on the items alone and not on
 the order runs were made in (issue #80).
 """
 import json
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
@@ -36,10 +35,10 @@ from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.paths import where
 
-BATCH = int(os.environ.get("WBG_ASK_BATCH") or control_panel.require("ask.batch_items"))
+BATCH = int(control_panel.require("ask.batch_items"))
 BATCH_MAX_CHARS = int(control_panel.require("ask.batch_max_chars"))
 MAX_REQUEST_CHARS = int(control_panel.require("ask.max_request_chars"))
-WORKERS = 10
+WORKERS = int(control_panel.require("ask.workers"))
 REFUSED = []                    # (stage, item, qid) the provider refused and the run skipped, this process
 HOW = ("Items i01, i02, ... are each one record. Field 'q <id>' states a question in full. "
        "Each short question '<id> on i..' asks question <id> about that item alone, reading "
@@ -326,7 +325,7 @@ def split(response, b):
 
 # ----------------------------------------------------------------- ask
 
-ASK_CHUNK = 40000        # items worked on at a time: the keys and request bodies of one chunk are held, not of all
+ASK_CHUNK = int(control_panel.require("ask.chunk_items"))        # items worked on at a time: the keys and request bodies of one chunk are held, not of all
 
 
 def ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, workers=WORKERS,
@@ -420,7 +419,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
             """One request. Its complete answers are stored and committed at once (and its cost counts
             once) whatever the rest of the response holds; an incomplete answer is a failure of that
             question alone, asked again next run."""
-            response = openrouter.post("/alpha/decisions", b, api_key)
+            response = openrouter.post("/alpha/decisions", b, api_key, timeout=control_panel.require("first.timeout_seconds"))
             answers, bad = split(response, b)
             cost = call_cost(response.get("usage"), Q.PRICE_PER_MTOK, upper_bound=request_estimate(b))
             served = response.get("model", "")

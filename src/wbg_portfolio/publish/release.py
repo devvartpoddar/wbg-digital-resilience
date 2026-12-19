@@ -26,11 +26,12 @@ Writes data/releases/<id>/manifest.json,
   PYTHONPATH=src python3 -m wbg_portfolio.publish.release --status   the current release, the code it was made
                                     with, and whether that code is current
 """
-import argparse, csv, glob, hashlib, json, os, re, subprocess, sys, time
+import argparse, csv, glob, hashlib, json, os, re, subprocess, sys
 
 from wbg_portfolio.shared.paths import REPO as ROOT
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared import control_panel, labels  # noqa: E402
+from wbg_portfolio.shared.dates import utc_stamp  # noqa: E402
 
 # The tables a release covers: everything a reader or Postgres sees.
 TABLES = [
@@ -149,7 +150,7 @@ def cut(data, log=print):
             any(r["release_id"] == m["release_id"] for r in releases(data)):
         log(f"release {m['release_id']}: unchanged")
         return m["release_id"]
-    m["created_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    m["created_at"] = utc_stamp()
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "manifest.json.part"), "w", encoding="utf-8") as fh:
         json.dump(m, fh, indent=1, sort_keys=True)

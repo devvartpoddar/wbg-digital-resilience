@@ -45,7 +45,7 @@ def type_winners(probs):
     return win if multiple else win[:1]
 
 
-MAX_UNITS = 400
+MAX_UNITS = int(control_panel.require("types.propose_max_sentences"))   # sentences one type proposal reads
 PROPOSE_PROMPT = """You are helping an analyst sort sentences from World Bank project appraisal documents.
 Every sentence below was judged to commit the project to the measure "{name}", defined as: {definition}
 

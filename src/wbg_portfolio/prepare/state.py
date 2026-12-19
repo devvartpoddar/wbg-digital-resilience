@@ -3,8 +3,9 @@
 A stage runs again when its code, the files it reads or the files it wrote differ from when
 it last ran; a project is fetched once, and its record again when it is old enough.
 The pipeline (src/wbg_portfolio/pipeline.py) runs the stages; this file only says which."""
-import datetime, glob, hashlib, json, os
+import datetime, glob, hashlib, json, os, re
 
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import PACKAGE, cohort_path, data_root, where
 
@@ -47,6 +48,19 @@ def _library_versions():
         return "pdfplumber=unknown"
 
 
+SETTING_READ = re.compile(rb"""control_panel\.(?:require|flag)\(\s*["']([a-z_]+\.[a-z_.]+)["']""")
+
+
+def settings_read(code):
+    """'setting=value' for every panel line the stage's code files read, so a changed setting runs
+    the stage again as a changed line of its code would."""
+    names = set()
+    for name in code:
+        with open(os.path.join(PACKAGE, name), "rb") as fh:
+            names |= {m.decode() for m in SETTING_READ.findall(fh.read())}
+    return [f"{k}={control_panel.require(k)}" for k in sorted(names)]
+
+
 def fingerprint(data, code, inputs):
     """SHA-256 over the stage's code and the bytes of its input files. A PDF
     matched by a pattern is fingerprinted by name and size, which is enough:
@@ -57,10 +71,8 @@ def fingerprint(data, code, inputs):
     for name in code:
         with open(os.path.join(PACKAGE, name), "rb") as fh:
             h.update(name.encode() + fh.read())
-    if "prepare/plan_pdf.py" in code:
-        # The one setting that decides what this stage reads: switching it on reads the plans left out.
-        from wbg_portfolio.shared import control_panel
-        h.update(f"plan_pdf.read_new={control_panel.flag('plan_pdf.read_new')}".encode())
+    for line in settings_read(code):
+        h.update(line.encode())
     for spec in inputs:
         # ("cohort",) is the hand-kept cohort file, outside the data folder.
         path = cohort_path() if spec == ("cohort",) else where(data, *spec)
@@ -161,7 +173,7 @@ def stale_stages(data=None):
     return out
 
 
-PROJECT_REFRESH_DAYS = 7
+PROJECT_REFRESH_DAYS = control_panel.require("fetch.project_refresh_days")
 
 
 def record_due(pid, fetched_on, today, data, _status={}):

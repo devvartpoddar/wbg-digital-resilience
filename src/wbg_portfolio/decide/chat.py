@@ -50,11 +50,12 @@ from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 
 PATH = "/v1/chat/completions"
-EMPTY_TRIES = 3          # requests an empty reply (HTTP 200, no content) is tried in one run
+EMPTY_TRIES = int(control_panel.require("second.empty_tries"))   # requests an empty reply (HTTP 200, no content) is tried in one run
 # The request of a generative answer (types.generate: type proposals, a scratch expansion): a reply is a
 # JSON list of up to eight types with definitions and examples, far longer than a grade, so it has its own
 # size and is never cut at second.max_tokens; reasoning off, as for the short forms.
-GENERATE_REQUEST = {"max_tokens": 4000, "reasoning": False}
+GENERATE_REQUEST = {"max_tokens": int(control_panel.require("second.generate_max_tokens")),
+                    "reasoning": control_panel.flag("second.generate_reasoning")}
 
 
 def model():
@@ -302,7 +303,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
             try:
                 for _ in range(EMPTY_TRIES):
                     try:
-                        r = openrouter.post(PATH, body, api_key, timeout=120)
+                        r = openrouter.post(PATH, body, api_key, timeout=control_panel.require("second.timeout_seconds"))
                     except http.Refused as exc:
                         exc.items = [key]
                         raise

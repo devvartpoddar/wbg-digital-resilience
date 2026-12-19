@@ -30,7 +30,7 @@ import re
 from array import array
 from collections import Counter, defaultdict
 
-from wbg_portfolio.shared import files
+from wbg_portfolio.shared import control_panel, files
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import asset_map
 from wbg_portfolio.decide import links
@@ -43,11 +43,11 @@ from wbg_portfolio.evaluate.draws import uniform
 from wbg_portfolio.shared.paths import where
 
 KINDS = ("measure", "package_measure", "link", "asset")
-TUNING = 0.6                 # share of the sample in the tuning set; the rest is the holdout set
-PROJECT_CAP = 0.04           # most of a kind's expected count one project may hold
-MEASURE_MIN = 25             # fewest expected measure pairs a measure should have
-TYPES_ASKED = 300            # kept measure pairs of the sample also asked the measure's types, in expectation
-PARAGRAPH_CHARS = 4000       # most of a paragraph a grader is shown, centred on the sentence
+TUNING = float(control_panel.require("evaluation.tuning_share"))         # the rest is the holdout set
+PROJECT_CAP = float(control_panel.require("evaluation.project_cap"))     # of a kind's expected count
+MEASURE_MIN = int(control_panel.require("evaluation.measure_min"))       # expected measure pairs a measure should have
+TYPES_ASKED = int(control_panel.require("evaluation.types_asked"))       # kept pairs also asked the types, expected
+PARAGRAPH_CHARS = int(control_panel.require("evaluation.paragraph_chars"))  # of a paragraph a grader is shown
 UNKNOWN_TARGET = 5           # a region with no target of its own (never empty: no unit has pi 0)
 
 TARGETS = {

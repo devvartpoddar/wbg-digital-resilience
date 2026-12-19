@@ -16,12 +16,10 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 "src"))
 
-os.environ.setdefault("WBG_ASK_BATCH", "0")
-
 STARTING = {"posterior.on": "true", "floor.default": "0.5", "floor.types": "0.5",
             "asset.floor": "0.3", "asset.decay": "0.4",
             "asset.multiple": "true", "link.asset_yes": "0.5", "floor.ask": "0.99",
-            "asset.ask_floor": "0.3"}
+            "asset.ask_floor": "0.3", "ask.batch_items": "0"}
 # The tests read inputs/config/control_panel.csv with these starting values pinned on top.
 
 

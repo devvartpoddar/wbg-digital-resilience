@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from wbg_portfolio.shared import db, labels, selection
 from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared import openrouter
+from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.shared.spend import close_window, open_window
 from wbg_portfolio.shared.paths import PACKAGE, REPO, data_root, where
 from wbg_portfolio.prepare import state
@@ -252,9 +253,7 @@ def stage_times(data, started, timings, ended_early=False):
     stage records what ran before it, so the file always says what happened."""
     path = where(data, "reports", "run_stages.jsonl")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    row = {"started": datetime.datetime.fromtimestamp(started, datetime.timezone.utc)
-                        .strftime("%Y-%m-%dT%H:%M:%SZ"),
-           "ended": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    row = {"started": utc_stamp(started), "ended": utc_stamp(),
            "seconds": {s: round(t, 1) for s, t in timings},
            "ended_early": ended_early}
     with open(path, "a", encoding="utf-8") as fh:

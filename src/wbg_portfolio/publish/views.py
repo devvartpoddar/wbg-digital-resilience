@@ -3,7 +3,6 @@ import glob, hashlib, os, re
 
 from wbg_portfolio.publish import postgres, schema as S
 from wbg_portfolio.shared import db
-from wbg_portfolio.shared import join_keys
 from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import REPO as ROOT
 
@@ -44,8 +43,7 @@ def _placeholders():
     return {"{{cancelled_statuses}}": _cancelled_sql(),
             "{{stage_of_status}}": _stage_sql(),
             "{{still_ahead_statuses}}": ", ".join(_lit(x) for x in STILL_AHEAD),
-            "{{link_levels}}": ", ".join(_lit(x) for x in links.LINK_LEVELS),
-            "{{same_component_min_chars}}": str(int(join_keys.SAME_COMPONENT_MIN_CHARS))}
+            "{{link_levels}}": ", ".join(_lit(x) for x in links.LINK_LEVELS)}
 
 
 # ---------------------------------------------------------------- the views

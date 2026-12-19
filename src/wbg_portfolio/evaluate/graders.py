@@ -11,11 +11,10 @@ stop and a restart never pay twice, an unreadable reply is tried again the house
 and never counted as a grade. The questions are the trial ruler's (questions.grader_*): a measure item is
 two requests, the 0-3 grade alone in the ruler's exact wording (kind measure) and the digital and
 general-aim questions (kind measure_extra), whose answers are read together. The request is the
-trial's too (GRADER_REQUEST: replies of up to 1,500 tokens, the model's own reasoning left as it is), so the
-grades read like the trial's.
+trial's too (GRADER_REQUEST: replies of up to evaluation.grader_max_tokens tokens, the model's own reasoning
+left as it is when evaluation.grader_reasoning is true), so the grades read like the trial's.
 
-The grader models are a command-line option (default GRADERS): adding them to the control panel would mean
-editing a file people keep.
+The grader models are the panel's evaluation.graders; --graders asks others for one run.
 """
 import os
 from collections import Counter, defaultdict
@@ -30,10 +29,11 @@ from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate import sample
 from wbg_portfolio.evaluate.draws import uniform
 
-GRADERS = ("openai/gpt-5.6-luna", "openai/gpt-5.4-mini", "anthropic/claude-haiku-5.5")
-GRADER_REQUEST = {"max_tokens": 1500, "reasoning": True}
-PILOT = 30                  # items a grader with no measured price is asked first, to measure it
-PRICED = 10                 # stored answers a grader needs for a measured price
+GRADERS = tuple(g for g in str(control_panel.require("evaluation.graders")).split("|") if g)
+GRADER_REQUEST = {"max_tokens": int(control_panel.require("evaluation.grader_max_tokens")),
+                  "reasoning": control_panel.flag("evaluation.grader_reasoning")}
+PILOT = int(control_panel.require("evaluation.grader_pilot_items"))      # asked first of a grader with no measured price
+PRICED = int(control_panel.require("evaluation.grader_priced_answers"))  # stored answers a grader needs for a measured price
 ITEM_KINDS = ("measure", "measure_extra", "types", "package_measure", "link", "asset")
 
 
@@ -133,7 +133,7 @@ def _ask(conn, its, mdl, *, api_key, dry_run, workers, log, price, seed):
                     workers=workers, log=log, mdl=mdl, request=GRADER_REQUEST, price=price)
 
 
-def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, workers=10, log=print):
+def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, workers=chat.asker.WORKERS, log=print):
     """Ask every grader about every item of the sample the store lacks. Prints the estimate first (items x
     graders x measured price) and refuses to start when it passes what --max-spend leaves. Returns True
     when every request went through (run again to resume otherwise)."""
