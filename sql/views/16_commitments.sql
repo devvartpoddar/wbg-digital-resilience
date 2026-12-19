@@ -114,14 +114,16 @@ COMMENT ON VIEW wbg.commitment_package_status IS
 -- Near-identical wording across projects: word-for-word equality is rare,
 -- while the operations of one programme print one climate section with
 -- small edits. So each committed unit's text
--- is cut into runs of six words (lower case, letters and digits only), and
--- another project counts when its committed units hold at least half of the
--- unit's runs (dashboard_settings.near_copy_share). Both sides are the
+-- is cut into runs of text.shingle_words words (lower case, ASCII letters and digits only), and
+-- another project counts when its committed units hold at least the share dashboard.near_copy_share
+-- of the unit's runs (dashboard_settings.near_copy_share). Both sides are the
 -- commitments' own sentences (wbg.commitment_units: kept, in a project that
 -- counts), so a copy is counted on the same base as the commitments.
 -- Materialised: computed once per load, not per card.
--- The wording rule (runs of text.shingle_words words, lower case, letters and digits only) is defined in
--- Python, src/wbg_portfolio/search/units.py (template_share); this SQL must follow it.
+-- The run length is the one of Python's template_share (src/wbg_portfolio/search/units.py), but the word
+-- rule is not the same: here words are split on anything but a-z and 0-9, so digits and one-letter words
+-- stay and an accented letter ends a word; units.py keeps letters of any language, drops digits and one-letter
+-- words and counts the lead-in text. The two counts agree on plain English text only (docs/method/postgres.md).
 DROP MATERIALIZED VIEW IF EXISTS wbg.unit_wording_overlap CASCADE;
 CREATE MATERIALIZED VIEW wbg.unit_wording_overlap AS
 WITH u AS (
@@ -156,7 +158,7 @@ LEFT JOIN shared s ON s.unit_id = n.unit_id AND s.project_id = n.project_id
 GROUP BY n.unit_id, n.project_id, n.runs, ds.near_copy_share;
 CREATE INDEX ON wbg.unit_wording_overlap (unit_id, project_id);
 COMMENT ON MATERIALIZED VIEW wbg.unit_wording_overlap IS
-  'For each kept unit of a commitment and its project (wbg.commitment_units): how many other projects that count hold a kept unit sharing at least half of its six-word runs (near-identical wording, small edits allowed). Rebuilt on every load.';
+  'For each kept unit of a commitment and its project (wbg.commitment_units): how many other projects that count hold a kept unit sharing at least the share dashboard.near_copy_share of its runs of text.shingle_words words (near-identical wording, small edits allowed; words are a-z and 0-9 only, so not the word rule of search_units.template_wording_share). Rebuilt on every load.';
 
 -- A commitment dropped by a later restructuring: only where a later paper's
 -- restructuring table marks the component the sentence sits under "Marked
@@ -303,7 +305,7 @@ LEFT JOIN LATERAL (
   WHERE ps.commitment_id = b.commitment_id
 ) p ON true;
 COMMENT ON VIEW wbg.commitment_summary IS
-  'One row per commitment that counts on the dashboards (wbg.commitments, the commitment rule: one project, one measure, one instrument and one key; commitment_key asset_type (asset_id, subtype_id), type (type_id) or paragraph (a bucket of sentences with nothing else to group them by; paragraph_id)), held up by its kept sentences (dashboard_settings says which count). best_link_level is the best level of its package links (strong, type_and_component, type, component, asset). sentences counts distinct wordings, so word-for-word copies across documents collapse (wbg.commitments.sentences counts distinct units); strongest_p is the highest posterior probability; first_seen_date the earliest disclosure date; same_wording_projects the most other projects whose committed sentences hold at least half of one of its sentences'' six-word runs (near-identical wording); dropped_by_restructuring is true when a later paper marks the component of every sentence with a known component for deletion, NULL when none has a known component; asset_in_asset_map whether a sentence of the project names this asset in the asset map (wbg.project_assets). status is the first of its linked packages'' statuses in package_status_order, or No package found, and next_date the soonest of their next dates; both are worked out on the day of the read (the rest is stored at publish in wbg.commitment_base). A commitment in an appraisal document is design intent, not delivery; nothing here is causal; the pipeline misses real commitments. Three candidate values, none chosen: project_commitment_usd_m is the project''s total commitment from the projects interface (see wbg.projects: its two forms can disagree), repeated on every row; component_cost_usd_m is the cost of the components the sentences sit under, all funding sources, NULL when no sentence sits under a known component or one of them has no cost; linked_package_estimate_usd sums the plan estimates of the linked packages that give one (linked_packages_with_estimate of linked_packages). asset_from: sentence if any sentence names its asset itself, else second_look if the chat model named one for a sentence, else paragraph, else none.';
+  'One row per commitment that counts on the dashboards (wbg.commitments, the commitment rule: one project, one measure, one instrument and one key; commitment_key asset_type (asset_id, subtype_id), type (type_id) or paragraph (a bucket of sentences with nothing else to group them by; paragraph_id)), held up by its kept sentences (dashboard_settings says which count). best_link_level is the best level of its package links (strong, type_and_component, type, component, asset). sentences counts distinct wordings, so word-for-word copies across documents collapse (wbg.commitments.sentences counts distinct units); strongest_p is the highest posterior probability; first_seen_date the earliest disclosure date; same_wording_projects the most other projects whose committed sentences hold at least the share dashboard.near_copy_share of one of its sentences'' runs of text.shingle_words words (near-identical wording; see unit_wording_overlap for the word rule); dropped_by_restructuring is true when a later paper marks the component of every sentence with a known component for deletion, NULL when none has a known component; asset_in_asset_map whether a sentence of the project names this asset in the asset map (wbg.project_assets). status is the first of its linked packages'' statuses in package_status_order, or No package found, and next_date the soonest of their next dates; both are worked out on the day of the read (the rest is stored at publish in wbg.commitment_base). A commitment in an appraisal document is design intent, not delivery; nothing here is causal; the pipeline misses real commitments. Three candidate values, none chosen: project_commitment_usd_m is the project''s total commitment from the projects interface (see wbg.projects: its two forms can disagree), repeated on every row; component_cost_usd_m is the cost of the components the sentences sit under, all funding sources, NULL when no sentence sits under a known component or one of them has no cost; linked_package_estimate_usd sums the plan estimates of the linked packages that give one (linked_packages_with_estimate of linked_packages). asset_from: sentence if any sentence names its asset itself, else second_look if the chat model named one for a sentence, else paragraph, else none.';
 
 -- The commitment's sentences, one row per distinct wording (the strongest
 -- unit printing it).

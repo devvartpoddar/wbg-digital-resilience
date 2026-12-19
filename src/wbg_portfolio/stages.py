@@ -8,7 +8,7 @@ from wbg_portfolio.decide import funnel, second_look
 from wbg_portfolio.decide import links
 from wbg_portfolio.decide import types
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 
 
 def fetch(this):
@@ -87,7 +87,7 @@ def publish(this):
         print("  postgres: not written: a run over named projects would replace the "
               "cohort's rows (set WBG_PUBLISH_SCOPED=1 for a scratch database)")
     else:
-        tables.publish(this.conn, this.data, corpus=this.corpus)
+        decision_tables.publish(this.conn, this.data, corpus=this.corpus)
     return True
 
 

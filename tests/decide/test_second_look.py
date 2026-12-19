@@ -6,7 +6,7 @@ import pytest
 
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import asset_map
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
 from wbg_portfolio.publish import corpus_tables
@@ -151,7 +151,7 @@ def test_the_levels_and_kinds_reach_unit_assets(pg, corpus, fake_chat, fake_mode
     second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     rows = {(u, a): (st, lvl, p) for u, a, st, lvl, p in db.rows(
         pg, f"SELECT unit_id, asset_id, subtype_id, asset_level, probability FROM {db.SCHEMA}.unit_assets "
             f"WHERE asset_id <> ''")}

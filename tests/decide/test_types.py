@@ -14,7 +14,7 @@ from wbg_portfolio.decide import chat, kept
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import asset_map
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.spend import CapReached
@@ -134,11 +134,11 @@ def test_a_placement_is_published_beside_the_types_and_counts_only_when_switched
     c = ready(pg, corpus, loop)
     assert types.place_types(pg, corpus, c, "cra", api_key="k", **QUIET) is not None
     ua = asset_map.unit_assets(c, asset_map.asset_map(pg, c), asset_map.asset_second_looks(pg))
-    rows = [r for r in tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
+    rows = [r for r in decision_tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
     assert rows and all(r["type_placed"] == "OTH.drills" and r["types_yes"] == "" for r in rows)
     live = control_panel.settings
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "types.place_use": True})
-    rows = [r for r in tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
+    rows = [r for r in decision_tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
     assert all(r["types_yes"] == "OTH.drills" and r["best_type"] == "OTH.drills" for r in rows)
 
 

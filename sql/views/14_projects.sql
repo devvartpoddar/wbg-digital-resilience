@@ -34,7 +34,6 @@ COMMENT ON VIEW wbg.project_info IS
 -- are kept; components and counts never add them twice
 -- (project_components reads one document; commitments collapse copied
 -- wording).
-DROP VIEW IF EXISTS wbg.documents_distinct CASCADE;
 DROP VIEW IF EXISTS wbg.project_documents CASCADE;
 CREATE VIEW wbg.project_documents AS
 WITH d AS (

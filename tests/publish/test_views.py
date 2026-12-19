@@ -127,7 +127,7 @@ def test_the_overlap_views_count_on_the_commitments_base(plain):
 
 RETIRED = ("notices_with_package", "awards_with_package", "latest_plan_packages", "paragraph_project_links",
            "paragraph_grades_with_text", "search_paragraphs_with_text", "package_assets_in_context",
-           "commitment_evidence", "commitment_package_links_in_context")
+           "commitment_evidence", "commitment_package_links_in_context", "documents_distinct")
 
 
 def test_a_store_holding_a_retired_view_loses_it_at_publish(plain):

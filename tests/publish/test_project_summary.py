@@ -143,3 +143,7 @@ def test_summary_says_where_each_project_stands(store, cohort, pg):
 def test_a_shared_document_belongs_to_each_of_its_projects(store, cohort):
     sel = selection.select(project="P000002", path=cohort)
     assert [d["doc_id"] for d in project_summary.cleaned_tables(sel, data=store)["documents"]] == ["D2"]
+
+
+def test_the_summary_counts_the_packages_and_contracts_that_have_no_amount():
+    assert project_summary._blank([{"a": "5"}, {"a": ""}, {"a": "n/a"}, {"a": "0"}], "a") == 2

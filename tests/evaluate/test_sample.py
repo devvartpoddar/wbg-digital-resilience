@@ -28,7 +28,7 @@ def _publish(pg, data):
     from wbg_portfolio.shared import db
     from wbg_portfolio.shared import labels
     from wbg_portfolio.publish import postgres
-    from wbg_portfolio.publish import tables
+    from wbg_portfolio.publish import decision_tables
     lab = labels.LABEL_DIRS[0]
     with open(os.path.join(lab, "assets_patterns.csv"), "w", encoding="utf-8") as fh:
         fh.write("asset_id,pattern_id,pattern,flags,active\nfiber,backbone_01,\\broads?\\b,IGNORECASE,true\n")
@@ -59,12 +59,12 @@ def _publish(pg, data):
                     "commitment_key": "asset_type", "asset_id": "towers", "subtype_id": "mast", "sentences": 1}]
     members = [{"commitment_id": "c1", "project_id": "P1", "label_set": "cra", "unit_id": uids[0]}]
     with pg.transaction():
-        tables.prepare(pg)
-        postgres.load_rows(pg, "measure_findings", tables.FINDING_COLS, mf, "t")
-        postgres.load_rows(pg, "unit_assets", tables.UNIT_ASSET_COLS, ua, "t")
-        postgres.load_rows(pg, "commitment_package_links", tables.STRENGTH_COLS, links, "t")
-        postgres.load_rows(pg, "commitments", tables.COMMITMENT_COLS, commitments, "t")
-        postgres.load_rows(pg, "commitment_members", tables.MEMBER_COLS, members, "t")
+        decision_tables.prepare(pg)
+        postgres.load_rows(pg, "measure_findings", decision_tables.FINDING_COLS, mf, "t")
+        postgres.load_rows(pg, "unit_assets", decision_tables.UNIT_ASSET_COLS, ua, "t")
+        postgres.load_rows(pg, "commitment_package_links", decision_tables.STRENGTH_COLS, links, "t")
+        postgres.load_rows(pg, "commitments", decision_tables.COMMITMENT_COLS, commitments, "t")
+        postgres.load_rows(pg, "commitment_members", decision_tables.MEMBER_COLS, members, "t")
         for kind, lset, lid, item, score, answer in (
                 ("package_measure", "cra", "cra", "P1-2", 0.8, {}),
                 ("package_asset_subtype", "assets", "towers", "P1-1", 1, {"labels": ["mast"]}),

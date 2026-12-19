@@ -301,13 +301,13 @@ def fit_and_report(conn, data, corpus=None, names=None, log=print, grid=False):
                                     "sheet": "evaluation" if des == "eval" else "training", "graded_units": len(rs),
                                     "precision": p, "recall": r, "evaluated_at": utc_stamp(),
                                     "report_path": "data/reports/evaluate.md", "scope": "measure"})
-    from wbg_portfolio.publish import tables
+    from wbg_portfolio.publish import decision_tables
     if measures_failed:
         # Replacing with nothing would delete the published figures: keep them, and say so.
         log("evaluate: the measure evaluation failed (see the report); measure_quality is left as it was")
     else:
         with conn.transaction():
-            tables.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
+            decision_tables.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
         conn.commit()
     out = where(data, "reports", "evaluate.md")
     os.makedirs(os.path.dirname(out), exist_ok=True)

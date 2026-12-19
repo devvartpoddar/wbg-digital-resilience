@@ -5,23 +5,26 @@ components, packages, notices, awards), the derived search_units,
 paragraph_projects and search_paragraphs, the sentence vectors and the
 release row are loaded here, each replaced whole inside one transaction and
 skipped when its source checksum is unchanged. The decision tables are
-created empty when missing so every view builds (src/wbg_portfolio/publish/tables.py),
+created empty when missing so every view builds (src/wbg_portfolio/publish/decision_tables.py),
 then the views are built (src/wbg_portfolio/publish/views.py).
 
   PYTHONPATH=src python3 -m wbg_portfolio.publish.corpus_tables [--force]"""
 import argparse, csv, os, sys, time
 
-from wbg_portfolio.publish import postgres, tables, views
+from wbg_portfolio.publish import postgres, decision_tables, project_summary, views
 from wbg_portfolio.shared import db, labels
 from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import PACKAGE, data_root, where
 
 
-# (table, path under data/)
-CORPUS = [("projects", "projects/projects.csv"), ("documents", "raw/documents.csv"),
-          ("paragraphs", "appraisal/paragraphs.csv"), ("components", "appraisal/components.csv"),
-          ("packages", "procurement/packages.csv"), ("notices", "procurement/notices.csv"),
-          ("awards", "procurement/awards.csv")]
+def corpus_sources(data):
+    """[(table, path of its CSV)], where shared/paths.LAYOUT keeps each."""
+    return [("projects", where(data, "projects")), ("documents", where(data, "documents")),
+            ("paragraphs", where(data, "appraisal", "paragraphs.csv")),
+            ("components", where(data, "appraisal", "components.csv")),
+            ("packages", where(data, "procurement", "packages.csv")),
+            ("notices", where(data, "procurement", "notices.csv")),
+            ("awards", where(data, "procurement", "awards.csv"))]
 
 
 ROLLUP_COLS = ["label_set", "run", "label_id", "paragraph_id", "doc_id", "project_ids",
@@ -53,8 +56,7 @@ def _component_rows(rows):
                                              r["number"], r.get("name_key") or name_key(r["name"])]))
 
 
-def load_corpus_table(conn, data, table, rel):
-    path = os.path.join(data, rel)
+def load_corpus_table(conn, data, table, path):
     with open(path, newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
         cols = list(reader.fieldnames or [])
@@ -66,9 +68,7 @@ def load_corpus_table(conn, data, table, rel):
         elif table == "documents":
             # A document belongs to the operations its parts belong to (the same
             # reading as project_summary.cleaned_tables): its listing, unless its data sheet names another.
-            parts = where(data, "appraisal", "document_parts.csv")
-            if os.path.exists(parts):
-                rows = _document_rows(parts, reader)
+            rows = _document_rows(project_summary.document_owners(data), reader)
         return postgres.load_rows(conn, table, cols, rows, corpus_sha(data, table, path))
 
 
@@ -77,18 +77,12 @@ def corpus_sha(data, table, path):
     parts that say which operations each belongs to."""
     sha = file_sha256(path)
     parts = where(data, "appraisal", "document_parts.csv")
-    if table == "documents" and os.path.exists(parts):
+    if table == "documents" and os.path.exists(parts):        # absent: the load that follows stops on it
         sha += ":" + file_sha256(parts)
     return sha
 
 
-def _document_rows(parts_path, reader):
-    owners = {}
-    with open(parts_path, newline="", encoding="utf-8") as fh:
-        for r in csv.DictReader(fh):
-            for p in (r.get("project_ids") or "").split("|"):
-                if p and p not in owners.setdefault(r["doc_id"], []):
-                    owners[r["doc_id"]].append(p)
+def _document_rows(owners, reader):
     for r in reader:
         if owners.get(r["doc_id"]):
             r = dict(r, project_ids="|".join(sorted(owners[r["doc_id"]])))
@@ -127,8 +121,14 @@ def search_unit_rows(data):
                    "lead_in": t[int(u["lead_in_start"]):int(u["lead_in_end"])] if u["lead_in_start"] else "",
                    "left_out_reason": u["left_out"], "copy_of_unit_id": u["copy_of"],
                    "text": t[int(u["char_start"]):int(u["char_end"])]}
-    code = file_sha256(os.path.join(PACKAGE, "search", "units.py"))
-    return file_sha256(paras) + file_sha256(sents) + code[:12] + ",".join(SEARCH_UNIT_COLS), rows()
+    # What the table depends on, as search.units.search_units' own cache key does: the files and the
+    # code that shape a unit and the panel values it reads (a change to any reloads the table).
+    parts = [file_sha256(f) if os.path.exists(f) else "-" for f in (
+        paras, sents, where(data, "appraisal", "components.csv"),
+        *(os.path.join(PACKAGE, *p) for p in (("search", "units.py"), ("prepare", "sentences.py"),
+                                              ("shared", "join_keys.py"), ("shared", "files.py"))))]
+    panel = f"shingle={units.TEMPLATE_SHINGLE},min_projects={units.TEMPLATE_MIN_PROJECTS},min_words={units.MIN_WORDS}"
+    return "".join(p[:12] for p in parts) + panel + ",".join(SEARCH_UNIT_COLS), rows()
 
 
 def search_rollup(data):
@@ -185,6 +185,14 @@ def load_vectors(conn, data, force):
 
 # ---------------------------------------------------------------- main
 
+def _refuse_stale(conn, table, source):
+    """Stop when a table that was loaded from a source has lost it: the views would be rebuilt over a table
+    that reads as current. A store that never held the table (or holds it created empty) goes on."""
+    if postgres.last_sha(conn, table) not in (None, "empty"):
+        raise SystemExit(f"load: {table} was loaded from {source}, now missing; restore it "
+                         "(or run the stage that writes it), then load again")
+
+
 def load(conn, data, *, force=False, log=print):
     """The corpus tables, the derived tables, the vectors, the release row and
     the views, in one transaction."""
@@ -200,6 +208,7 @@ def load(conn, data, *, force=False, log=print):
                 postgres.load_rows(conn, table, cols, [], "empty", **kw)
                 log(f"  {table:<20} no source yet: created empty")
             else:
+                _refuse_stale(conn, table, "its source files")
                 log(f"  {table:<20} skipped: no source")
         elif not force and postgres.last_sha(conn, table) == sha:
             log(f"  {table:<20} unchanged")
@@ -210,16 +219,16 @@ def load(conn, data, *, force=False, log=print):
     m = release.manifest(data)
     release_id = release.cut(data, m=m)
     with postgres.transaction(conn):
-        tables.prepare(conn)
-        for table, rel in CORPUS:
-            path = os.path.join(data, rel)
+        decision_tables.prepare(conn)
+        for table, path in corpus_sources(data):
             if not os.path.exists(path):
-                log(f"  {table:<20} skipped: {rel} not found")
+                _refuse_stale(conn, table, path)
+                log(f"  {table:<20} skipped: {path} not found")
             elif not force and postgres.last_sha(conn, table) == corpus_sha(data, table, path):
                 log(f"  {table:<20} unchanged")
             else:
                 t0 = time.time()
-                n, bad = load_corpus_table(conn, data, table, rel)
+                n, bad = load_corpus_table(conn, data, table, path)
                 postgres.refuse_unparseable(table, bad)
                 log(f"  {table:<20} {n:>8} rows  ({time.time() - t0:.0f}s)")
         sha, rows = paragraph_projects(data)

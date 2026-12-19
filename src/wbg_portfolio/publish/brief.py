@@ -32,7 +32,7 @@ def _rows(conn, sql):
         return []
 
 
-def brief(data=None):
+def brief():
     lines = []
     try:
         conn = db.connect()

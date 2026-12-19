@@ -1,13 +1,14 @@
 """The work behind the commands that are not a stage or a check: what cli.py calls once it has read
 the arguments. They print what the store holds, publish it, or run one file of the pipeline."""
 from wbg_portfolio import stage_processes
-from wbg_portfolio.publish import brief, project_summary, release, tables
+from wbg_portfolio.publish import brief, project_summary, release, decision_tables
 from wbg_portfolio.shared import db
 
 LIST_COLUMNS = ["project_id", "country_code", "region", "approval_fy", "status", "closing_date",
                 "practice", "unit_code"]
 SUMMARY_COLUMNS = ["project_id", "country_code", "status", "closing_date", "latest_plan_date",
-                   "packages", "coming_up_packages", "coming_up_estimated_usd", "overdue_packages",
+                   "packages", "coming_up_packages", "coming_up_estimated_usd", "coming_up_without_estimate",
+                   "overdue_packages",
                    "still_ahead_packages", "next_date", "open_notices", "contracts_signed"]
 
 
@@ -33,14 +34,14 @@ def summary(sel, data):
 def status(data):
     """One screen: the code and data release, what the store holds and what was spent."""
     print("\n".join(release.status(data)))
-    print("\n".join(brief.brief(data)))
+    print("\n".join(brief.brief()))
 
 
 def publish(data):
     """Every decision table read again from the scores, then the views."""
     with db.connect() as conn:
         db.ensure(conn)
-        tables.publish(conn, data)
+        decision_tables.publish(conn, data)
 
 
 def record_release(data):

@@ -4,7 +4,7 @@ import types
 
 
 from wbg_portfolio import stage_processes, stages
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 
 
 class _Run:
@@ -46,7 +46,7 @@ def test_the_search_stage_searches_the_assets_and_every_measure_and_fails_if_one
 
 def test_a_run_over_named_projects_writes_nothing_to_postgres_unless_the_scratch_switch_is_set(monkeypatch, capsys):
     written = []
-    monkeypatch.setattr(tables, "publish", lambda conn, data, corpus: written.append(data))
+    monkeypatch.setattr(decision_tables, "publish", lambda conn, data, corpus: written.append(data))
     monkeypatch.delenv("WBG_PUBLISH_SCOPED", raising=False)
     assert stages.publish(_Run(projects=["P1"])) is True
     assert written == [] and "not written" in capsys.readouterr().out
@@ -57,7 +57,7 @@ def test_a_run_over_named_projects_writes_nothing_to_postgres_unless_the_scratch
 
 def test_a_whole_cohort_run_publishes_and_a_dry_run_does_not(monkeypatch):
     written = []
-    monkeypatch.setattr(tables, "publish", lambda conn, data, corpus: written.append(data))
+    monkeypatch.setattr(decision_tables, "publish", lambda conn, data, corpus: written.append(data))
     monkeypatch.delenv("WBG_PUBLISH_SCOPED", raising=False)
     assert stages.publish(_Run(dry=True)) is True and written == []
     stages.publish(_Run())
