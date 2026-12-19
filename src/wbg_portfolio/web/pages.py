@@ -125,14 +125,8 @@ def package_frame(*, stage=None, project=None):
     serves), with their link strength and date; of one stage ('Coming up') or one project when asked.
     lists.packages_detail reads a family by membership. The cohort is the projects base() counts: the same
     test as the reader's, and a project with a linked package always has a document read."""
-    pk = store.packages_of(chosen(), instrument())
-    if cohort_value():
-        pk = pk[pk["project_id"].isin(base()["project_id"])]
-    if stage:
-        pk = pk[pk["stage"] == stage]
-    if project:
-        pk = pk[pk["project_id"] == project]
-    return pk
+    cohort = base()["project_id"] if cohort_value() else None
+    return filters.package_rows(store.packages_of(chosen(), instrument()), cohort, stage=stage, project=project)
 
 
 @reactive.calc
@@ -170,22 +164,16 @@ def lens_frame(lens=None, value=None):
     last lens's value (the moment after the lens changes) this waits, so no
     output draws an empty state and then its real one a moment later: a
     chart replaced while it is still being set up never appears."""
-    df = frame()
     lens, value = lens or input.lens(), value if value is not None else input.pick()
-    out = df[df[format.LENS_COLUMN[lens]] == value] if value else df.iloc[0:0]
+    out = filters.lens_rows(frame(), lens, value)
     req(len(out) > 0)
     return out
 
 
 def lens_base(lens=None, value=None):
-    """The projects a share inside a lens is taken of: a country's projects
-    (with or without a commitment); for an asset or a measure, the projects
-    that have it, so a type's share is of the measure's projects."""
-    b = base()
+    """The projects a share inside a lens is taken of (filters.lens_projects)."""
     lens, value = lens or input.lens(), value if value is not None else input.pick()
-    if lens in ("country", "project"):
-        return b[b[format.LENS_COLUMN[lens]] == value]
-    return b[b["project_id"].isin(lens_frame(lens, value)["project_id"])]
+    return filters.lens_projects(base(), lens_frame(lens, value) if lens in ("asset", "measure") else None, lens, value)
 
 
 narrow_window = reactive.value(False)     # the visitor's window is a phone's: below display.NARROW pixels

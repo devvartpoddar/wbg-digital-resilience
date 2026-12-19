@@ -41,7 +41,7 @@ _COMMITMENT_DOWNLOAD = [
     ("asset_type_name", "subtype_name", "The main asset's type, name."),
     ("second_asset_name", "asset2_name", "A second asset its sentences name, if any."),
     ("second_asset_type_name", "subtype2_name", "The second asset's type."),
-    ("type_ids", "type_ids", "The types of the commitment's sentences (ids, joined with ';'); empty when none. An id starting OTH. is a type the chat model proposed from sentences no listed type reaches; it is used as soon as it is stored, and no person approves it first."),
+    ("type_ids", "type_ids", "The types of the commitment's sentences (ids, joined with '; '); empty when none. An id starting OTH. is a type the chat model proposed from sentences no listed type reaches; it is used as soon as it is stored, and no person approves it first."),
     ("type_names", "type_names", "The same types by name."),
     ("has_proposed_type", "has_proposed_type", "True when one of the types is a proposed OTH. type."),
     ("component_number", "component_number", "The project component its sentences sit under, as the document numbers it."),
@@ -78,7 +78,7 @@ _SENTENCE_DOWNLOAD = [
     ("component_name", "component_name", "That component's name."),
     ("asset_name", "asset_name", "The sentence's own best asset."),
     ("asset_type_name", "subtype_name", "That asset's type."),
-    ("type_ids", "type_ids", "The sentence's types (ids, joined with ';')."),
+    ("type_ids", "type_ids", "The sentence's types (ids, joined with '; ')."),
     ("type_names", "type_names", "The sentence's types by name."),
     ("score_first", "score_first", "The decision model's probability that the sentence is graded 2 or 3 (the project may finance it, or explicitly does), asked alone. Grade 2 counts: a kept sentence is planned or committed."),
     ("score_context", "score_context", "The same with the paragraph beside the sentence; empty unless asked."),
@@ -117,11 +117,11 @@ _PACKAGE_DOWNLOAD = [
     ("link_level", "link_level", "The best level of its links: strong, type_and_component, type, component or asset (same asset only)."),
     ("cancelled", "is_cancelled", "True when the plan status is Canceled or Terminated (the same rule as the Cancelled stage)."),
     ("generic", "is_generic", "True when the description is about running the project (project management, audit, vehicles, office furniture, workshops, per diem, accounting, salaries) and names no digital thing (an information system, software, a data centre, SCADA, a platform, a network and the like). A flag, never a cut."),
-    ("measures_named", "measure_names", "The measures its strong links name (joined with ';')."),
-    ("measures_linked", "linked_measure_names", "Every measure it is linked to, by naming it or by a shared asset (joined with ';')."),
-    ("asset_names", "asset_names", "The assets the package is for, best first (joined with ';')."),
-    ("asset_type_ids", "asset_type_ids", "Their types (joined with ';')."),
-    ("commitments", "commitment_labels", "The commitments it serves (joined with ';')."),
+    ("measures_named", "measure_names", "The measures its strong links name (joined with '; ')."),
+    ("measures_linked", "linked_measure_names", "Every measure it is linked to, by naming it or by a shared asset (joined with '; ')."),
+    ("asset_names", "asset_names", "The assets the package is for, best first (joined with '; ')."),
+    ("asset_type_ids", "asset_type_ids", "Their types (joined with '; ')."),
+    ("commitments", "commitment_labels", "The commitments it serves (joined with '; ')."),
     ("commitments_served", "n_commitments", "How many commitments it serves."),
 ]
 _PROJECT_FACTS = [
@@ -214,7 +214,7 @@ def download(q, level, family=None, *, cohort=None, **filters):
     """A frame to hand to a person as a sheet: fixed, plainly named columns for each level
     (filters choose rows, never columns). level is one of 'project_flags', 'project', 'commitment',
     'sentence', 'package'; family and the filters are those of commitment_detail() (for 'package', of
-    packages_detail()). Columns: DOWNLOAD_COLUMNS[level] (project_flags: the project columns
+    packages_detail()). Columns: the level's own list above (project_flags: the project columns
     project_id, project_name, country_name, country_code, region, approval_fiscal_year, then one
     1/0 column per measure of the family, named by the measure's id, 1 where the project has at
     least one commitment of that measure within the filters). The meaning of every column and the
@@ -243,13 +243,6 @@ def download(q, level, family=None, *, cohort=None, **filters):
     out = src[[s for _, s, _ in spec]].copy()
     out.columns = [c for c, _, _ in spec]
     return out.reset_index(drop=True)
-
-
-DOWNLOAD_COLUMNS = {
-    "project_flags": [c for c, _ in _PROJECT_FACTS],       # then one column per measure
-    "project": [c for c, _ in _PROJECT_COLUMNS],
-    **{k: [c for c, _, _ in v] for k, v in _DOWNLOAD_SPEC.items()},
-}
 
 
 def download_notes(q, level, family=None, filters=None):

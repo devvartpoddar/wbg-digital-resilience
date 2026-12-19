@@ -255,9 +255,9 @@ def figure(n: dict) -> str:
           f"Is the sentence about a digital technology? Asked with its paragraph beside it. Kept at {dig} or more.",
           "DECISION MODEL")
     # No stage tests a sentence kept by two measures against each other; the box says so until one does.
-    f.box(BX, 1100, BW, 120, "mod", "C5", "Resolve overlaps",
+    f.box(BX, 1100, BW, 120, "rule", "C5", "Resolve overlaps",
           "No step removes a sentence kept by two measures of one family: it stays under both. The limits "
-          "below give how many.", "DECISION MODEL")
+          "below give how many.")
     f.box(BX, 1254, BW, 92, "mod", "C6", "Assign types",
           f"Each sentence takes every type of its measure it fits at {f_type} or more.", "DECISION MODEL")
     kept = _n(g("measures", "kept"), "sentences")
@@ -467,7 +467,7 @@ and C3: to shortlist sentences by cosine similarity to a definition's search phr
 those already graded 2 or 3. It takes no decision.</p></div>
 <div class="model"><div class="role">Classification</div><h4>Decision model</h4><code>{html.escape(str(decision))}</code>
 <p>Reads one item and one question and returns a probability for each permitted answer. Used in C2, in the second look
-and the digital question (C4), in C5, C6, C8 and O2: wherever the pipeline grades or tests.</p></div>
+and the digital question (C4), in C6, C8 and O2: wherever the pipeline grades or tests.</p></div>
 <div class="model"><div class="role">Second look and types</div><h4>Chat model</h4><code>{html.escape(str(chat))}</code>
 <p>Grades every sentence from {band_low} up on the same 0 to 3 scale, gives a second opinion on a sentence's and a
 package's asset, and proposes further types for sentences that fit none (C7). A proposed type is used as soon as it
@@ -498,8 +498,7 @@ and most commitments have no linked package. Treat a link as a lead.</p>
 <p class="next"><b>Next:</b> revise the link question and grade a larger sample.</p></li>
 <li><h4>Types are incomplete</h4><p>A grader assigns types the method does not find, so many commitments show no
 type.</p></li>
-<li><h4>No check yet on sentences under many measures</h4><p>{_overlap(n.get("overlap") or {})} Most are summary
-statements. They are counted under each measure.</p>
+<li><h4>No check yet on sentences under many measures</h4><p>{_overlap(n.get("overlap") or {})} They are counted under each measure.</p>
 <p class="next"><b>Next:</b> grade these and set a rule.</p></li>
 <li><h4>Documents record intent</h4><p>A commitment is what a document states the project will or may do. Neither a
 commitment nor a completed contract is evidence of delivery. French, Spanish and Portuguese text is classified against
