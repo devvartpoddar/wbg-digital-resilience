@@ -7,6 +7,7 @@ home, named in LAYOUT; scripts ask where(data, name).
 """
 import os
 import subprocess
+import sys
 
 from wbg_portfolio.shared import files
 
@@ -20,7 +21,10 @@ def main_checkout(repo=REPO):
         out = subprocess.run(
             ["git", "-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"],
             capture_output=True, text=True, timeout=10, check=True).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        if os.path.isfile(os.path.join(repo, ".git")):      # a linked worktree: its own data/ would be thrown away
+            sys.exit(f"paths: git could not name the main checkout of the worktree {repo} ({type(exc).__name__}); "
+                     f"fix git (is it installed? does the folder's owner match you?) or set WBG_DATA")
         return repo
     if not out or os.path.basename(out) != ".git":
         return repo

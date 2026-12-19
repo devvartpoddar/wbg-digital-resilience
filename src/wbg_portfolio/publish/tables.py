@@ -15,6 +15,7 @@ from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.publish import postgres, schema as S, views
 from wbg_portfolio.shared import control_panel, db, labels
+from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import where
 
@@ -114,7 +115,7 @@ def subtype_rows():
     return [{"asset_id": r["asset_id"].strip(), "subtype_id": r["subtype_id"].strip(),
              "subtype_name": " ".join(r["subtype_name"].split()),
              "definition": " ".join(r["definition"].split()), "active": labels.is_active(r),
-             "version": (r.get("version") or "").strip()} for r in labels.rows(path)]
+             "version": (r.get("version") or "").strip()} for r in read_csv(path)]
 
 
 def flag_rows():
@@ -136,7 +137,7 @@ def type_rows(data):
                         "merged_from": "|".join(t["merged_from"])})
         path = where(data, "types", f"{name}_oth_types.csv")
         if os.path.exists(path):
-            for t in labels.rows(path):
+            for t in read_csv(path):
                 if (t["label_id"], t["type_id"]) not in seen:
                     out.append({"label_set": name, "label_id": t["label_id"], "type_id": t["type_id"],
                                 "type_name": t["type_name"], "definition": t["definition"], "merged_from": ""})
@@ -157,7 +158,7 @@ def definition_rows():
             if not os.path.exists(path):
                 continue
             sha = file_sha256(path)
-            for r in labels.rows(path):
+            for r in read_csv(path):
                 lid = r[next(c for c in r if c.endswith("_id") and c not in cols)].strip()
                 out.append({"label_set": name, "label_id": lid, cols[0]: r[cols[0]].strip(),
                             cols[1]: r[cols[1]], "active": str(labels.is_active(r)).lower(),
@@ -167,7 +168,7 @@ def definition_rows():
             path = os.path.join(questions.ROOT, "analysis", "labels", "scale.csv")
         if os.path.exists(path):
             sha = file_sha256(path)
-            grades = sorted(labels.rows(path), key=lambda r: int(r["grade"]))
+            grades = sorted(read_csv(path), key=lambda r: int(r["grade"]))
             for lid, r in lab.items():
                 for g in grades:
                     scale.append({"label_set": name, "label_id": lid, "grade": g["grade"],

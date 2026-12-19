@@ -12,6 +12,7 @@ the paragraph beside the sentence sends corpus.Corpus.context_state under CONTEX
 import csv, hashlib, json, os
 
 from wbg_portfolio.shared import control_panel, labels
+from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import REPO as ROOT, where
 
 
@@ -399,7 +400,7 @@ def oth_types(name, data=None):
     """The OTH types the gap step proposed for a measure (data/types/<set>_oth_types.csv), [] when none."""
     from wbg_portfolio.shared.paths import data_root
     path = where(data or data_root(), "types", f"{name}_oth_types.csv")
-    return labels.rows(path) if os.path.exists(path) else []
+    return read_csv(path)
 
 
 def oth_type_questions(name, data=None):
