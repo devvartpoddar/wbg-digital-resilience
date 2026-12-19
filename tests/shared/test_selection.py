@@ -1,10 +1,11 @@
 """Selecting projects (shared/selection.py): the cohort's included rows, the filters, the names, and the
 fields the cohort leaves blank that the projects table fills. Invented cohort and tables throughout."""
-import csv
 import os
 import pytest
 
 from wbg_portfolio.shared import selection
+
+from fixtures import write_table
 
 
 COHORT = [
@@ -22,18 +23,10 @@ COHORT = [
 ]
 
 
-def _write(path, rows):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
-
-
 @pytest.fixture
 def cohort(tmp_path):
     path = str(tmp_path / "cohort.csv")
-    _write(path, COHORT)
+    write_table(path, COHORT)
     return path
 
 
@@ -74,7 +67,7 @@ def test_a_selection_is_named_for_its_filters(cohort):
 def store(tmp_path):
     """A data folder holding only the projects table the filters read."""
     data = str(tmp_path / "data")
-    _write(os.path.join(data, "projects", "projects.csv"), [
+    write_table(os.path.join(data, "projects", "projects.csv"), [
         {"project_id": "P000001", "project_name": "Radio masts", "status": "Active",
          "closing_date": "2028-06-30", "practice": "Digital Development",
          "practice_code": "DDT", "managing_unit": "Digital Dev - West (IDD02)",

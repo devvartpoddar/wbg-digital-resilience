@@ -9,7 +9,7 @@ import pandas as pd
 import demo_seed
 
 from wbg_portfolio import cli
-from wbg_portfolio.shared import db
+from wbg_portfolio.shared import control_panel, db, files
 from wbg_portfolio.shared import openrouter
 from wbg_portfolio.search import score
 from wbg_portfolio.decide import funnel
@@ -110,6 +110,35 @@ def wide_corpus(corpus, fake_model, monkeypatch):
     numpy.save(os.path.join(folder, "scores.npy"), scores)
     monkeypatch.setattr(openrouter, "key", lambda required=False: "k")
     return corpus
+
+
+def pin(monkeypatch, **kw):
+    """Settings of the control panel set for one test, the others as the test panel has them."""
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), **kw})
+
+
+def plan_lines(*blocks):
+    """The lines of a plan rendition from blocks of text, as the plan reader takes them."""
+    return "\n".join(blocks).split("\n")
+
+
+PLAN_HEADER = """GOODS
+Activity Reference No. /
+Description
+Loan / Credit N o.
+Component Review Type Method
+Market Approac h
+Estimated Am ount (US$)
+Actual Amount
+(US$)
+Process St atus
+Planned Actual Planned Actual"""
+
+
+def write_table(path, rows):
+    """A CSV table from dict rows, its columns the first row's keys: the one writer the tests use."""
+    files.write_csv(path, list(rows[0]), rows)
 
 
 def publish_demo(pg, seed=5, n_projects=12, log=lambda *_: None):

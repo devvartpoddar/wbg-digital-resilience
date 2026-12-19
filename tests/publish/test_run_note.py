@@ -11,7 +11,7 @@ from wbg_portfolio.publish import run_note
 from wbg_portfolio.publish.run_note import fold_spend
 from wbg_portfolio.shared import db
 
-import demo_seed
+from fixtures import publish_demo
 
 
 # the step names the wbg_v2 full run wrote to wbg_store.spend
@@ -80,7 +80,7 @@ def test_spend_under_a_step_outside_the_table_is_still_shown():
 
 
 def test_the_note_quotes_the_sheet_the_measure_page_quotes(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
+    publish_demo(pg)
     s = db.SCHEMA
     sets = [r[0] for r in db.rows(pg, f"SELECT DISTINCT label_set FROM {s}.measure_summary ORDER BY 1")][:2]
     for sheet, p in (("evaluation", 0.7), ("holdout", 0.9)):

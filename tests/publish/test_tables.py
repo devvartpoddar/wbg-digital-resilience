@@ -5,15 +5,6 @@ import pytest
 from wbg_portfolio.shared import db
 from wbg_portfolio.publish import tables
 
-import demo_seed
-
-
-@pytest.fixture
-def demo(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
-
 
 def _row(label_set, sheet, precision):
     r = {c: "" for c in tables.QUALITY_COLS}

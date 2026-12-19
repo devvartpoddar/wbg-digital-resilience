@@ -7,7 +7,7 @@ import pytest
 from wbg_portfolio.shared import db
 from wbg_portfolio.publish import views
 
-import demo_seed
+from fixtures import publish_demo
 
 
 STAND_IN = """
@@ -40,8 +40,7 @@ def demo(pg, monkeypatch):
         return finish(conn, log=log)
     monkeypatch.setattr(views, "finish", with_vectors)
     logged = []
-    demo_seed.publish(pg, demo_seed.Demo(seed=3, n_projects=14).build().finish_tables(), log=logged.append)
-    pg.commit()
+    publish_demo(pg, 3, 14, log=logged.append)           # not the shared `demo`: views.finish is patched above to add vectors
     assert not any("skipped (no sentence_vectors" in line for line in logged)
     return pg
 
@@ -74,9 +73,7 @@ def test_has_same_commitment_is_true_for_a_project_with_the_same_key(demo):
 
 @pytest.fixture
 def plain(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
+    return publish_demo(pg)
 
 
 def test_the_lists_written_once_in_python_are_the_views_functions(plain):

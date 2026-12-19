@@ -1,6 +1,7 @@
 """CODEMAP.md is true: every source file is in it, the folders import one way, and an exception
-is listed there with its reason and nowhere else. The tests mirror the source: a test file is
-named after the source file it tests, or sits in tests/end_to_end/."""
+is listed there with its reason and nowhere else. The tests mirror the source both ways: a test file is
+named after the source file it tests, or sits in tests/end_to_end/; and a source file has its test file,
+unless the table NO_MIRROR says why not."""
 import ast
 import os
 import re
@@ -110,3 +111,38 @@ def test_a_test_file_is_named_after_the_source_file_it_tests():
                 stray.append(f"{folder}/{n}")
     assert not stray
     assert CROSSING not in folders()
+
+
+# Source files with no test file of their own, each with the reason. A file is here only when it holds no
+# promise a unit test can hold; the four of web/ need shiny and the applications' kit, which the pipeline's
+# environment lacks, so a test of them could not run where this suite runs.
+NO_MIRROR = {
+    "web/display.py": "constants only (row limits, widths, colours): nothing to run; every page that reads one shows it",
+    "web/look.py": "the dashboard's CSS and script as text: checked by the pages' own run in a browser, not by a unit",
+    "web/pages.py": "pure layout, a Shiny Express file that renders at top level: checked by the pages' own run; "
+                    "what is not layout is in packages.py, charts.py, side_panel.py, downloads.py, filters.py (tested)",
+    "web/heads.py": "page pieces built with shiny and kit (no test can run where the pipeline's tests run); "
+                    "their counts come from reader/counts.py (tests/reader/test_counts.py) and web/format.py (tested)",
+}
+
+
+def mirror_of(src):
+    """The test files that may mirror a source file: tests/<folder>/test_<file>.py, or at the top
+    tests/test_<file>.py or tests/end_to_end/test_<file>.py."""
+    folder, _, file = src.rpartition("/")
+    if folder:
+        return [f"{folder}/test_{file}"]
+    return [f"test_{file}", f"{CROSSING}/test_{file}"]
+
+
+def test_a_source_file_has_its_test_file_or_a_reason_in_the_table():
+    missing = sorted(src for src in sources() if src not in NO_MIRROR
+                     and not any(os.path.exists(os.path.join(TESTS, m)) for m in mirror_of(src)))
+    assert not missing, f"no test file for {missing}: write tests/<folder>/test_<file>.py or list it in NO_MIRROR"
+
+
+def test_a_file_in_the_table_of_files_without_a_test_exists_has_no_test_and_has_a_reason():
+    known = set(sources())
+    assert sorted(set(NO_MIRROR) - known) == []
+    assert sorted(src for src in NO_MIRROR if any(os.path.exists(os.path.join(TESTS, m)) for m in mirror_of(src))) == []
+    assert all(len(why) > 20 for why in NO_MIRROR.values())

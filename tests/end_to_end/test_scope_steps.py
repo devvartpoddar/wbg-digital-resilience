@@ -7,7 +7,7 @@ import json
 import shutil
 import numpy
 
-from wbg_portfolio.shared import db
+from wbg_portfolio.shared import db, files
 from wbg_portfolio.search import embed
 from wbg_portfolio.search import score
 
@@ -26,18 +26,12 @@ def _second_project(corpus):
     for r in rows:
         if r["paragraph_id"] == "D:p00002":
             r["project_ids"] = "P2"
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
+    files.write_csv(path, list(rows[0]), rows)
     path = f"{corpus}/procurement/packages.csv"
     with open(path, newline="", encoding="utf-8") as fh:
         pk = list(csv.DictReader(fh))
     pk.append(dict(pk[0], package_id="P2-1", project_id="P2", description=OTHER[2], description_clean=OTHER[2]))
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(pk[0]), lineterminator="\n")
-        w.writeheader()
-        w.writerows(pk)
+    files.write_csv(path, list(pk[0]), pk)
     for name in ("cra", "assets"):                          # the search runs read the index they were made on
         folder, _ = score.run_folder(name, corpus)
         if folder != before[name]:

@@ -9,6 +9,7 @@ from wbg_portfolio.decide import scores
 from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.evaluate import graders as G
 from wbg_portfolio.evaluate import sample, tune
+from wbg_portfolio.shared import files
 
 
 def _reply(prompt):
@@ -148,10 +149,7 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     assert len(got) == 3 and all(r["grade"] == "" for r in got)
     assert all("grade" not in r["paragraph"] for r in got)
     got[0]["grade"], got[1]["grade"], got[1]["digital"] = "0", "3", "yes"
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=G.AGREEMENT_COLS)
-        w.writeheader()
-        w.writerows(got)
+    files.write_csv(path, G.AGREEMENT_COLS, got)
     res = G.read_agreement_sheet(pg, data, 1, path, log=lambda *_: None)
     assert res["items"] == 2
     for x in res["graders"].values():

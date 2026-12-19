@@ -3,15 +3,12 @@ import pytest
 
 from wbg_portfolio.reader import downloads, lists
 
-import demo_seed
-from fixtures import query
+from fixtures import publish_demo, query
 
 
 @pytest.fixture
 def demo(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=3, n_projects=14).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return query(pg)
+    return query(publish_demo(pg, 3, 14))
 
 
 def test_downloads_have_fixed_columns_whatever_the_filters(demo):

@@ -41,3 +41,22 @@ def test_write_atomic_takes_bytes_or_text(tmp_path):
 def test_the_checksum_of_text_and_bytes_agree_and_none_is_empty():
     assert files.sha_text("abc") == files.sha_text(b"abc")
     assert files.sha_text(None) == files.sha_text("")
+
+
+def test_a_write_stopped_part_way_leaves_the_old_file_and_no_temporary(tmp_path, monkeypatch):
+    path = tmp_path / "t.csv"
+    files.write_csv(str(path), ["a"], [{"a": "1"}])
+
+    def killed(*a):
+        raise KeyboardInterrupt("killed here")
+    monkeypatch.setattr(os, "replace", killed)
+    with pytest.raises(KeyboardInterrupt):
+        files.write_csv(str(path), ["a"], [{"a": "2"}])
+    with pytest.raises(KeyboardInterrupt):
+        files.write_atomic(str(path), "a\n3\n")
+    assert path.read_text() == "a\n1\n"
+    assert os.listdir(tmp_path) == ["t.csv"]
+
+
+# ------------------------------------------------------------ the appraisal PDFs
+

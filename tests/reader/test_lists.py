@@ -11,8 +11,7 @@ from wbg_portfolio.reader import downloads
 from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
 
-import demo_seed
-from fixtures import query, published_query
+from fixtures import publish_demo, published_query, query
 
 
 def test_stage_names():
@@ -41,9 +40,7 @@ def test_package_date_says_which_date():
 
 @pytest.fixture
 def demo(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=3, n_projects=14).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return query(pg)
+    return query(publish_demo(pg, 3, 14))
 
 
 COMMITMENT_COLUMNS = [
@@ -248,10 +245,8 @@ def test_the_stage_order_and_the_words_the_app_shows_are_the_readers(demo):
 
 
 @pytest.fixture
-def demo_pg(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
+def demo_pg(pg):          # `demo` above is the seed-3 reader query; this is the shared seed-5 dataset
+    return publish_demo(pg)
 
 
 @pytest.mark.parametrize("instrument", ["investment", "policy"])

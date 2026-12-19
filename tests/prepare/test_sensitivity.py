@@ -1,7 +1,7 @@
 """The sensitivity report's fast checks (src/wbg_portfolio/prepare/sensitivity.py) on an invented store."""
-import csv
 
 from wbg_portfolio.prepare import sensitivity
+from wbg_portfolio.shared import files
 from wbg_portfolio.prepare.paragraphs import PARA_COLS
 
 
@@ -28,10 +28,7 @@ def _store(tmp_path):
                    section_path=path, char_start=start, char_end=pos,
                    for_model="true" if block == "narrative" else "false")
         rows.append(row)
-    with open(data / "appraisal" / "paragraphs.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=PARA_COLS)
-        w.writeheader()
-        w.writerows(rows)
+    files.write_csv(str(data / "appraisal" / "paragraphs.csv"), PARA_COLS, rows)
     return str(data)
 
 

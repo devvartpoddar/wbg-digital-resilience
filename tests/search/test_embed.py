@@ -13,7 +13,7 @@ import time
 import numpy
 import pytest
 
-from wbg_portfolio.shared import http, openrouter
+from wbg_portfolio.shared import files, http, openrouter
 from wbg_portfolio.shared.spend import CapReached
 from wbg_portfolio.search import embed as E
 
@@ -94,19 +94,13 @@ def build_corpus(root, docs=DOCS):
               "doc_id": r["doc_id"], "ordinal": 1, "char_start": r["char_start"],
               "char_end": r["char_end"], "n_tokens": r["n_tokens"],
               "text_sha256": r["text_sha256"]} for r in rows]
-    with open(os.path.join(data, "appraisal", "paragraphs.csv"), "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=[
-            "paragraph_id", "doc_id", "project_ids", "ordinal", "section_path",
-            "section_title", "block", "char_start", "char_end", "n_tokens",
-            "text_sha256", "for_model"], lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
-    with open(os.path.join(data, "appraisal", "sentences.csv"), "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(sents[0]), lineterminator="\n")
-        w.writeheader()
-        w.writerows(sents)
-    with open(os.path.join(data, "appraisal", "components.csv"), "w", newline="", encoding="utf-8") as fh:
-        csv.writer(fh, lineterminator="\n").writerow(["doc_id", "source", "level", "number", "name_key"])
+    files.write_csv(os.path.join(data, "appraisal", "paragraphs.csv"), [
+        "paragraph_id", "doc_id", "project_ids", "ordinal", "section_path",
+        "section_title", "block", "char_start", "char_end", "n_tokens",
+        "text_sha256", "for_model"], rows)
+    files.write_csv(os.path.join(data, "appraisal", "sentences.csv"), list(sents[0]), sents)
+    files.write_csv(os.path.join(data, "appraisal", "components.csv"),
+                    ["doc_id", "source", "level", "number", "name_key"], [])
     return data
 
 
@@ -559,8 +553,8 @@ def test_the_credential_never_reaches_disk(corpus, monkeypatch):
     data = os.path.join(str(corpus), "data")
     run(corpus, Stub(), monkeypatch)
     checked = []
-    for dirpath, _d, files in os.walk(data):
-        for name in files:
+    for dirpath, _d, names in os.walk(data):
+        for name in names:
             if name.endswith(".f32") or name.endswith(".npy"):
                 continue
             body = open(os.path.join(dirpath, name), encoding="utf-8", errors="ignore").read()
@@ -579,10 +573,7 @@ def test_only_paragraphs_marked_for_the_model_give_units(tmp_path, monkeypatch):
         rows = list(csv.DictReader(fh))
     for i, r in enumerate(rows):
         r["for_model"] = "false" if i == 0 else "true"
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
+    files.write_csv(path, list(rows[0]), rows)
     run(tmp_path, Stub(), monkeypatch)
     ids = {r["unit_id"] for r in read_index(data)}
     assert rows[0]["paragraph_id"] + ":s001" not in ids

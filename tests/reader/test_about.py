@@ -6,15 +6,7 @@ from wbg_portfolio.publish import views
 from wbg_portfolio.reader import about
 from wbg_portfolio.shared import control_panel, db
 
-import demo_seed
 from fixtures import query
-
-
-@pytest.fixture
-def demo(pg):
-    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
-    pg.commit()
-    return pg
 
 
 def _same(a, b):

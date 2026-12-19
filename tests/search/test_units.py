@@ -2,29 +2,20 @@
 
 template_scores against a plain count: a unit's share is the part of its word runs that
 enough other projects print."""
-import csv
 import os
 import random
 
 import pytest
 
 from wbg_portfolio.search import units
+from wbg_portfolio.shared import files
 from wbg_portfolio.prepare.paragraphs import PARA_COLS, SENT_COLS
-
-
-def _write(path, cols, rows):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=cols)
-        w.writeheader()
-        for r in rows:
-            w.writerow({c: r.get(c, "") for c in cols})
 
 
 def test_units_are_model_sentences_and_whole_footnotes_with_their_context(tmp_path):
     data = str(tmp_path)
     ap = os.path.join(data, "appraisal")
-    _write(os.path.join(ap, "paragraphs.csv"), PARA_COLS, [
+    files.write_csv(os.path.join(ap, "paragraphs.csv"), PARA_COLS, [
         {"paragraph_id": "D:p00001", "doc_id": "D", "project_ids": "P1", "block": "narrative",
          "for_model": "true", "component_number": "2", "char_start": 0, "char_end": 40},
         {"paragraph_id": "D:p00002", "doc_id": "D", "project_ids": "P1", "block": "footnote",
@@ -32,12 +23,12 @@ def test_units_are_model_sentences_and_whole_footnotes_with_their_context(tmp_pa
          "text_sha256": "f"},
         {"paragraph_id": "D:p00003", "doc_id": "D", "project_ids": "P1", "block": "table",
          "for_model": "false", "char_start": 61, "char_end": 70}])
-    _write(os.path.join(ap, "sentences.csv"), SENT_COLS, [
+    files.write_csv(os.path.join(ap, "sentences.csv"), SENT_COLS, [
         {"sentence_id": "D:p00001:s001", "paragraph_id": "D:p00001", "doc_id": "D",
          "char_start": 0, "char_end": 20, "n_tokens": 4, "text_sha256": "a"},
         {"sentence_id": "D:p00003:s001", "paragraph_id": "D:p00003", "doc_id": "D",
          "char_start": 61, "char_end": 70, "n_tokens": 2, "text_sha256": "b"}])
-    _write(os.path.join(ap, "components.csv"), ["doc_id", "source", "level", "number",
+    files.write_csv(os.path.join(ap, "components.csv"), ["doc_id", "source", "level", "number",
                                                 "name_key"], [
         {"doc_id": "D", "source": "heading", "level": "component", "number": "2",
          "name_key": "masts"},
@@ -98,10 +89,10 @@ def test_a_repeated_text_is_searched_once_and_its_copies_are_named(tmp_path):
     for d in ("A", "B"):
         with open(os.path.join(ap, "text", f"{d}.txt"), "w") as fh:
             fh.write(line)
-    _write(os.path.join(ap, "paragraphs.csv"), PARA_COLS, [
+    files.write_csv(os.path.join(ap, "paragraphs.csv"), PARA_COLS, [
         {"paragraph_id": f"{d}:p00001", "doc_id": d, "project_ids": "P1", "block": "narrative",
          "for_model": "true", "char_start": 0, "char_end": len(line)} for d in ("A", "B")])
-    _write(os.path.join(ap, "sentences.csv"), SENT_COLS, [
+    files.write_csv(os.path.join(ap, "sentences.csv"), SENT_COLS, [
         {"sentence_id": f"{d}:p00001:s001", "paragraph_id": f"{d}:p00001", "doc_id": d,
          "char_start": 0, "char_end": len(line), "n_tokens": 10, "text_sha256": "a"}
         for d in ("A", "B")])
@@ -234,9 +225,9 @@ def _small_store(tmp_path, texts):
                       "text_sha256": "x"})
         body += t + "\n\n"
         offset += len(t) + 2
-    _write(os.path.join(ap, "paragraphs.csv"), PARA_COLS, paras)
-    _write(os.path.join(ap, "sentences.csv"), SENT_COLS, sents)
-    _write(os.path.join(ap, "components.csv"), ["doc_id", "source", "level", "number", "name_key"], [])
+    files.write_csv(os.path.join(ap, "paragraphs.csv"), PARA_COLS, paras)
+    files.write_csv(os.path.join(ap, "sentences.csv"), SENT_COLS, sents)
+    files.write_csv(os.path.join(ap, "components.csv"), ["doc_id", "source", "level", "number", "name_key"], [])
     return data, ap, body
 
 

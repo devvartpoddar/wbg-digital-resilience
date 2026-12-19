@@ -9,7 +9,6 @@ from wbg_portfolio.decide import kept
 from wbg_portfolio.decide import scores
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import db
-from wbg_portfolio.decide import asset_map
 from wbg_portfolio.decide import links
 from wbg_portfolio.publish import tables
 from wbg_portfolio.decide import funnel
@@ -20,7 +19,7 @@ from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.decide import second_look
 
-from fixtures import QUIET, first_pass
+from fixtures import QUIET, first_pass, pin
 
 
 def look(pg, corpus, c, name, **kw):
@@ -519,11 +518,6 @@ def test_the_estimate_uses_the_prompt_length_and_the_panels_prices(pg, fake_chat
 
 # ------------------------------------------------ what is asked and what decides
 
-def pin(monkeypatch, **kw):
-    live = control_panel.settings
-    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), **kw})
-
-
 def test_moving_the_mean_threshold_changes_the_decision_with_no_model_call(pg, corpus, fake_chat, fake_model,
                                                                             monkeypatch):
     c = first_pass(pg, corpus, 0.95)
@@ -560,13 +554,6 @@ def test_a_decision_band_wider_than_the_asked_band_fails_loudly(monkeypatch, set
         kept.band()
         links.package_band()
     assert words in str(e.value)
-
-
-def test_the_asset_ask_line_cannot_be_under_the_asset_floor(monkeypatch):
-    pin(monkeypatch, **{"asset.ask_high": 0.1})
-    with pytest.raises(SystemExit) as e:
-        asset_map.asset_ask_high()
-    assert "asset.ask_high (0.1) is below asset.floor" in str(e.value)
 
 
 # ----------------------------------------------- the digital question comes first and gates the looks
