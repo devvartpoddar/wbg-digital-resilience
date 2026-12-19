@@ -29,9 +29,8 @@ def _serve(monkeypatch, by_fy):
 def test_only_board_approved_operations_are_listed_once(monkeypatch):
     _serve(monkeypatch, {"2023": [_rec("P1", "2023"), _rec("P2", "2023", approved="")],
                          "2024": [_rec("P1", "2023"), _rec("P3")]})
-    recs, totals = cohort_list.listing(2023, 2024, ("Investment Project Financing",), delay=0, log=lambda s: None)
+    recs = cohort_list.listing(2023, 2024, ("Investment Project Financing",), delay=0, log=lambda s: None)
     assert sorted(r["id"] for r in recs) == ["P1", "P3"]
-    assert totals[(2023, "Investment Project Financing")] == (2, 2)
 
 
 def test_every_instrument_is_asked_for_each_year(monkeypatch):

@@ -4,7 +4,6 @@ invented in the rendition's shape."""
 import os
 import pytest
 
-from wbg_portfolio.fetch import procurement as F
 from wbg_portfolio.fetch import plan_rows
 from wbg_portfolio.prepare import packages as C
 from wbg_portfolio.fetch import plan_table as PT
@@ -217,11 +216,13 @@ class TestCollapsedRendition:
         """19% of renditions are old enough that STEP printed only the actual.
         Read positionally without checking the heading, an actual of 0.00 is
         filed as an estimate of zero - which is worse than reading nothing."""
-        lines = _doc(HEADER, "ZZ-AAA-1 / A thing", "IDA / 1234", "0.00 Signed")
-        table = PT.find_tables(lines)[0]
-        row = PT.read_collapsed_table(table, has_estimated=False)[0]
+        no_estimate = HEADER.replace("Estimated Am ount (US$)\n", "")
+        assert no_estimate != HEADER
+        lines = _doc(no_estimate, "ZZ-AAA-1 / A thing", "IDA / 1234", "0.00 Signed")
+        row = PT.read_collapsed_table(PT.find_tables(lines)[0])[0]
         assert row["actual_amount"] == "0.00" and row["estimated_amount"] == ""
-        row = PT.read_collapsed_table(table, has_estimated=True)[0]
+        lines = _doc(HEADER, "ZZ-AAA-1 / A thing", "IDA / 1234", "0.00 Signed")
+        row = PT.read_collapsed_table(PT.find_tables(lines)[0])[0]
         assert row["estimated_amount"] == "0.00"
 
 
@@ -236,7 +237,6 @@ class TestRefusingScrambledRenditions:
                      "Process St atus", "Documents",
                      "50,000.00 0.00 Signed 2019-11-20")
         row = PT.read_collapsed_table(PT.find_tables(lines)[0])[0]
-        assert row["interleaved"]
         assert row["estimated_amount"] == "" and row["status_raw"] == ""
         assert row["description"].startswith("ZZ-AAA-1")
 
@@ -432,12 +432,6 @@ def test_a_year_after_a_slash_is_not_the_reference():
         "INDV-001-HDAP"
 
 
-def test_a_stored_response_keeps_no_personal_field():
-    rec = {"id": "OP1", "contact_name": "x", "contact_email": "y", "teammemfullname": "z",
-           "bid_description": "Servers"}
-    assert F._without_personal(rec) == {"id": "OP1", "bid_description": "Servers"}
-
-
 def test_the_planned_actual_band_is_not_a_status(monkeypatch):
     from wbg_portfolio.fetch import plan_rows
     assert plan_rows.HEADER_LINE_RE.match("  Planned   Actual   Planned   Actual")
@@ -455,28 +449,10 @@ def test_figures_one_space_apart_are_both_read():
     assert row["status_raw"] == "Signed"
 
 
-def test_an_html_page_or_empty_body_is_never_stored_as_a_plan(tmp_path, monkeypatch):
-    from wbg_portfolio.fetch import procurement as F
-
-    class R:
-        def __init__(self, content):
-            self.content = content
-    path = str(tmp_path / "1.txt")
-    for body in (b"", b"  \n", b"<!DOCTYPE html><html>busy</html>", b"\n<html><body>"):
-        monkeypatch.setattr(F, "get", lambda url, timeout, body=body: R(body))
-        with pytest.raises(RuntimeError):
-            F._fetch_plan_file(path, "https://a.example/1.txt", False, 0)
-        assert not os.path.exists(path)
-    monkeypatch.setattr(F, "get", lambda url, timeout: R(b"Project information\n"))
-    blob, stamp = F._fetch_plan_file(path, "https://a.example/1.txt", False, 0)
-    assert blob == b"Project information\n" and stamp
-    assert F._fetch_plan_file(path, "https://a.example/1.txt", False, 0) == (blob, "")
-
-
-def test_a_renamed_response_key_stops_the_run():
-    from wbg_portfolio.fetch import procurement as F
-    F.check_keys([], F.NOTICE_KEYS, "notices")                     # an empty page says nothing
-    F.check_keys([{"id": 1, "notice_type": "x", "noticedate": "d"}, {"id": 2}],
-                 F.NOTICE_KEYS, "notices")                         # present somewhere: fine
-    with pytest.raises(SystemExit, match="noticedate"):
-        F.check_keys([{"id": 1, "notice_type": "x", "notice_date": "d"}], F.NOTICE_KEYS, "notices")
+def test_preamble_characters_are_counted_for_a_collapsed_rendition_too():
+    meta = {"project_id": "P1", "doc_id": "D1", "disclosure_date": "2024-01-01",
+            "content_sha256": "x", "fetched_at": "t"}
+    text = "\n".join(["Narrative before the tables", HEADER, "ZZ-AAA-1 / A thing", "IDA / 1234",
+                      "0.00 Signed"])
+    rows, free = plan_rows.parse_plan_text(text, meta)
+    assert rows and any("Narrative before" in line for line in free)

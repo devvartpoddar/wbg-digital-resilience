@@ -715,7 +715,7 @@ def test_a_lone_review_word_at_the_end_is_part_of_the_description():
 
 
 def test_paging_stops_at_the_interfaces_total():
-    from wbg_portfolio.fetch import procurement as F
+    from wbg_portfolio.fetch import pages as F
     assert F.last_page([1] * 100, [1] * 100, {"total": "100"}, 500)            # all read
     assert not F.last_page([1] * 100, [1] * 100, {"total": "250"}, 100)        # capped page
     assert F.last_page([], [1] * 100, {"total": "250"}, 200)                   # nothing more
@@ -725,7 +725,7 @@ def test_paging_stops_at_the_interfaces_total():
 def test_a_paged_listing_is_read_to_its_total_or_refused(monkeypatch):
     import json as _json
     import urllib.parse as up
-    from wbg_portfolio.fetch import procurement as F
+    from wbg_portfolio.fetch import listing as F
 
     class R:
         def __init__(self, obj):

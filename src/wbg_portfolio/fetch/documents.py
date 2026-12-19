@@ -10,6 +10,7 @@ Resumable: a PDF already on disk is not fetched again.
 import argparse, os, re, sys, time
 import urllib.parse
 
+from wbg_portfolio.fetch.pages import check_keys, json_body, last_page
 from wbg_portfolio.shared import control_panel, http  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.cohort import included_rows
@@ -27,7 +28,7 @@ DOC_COLS = ["doc_id", "project_ids", "doc_type", "doc_kind", "title",
             "owner_unit"]
 
 
-def classify(doc_type, title):
+def appraisal_kind(doc_type, title):
     """docty='Project Paper' conflates two different things: the appraisal of an
     additional financing, and a restructuring paper that merely records changes.
     Only the first is an appraisal document. Keep both, label them, decide later."""
@@ -70,16 +71,19 @@ def complete_pdf(blob):
 
 def list_docs(project_id, doc_type):
     """Every document of one type for one project, page after page until the interface's own total
-    is reached. A listing shorter than that total raises: a project must not be marked fetched
-    with documents (its PAD among them) lost."""
-    out, seen, offset = [], 0, 0
+    is reached (fetch/pages.py: the same checks and offset cap as every paged listing). A listing
+    shorter than that total raises: a project must not be marked fetched with documents (its PAD
+    among them) lost."""
+    what = f"{project_id} {doc_type}"
+    out, offset = [], 0
     while True:
         q = urllib.parse.urlencode({
             "format": "json", "rows": str(WDS_PAGE), "os": str(offset), "projectid": project_id,
             "docty": doc_type, "fl": "id,docty,display_title,disclosure_date,pdfurl,lang,owner"})
-        data = get(f"{WDS}?{q}", timeout=control_panel.require("fetch.documents_list_timeout_seconds")).json()
-        batch = [v for k, v in data.get("documents", {}).items() if k != "facets"]
-        seen += len(batch)
+        r = get(f"{WDS}?{q}", timeout=control_panel.require("fetch.documents_list_timeout_seconds"))
+        data = json_body(r, what)
+        batch = [v for k, v in (data.get("documents") or {}).items() if k != "facets"]
+        check_keys(batch, ("id", "display_title"), what)
         for val in batch:
             out.append({
                 "doc_id": str(val.get("id") or "").strip(),
@@ -91,18 +95,15 @@ def list_docs(project_id, doc_type):
                 "owner_unit": " ".join((val.get("owner") or "").split()),
             })
         offset += WDS_PAGE
-        try:
-            total = int(data.get("total"))
-        except (TypeError, ValueError):
-            total = None
-        if total is None:
-            if len(batch) < WDS_PAGE:
-                break
-        elif seen >= total:
+        if last_page(batch, out, data, offset, page=WDS_PAGE, what=what):
             break
-        elif not batch:
-            raise RuntimeError(f"{project_id} {doc_type}: {seen} of {total} documents returned; "
-                               f"a truncated list is not used")
+    try:
+        total = int(data.get("total"))
+    except (TypeError, ValueError):
+        total = None
+    if total is not None and len(out) < total:
+        raise RuntimeError(f"{what}: {len(out)} of {total} documents returned; "
+                           f"a truncated list is not used")
     return [d for d in out if d["doc_id"]]
 
 
@@ -117,6 +118,8 @@ def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
             return fh.read(), ""
     if not doc.get("pdfurl"):
         counts["pdf_missing"] += 1
+        # A fact the interface publishes, not a failed fetch: listed in the report, and not
+        # retried each day (which a FAILED note would do).
         notes.append(f"{pid}\t{doc['doc_id']}\tno pdfurl published")
         return None, ""
     try:
@@ -138,10 +141,6 @@ def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
     counts["pdf_fetched"] += 1
     time.sleep(delay)
     return blob, stamp
-
-
-# Still imported under this name by prepare/projects.py.
-read_cohort = included_rows
 
 
 def _keep_earlier(previous, listed, by_doc, pdf_dir, counts):
@@ -268,7 +267,7 @@ def main():
                 by_doc[doc["doc_id"]] = {
                     "_projects": {pid},
                     "doc_id": doc["doc_id"], "doc_type": doc["doc_type"],
-                    "doc_kind": classify(doc["doc_type"], doc["title"]),
+                    "doc_kind": appraisal_kind(doc["doc_type"], doc["title"]),
                     "title": doc["title"], "disclosure_date": doc["disclosure_date"],
                     "lang": doc["lang"],
                     "fetched_at": stamp or utc_stamp(),

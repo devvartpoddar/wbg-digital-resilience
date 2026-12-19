@@ -9,7 +9,7 @@ import pytest
 
 from wbg_portfolio.prepare import packages as P
 from wbg_portfolio.prepare import state
-from wbg_portfolio.fetch import procurement as FP
+from wbg_portfolio.fetch import plan_files as FP
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.prepare import plan_pdf
 from wbg_portfolio.shared.paths import LAYOUT

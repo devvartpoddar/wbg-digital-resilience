@@ -88,3 +88,54 @@ def test_a_project_read_to_no_package_row_keeps_its_earlier_rows(tmp_path, monke
     assert "KEPT" in capsys.readouterr().out
     with open(fp.where(data, "fetch_status", "procurement.json"), encoding="utf-8") as fh:
         assert json.load(fh) == {"ok": [], "failed": ["P1"]}
+
+
+def test_a_failed_plan_listing_in_the_second_pass_is_recorded_as_not_fetched(tmp_path, monkeypatch):
+    data = str(tmp_path)
+
+    def listing(pid, log, delay):
+        raise RuntimeError("down")
+    monkeypatch.setattr(fp, "list_plans", listing)
+    monkeypatch.setattr(fp, "referenced_plan_docs", lambda data: set())
+    monkeypatch.setattr(fp, "fetch_plan_pdfs", lambda *a, **k: {
+        "fetched": 0, "cached": 0, "no_pdf": [], "failed": [], "not_referenced": []})
+    args = types.SimpleNamespace(data=data, delay=0, refresh=False, workers=1, all_plan_pdfs=False)
+    fp.plan_pdfs_only([{"project_id": "P1"}], args, types.SimpleNamespace(write=lambda: None))
+    with open(fp.where(data, "fetch_status", "procurement.json"), encoding="utf-8") as fh:
+        assert json.load(fh) == {"ok": [], "failed": ["P1"]}
+
+
+def _packages_on_disk(tmp_path, rows):
+    from wbg_portfolio.shared import files
+    path = str(tmp_path / "packages_raw.csv")
+    files.write_csv(path, ["project_id", "plan_version"],
+                    [{"project_id": p, "plan_version": v} for p, v in rows])
+    return path
+
+
+def test_a_plan_version_read_to_nothing_keeps_the_projects_earlier_rows(tmp_path):
+    path = _packages_on_disk(tmp_path, [("P1", "1"), ("P1", "2")])
+    new = [{"project_id": "P1", "plan_version": "1"}]
+    assert fp.projects_emptied({"P1"}, new, path, [("2", "P1", True)]) == {"P1"}
+    assert fp.projects_emptied({"P1"}, new, path) == set()
+
+
+def test_a_project_read_to_nothing_new_is_emptied_only_when_rows_were_stored(tmp_path):
+    path = _packages_on_disk(tmp_path, [("P1", "1")])
+    assert fp.projects_emptied({"P1", "P2"}, [], path) == {"P1"}
+    assert fp.projects_emptied({"P1"}, [], path, [("9", "P1", False)]) == {"P1"}
+
+
+def test_the_run_report_holds_no_time_of_the_run(tmp_path):
+    from wbg_portfolio.fetch import procurement_report
+    out = str(tmp_path / "r.txt")
+    kw = dict(projects=[{"project_id": "P1"}], prep=[], package_rows=[], notices=[], awards=[],
+              seen_hash={}, section_columns={}, no_estimated_column=0, wrap_seams_total=0,
+              free_chars=[], bundle_docs=[], no_plan=[], empty_docs=[], emptied=set(),
+              listing_fail=[], pdf_report={"fetched": 0, "cached": 0, "no_pdf": [], "failed": [],
+                                           "not_referenced": []},
+              plan_fail=[], notice_fail=[], award_fail=[])
+    procurement_report.write_report(out, **kw)
+    first = open(out, encoding="utf-8").read()
+    procurement_report.write_report(out, **kw)
+    assert open(out, encoding="utf-8").read() == first and "run at" not in first

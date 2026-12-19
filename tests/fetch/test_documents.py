@@ -7,6 +7,7 @@ from wbg_portfolio.fetch import documents
 class _Page:
     def __init__(self, body):
         self.body = body
+        self.content = repr(body).encode()
 
     def json(self):
         return self.body
