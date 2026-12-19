@@ -44,3 +44,23 @@ def test_a_missing_vector_file_stops_the_corpus_unless_vectors_are_not_wanted(co
     with pytest.raises(SystemExit, match="sentence_emb.npy is missing"):
         Corpus(corpus)
     assert Corpus(corpus, vectors=False).matrix is None
+
+
+def test_a_missing_components_file_stops_the_corpus_loudly(corpus):
+    import os
+    os.remove(os.path.join(corpus, "appraisal", "components.csv"))
+    with pytest.raises(SystemExit, match="components.csv is missing"):
+        Corpus(corpus)
+
+
+def test_a_sentence_not_found_in_its_paragraph_is_counted_and_logged_once(corpus):
+    c = Corpus(corpus)
+    u = c.index[0]["unit_id"]
+    c.spans.pop(u)
+    c.texts[u] = "words that are nowhere in the paragraph"
+    text = c.paragraph_text(c.row(u)["paragraph_id"])
+    assert c.paragraph_window(u, 20) == text[:20] and c.unplaced == {u}
+    lines = []
+    c.note_unplaced(lines.append)
+    c.note_unplaced(lines.append)
+    assert len(lines) == 1 and "1 sentence(s) not found in their paragraph" in lines[0]

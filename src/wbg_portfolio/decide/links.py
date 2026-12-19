@@ -312,7 +312,7 @@ def package_measure(conn, data, corpus, names, *, model=Q.MODEL, api_key="", dry
         for u in kept.committed_digital_units(conn, corpus, [name]):
             for pid in corpus.projects(u):
                 wanted[pid].add(name)
-    labs = {name: Q.load(name)[0][0] for name in names}
+    labs = {name: Q.measure_label(name) for name in names}
     qs = {name: {labs[name]["id"]: Q.package_measure_question(labs[name])} for name in names}
     cands = [(i, p, name) for i, p in enumerate(packages) for name in sorted(wanted.get(p["project_id"], ()))]
     have = ask.stored(conn, model, [(Q.sha(Q.package_state(p)), Q.sha(qs[n][labs[n]["id"]])) for _, p, n in cands])

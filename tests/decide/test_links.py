@@ -62,12 +62,12 @@ def test_a_package_asset_in_the_band_needs_the_chat_models_yes(pg, corpus, fake_
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.4)
     assert links.package_asset_sets(pg) == {"P1-1": {"towers"}}
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
+    assert second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET) == 1
     assert len(fake_chat.calls) == 1                                    # only the pair in the band
     prompt = fake_chat.prompts()[0]
     assert "Supply of towers" in prompt and "[category]\nGoods" in prompt and "Fibre networks" in prompt
     assert links.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}
-    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
     assert len(fake_chat.calls) == 1                                    # a rerun asks nothing
     # a no, an unreadable reply and a missing look are never a yes
     for reply in ('{"answer": "no"}', "yes please"):
@@ -75,7 +75,7 @@ def test_a_package_asset_in_the_band_needs_the_chat_models_yes(pg, corpus, fake_
         pg.execute(f"DELETE FROM {db.STORE}.answers WHERE model = 'anthropic/claude-haiku-5.5'")
         pg.commit()
         fake_chat.reply = lambda p, r=reply: r
-        second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+        second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
         assert links.package_asset_sets(pg) == {"P1-1": {"towers"}}
 
 
@@ -85,7 +85,7 @@ def test_the_package_pair_above_the_yes_line_is_asked_and_moving_the_line_up_ask
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.8)                            # above link.asset_yes (0.67)
     fake_chat.reply = lambda p: '{"answer": "no"}'
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
+    assert second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET) == 2
     assert links.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}      # a stored no changes nothing at 0.8
     n = len(fake_chat.calls)
     live = control_panel.settings
@@ -95,20 +95,20 @@ def test_the_package_pair_above_the_yes_line_is_asked_and_moving_the_line_up_ask
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind = 'package_asset_second' AND label_id = 'fiber'")
     pg.execute(f"DELETE FROM {db.STORE}.answers WHERE model = 'anthropic/claude-haiku-5.5'")
     pg.commit()
-    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
     assert links.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}
     assert len(fake_chat.calls) > n                                     # (that last run re-asked: the answers were deleted)
     n = len(fake_chat.calls)
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.asset_yes": 0.95})
     links.package_asset_sets(pg)
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) is not None
+    assert second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET) is not None
     assert len(fake_chat.calls) == n                                    # a decision line moved: nothing asked
 
 
 def test_a_dry_run_asks_nothing(pg, corpus, fake_chat):
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.4)
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.package_asset_second(pg, corpus, c, dry_run=True, **QUIET) is None
     assert not fake_chat.calls and links.package_asset_sets(pg) == {"P1-1": {"towers"}}
 
 
@@ -179,7 +179,7 @@ def test_strong_and_asset_links_are_one_row_per_pair(pg, corpus, fake_chat):
     c = ready(pg, corpus)
     u0, u1 = c.index[0]["unit_id"], c.index[1]["unit_id"]
     set_first_pass(pg, "P1-1", "fiber", 0.4)
-    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
     links.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET)
     publish(pg, corpus, c)
     got = link_rows(pg)
@@ -228,15 +228,15 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
 def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fake_chat):
     from wbg_portfolio.evaluate import populations
     c = ready(pg, corpus)
-    assert second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # P1-1 towers only
+    assert second_look.package_asset_subtype(pg, corpus, c, api_key="k", **QUIET) == 1      # P1-1 towers only
     prompt = fake_chat.prompts()[-1]
     assert prompt.startswith("Which type of Mobile networks is the procurement package in the 'package' field about?")
     assert "- mast: Masts: tall masts\n- unspecified: not stated" in prompt and "[package]\nSupply of towers" in prompt
     assert links.package_asset_types(pg) == {("P1-1", "towers"): "mast"}
     n = len(fake_chat.calls)
-    second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_subtype(pg, corpus, c, api_key="k", **QUIET)
     assert len(fake_chat.calls) == n                                        # a rerun asks nothing
-    assert second_look.package_asset_subtype(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.package_asset_subtype(pg, corpus, c, dry_run=True, **QUIET) is None
     publish(pg, corpus, c)
     got = {(p, a): (h, st) for p, a, h, st in db.rows(
         pg, f"SELECT package_id, label_id, has_asset, subtype_id FROM {db.SCHEMA}.package_assets")}
@@ -290,7 +290,7 @@ def test_each_link_has_a_level_from_its_type_and_component_and_no_link_is_added_
     c = ready(pg, corpus)
     u0 = c.index[0]["unit_id"]
     second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)            # the tower sentence: mast
-    second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)    # the tower package: mast
+    second_look.package_asset_subtype(pg, corpus, c, api_key="k", **QUIET)    # the tower package: mast
     links.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET)
     publish(pg, corpus, c)
     assert level_of(pg, u0, "P1-1") == ("strong", 1, True, "same", False, False)

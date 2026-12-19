@@ -22,4 +22,4 @@ The asset set is `inputs/taxonomy/assets.csv` with its phrases (`assets_queries.
 
 Loaded as `wbg.paragraph_grades` (one row per sentence and asset asked, with `posterior_probability`) and `wbg.unit_assets` (each sentence's assets and level, one row per asset).
 
-**Checking.** The combined draw grades asset lines (0-3) on the sentences it shows, and the assets of a shown commitment come with its measure line; the evaluation fits the asset layers and gates from them (section 5g). Issue #75 records that the model, reading the sentence alone, misses most assets a person reading the paragraph gives; `ask.context` = `paragraph` is the test for that.
+**Evaluation.** The combined draw grades asset lines (0-3) on the sentences it shows, and the assets of a shown commitment come with its measure line; the evaluation fits the asset layers and gates from them (section 5g). Issue #75 records that the model, reading the sentence alone, misses most assets a person reading the paragraph gives; `ask.context` = `paragraph` is the test for that.

@@ -242,3 +242,17 @@ def test_generate_is_asked_through_the_chat_asker_and_reads_an_answer_stored_bef
     assert len(fake_chat.calls) == 2 and fake_chat.calls[0]["max_tokens"] == chat.GENERATE_REQUEST["max_tokens"]
     assert fake_chat.calls[0]["messages"][-1]["content"] == "Propose other types."
     assert chat.generate(pg, "Propose other types.", "k", False) == "the proposal" and len(fake_chat.calls) == 2
+
+
+def test_a_proposed_list_already_written_is_used_and_never_proposed_again(pg, corpus, gaps, fake_model, monkeypatch,
+                                                                          tmp_path):
+    c = kept_and_digital(pg, corpus)
+    monkeypatch.setattr(types.labels, "folder", lambda name: str(tmp_path))        # no person's list for this set
+    path = types.where(corpus, "types", "cra_types.csv")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("measure_id,type_id,type_name,definition,active,source\ncra,kept,Kept,A kept type.,true,proposed\n")
+    before, logged, n = open(path, encoding="utf-8").read(), [], len(gaps.calls)
+    assert types.propose(pg, corpus, c, "cra", api_key="k", log=logged.append) == "proposed list"
+    assert open(path, encoding="utf-8").read() == before and len(gaps.calls) == n
+    assert any("already written" in m for m in logged)

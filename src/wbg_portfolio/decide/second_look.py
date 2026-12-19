@@ -79,8 +79,7 @@ def measure_second(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_r
     waiting_dig = [u for u in in_band if u not in dig]
     skipped = [u for u in in_band if u in dig and dig[u] < low]
     units, scope = _in_scope(corpus, [u for u in in_band if u in dig and dig[u] >= low], projects, universe=in_band)
-    labs, scale = Q.load(name)
-    lab = labs[0]
+    lab, scale = Q.measure_label(name), Q.load(name)[1]
     gq = Q.graded_questions(name)[0][lab["id"]]
     cq, sq = Q.in_context(gq), Q.second_grade_question(lab, scale)
     log(f"second look {name}: {len(units):,} sentence(s) with a first score of {b['ask_low']} or more "
@@ -98,6 +97,7 @@ def measure_second(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_r
     scores.write_scoped(conn, "measure_second", name,
                         [scores.row("measure_second", name, lab["id"], u, corpus.chat_state(u), sq, a,
                                      score=a["grade"]) for u, a in second.items()], scope)
+    corpus.note_unplaced(log)
     log(f"  {len(ctx):,} context scores and {len(second):,} chat grades written; "
         f"{len(units) - len(second):,} pair(s) waiting for a second look (not committed)")
     return len(units) if ok else None
@@ -122,6 +122,7 @@ def digital(conn, data, corpus, names, *, model=Q.MODEL, api_key="", dry_run=Fal
     scores.write_scoped(conn, "digital", "digital",
                         [scores.row("digital", "digital", "digital", u, corpus.context_state(u), q, g["digital"],
                                      score=Q.score(g["digital"])) for u, g in got.items()], scope)
+    corpus.note_unplaced(log)
     log(f"  {len(got):,} digital scores written")
     return len(got)
 
@@ -215,7 +216,7 @@ def asset_subtype(conn, data, corpus, names, *, api_key="", dry_run=False, worke
 
 # ---------------------------------------------------------------- the packages
 
-def package_asset_second(conn, data, corpus, names=None, *, api_key="", dry_run=False, workers=ask.WORKERS,
+def package_asset_second(conn, data, corpus, *, api_key="", dry_run=False, workers=ask.WORKERS,
                          log=print, projects=None, **_):
     """The chat model's second look at a package's assets: every package x asset
     whose first-pass score (P(2)+P(3)) is from link.asset_ask_low up to link.asset_ask_high is
@@ -248,7 +249,7 @@ def package_asset_second(conn, data, corpus, names=None, *, api_key="", dry_run=
     return len(rows) if ok else None
 
 
-def package_asset_subtype(conn, data, corpus, names=None, *, api_key="", dry_run=False, workers=ask.WORKERS,
+def package_asset_subtype(conn, data, corpus, *, api_key="", dry_run=False, workers=ask.WORKERS,
                           log=print, projects=None, **_):
     """The type of each asset a package has (links.package_asset_sets, after the package second look):
     the sentences' type question with the package as its subject, by the chat model, one question per
