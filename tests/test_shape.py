@@ -114,15 +114,13 @@ def test_a_test_file_is_named_after_the_source_file_it_tests():
 
 
 # Source files with no test file of their own, each with the reason. A file is here only when it holds no
-# promise a unit test can hold; the four of web/ need shiny and the applications' kit, which the pipeline's
+# promise a unit test can hold; the three of web/ need shiny and the applications' kit, which the pipeline's
 # environment lacks, so a test of them could not run where this suite runs.
 NO_MIRROR = {
     "web/display.py": "constants only (row limits, widths, colours): nothing to run; every page that reads one shows it",
     "web/look.py": "the dashboard's CSS and script as text: checked by the pages' own run in a browser, not by a unit",
     "web/pages.py": "pure layout, a Shiny Express file that renders at top level: checked by the pages' own run; "
                     "what is not layout is in packages.py, charts.py, side_panel.py, downloads.py, filters.py (tested)",
-    "web/heads.py": "page pieces built with shiny and kit (no test can run where the pipeline's tests run); "
-                    "their counts come from reader/counts.py (tests/reader/test_counts.py) and web/format.py (tested)",
 }
 
 
