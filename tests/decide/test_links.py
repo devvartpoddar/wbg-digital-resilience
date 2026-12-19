@@ -226,7 +226,7 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
 
 
 def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fake_chat):
-    from wbg_portfolio.evaluate import sample
+    from wbg_portfolio.evaluate import populations
     c = ready(pg, corpus)
     assert second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # P1-1 towers only
     prompt = fake_chat.prompts()[-1]
@@ -246,7 +246,7 @@ def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fak
                      f"level, level_rank, same_type, component_relation, sentence_component, package_component, "
                      f"package_cancelled FROM {db.SCHEMA}.commitment_package_links "
                      f"ORDER BY label_set, unit_id, package_id, project_id")
-    units = sample.link_units(lk, sample.load_packages(corpus), sample.commitments_of(pg))
+    units = populations.link_units(lk, populations.load_packages(corpus), populations.commitments_of(pg))
     assert units and all(u["region"] and u["level"] for u in units)
 
 

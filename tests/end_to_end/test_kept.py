@@ -8,7 +8,7 @@ from wbg_portfolio.reader import about
 from wbg_portfolio.reader import downloads
 from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
-from wbg_portfolio.evaluate import sample
+from wbg_portfolio.evaluate import populations
 
 from fixtures import query
 
@@ -66,4 +66,4 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
                      f"second_look_asset_id, project_ids FROM {S}.unit_assets ORDER BY unit_id, asset_rank")
     m = {(x[0], x[2]): bool(x[8] and x[9]) for x in mf}                  # label_set, unit_id: committed and digital
     assert all(not m[k] for k in nd)
-    assert not {x["unit_id"] for x in sample.asset_units(mf, ua, {})} & units
+    assert not {x["unit_id"] for x in populations.asset_units(mf, ua, {})} & units
