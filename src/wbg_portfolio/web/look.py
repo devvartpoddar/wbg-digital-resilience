@@ -67,13 +67,11 @@ CSS = """
   .wbg-coming-row .pr, .wbg-coming-row .ds, .wbg-coming-row .ms, .wbg-coming-row .lk { grid-column: 1 / -1; }
   .wbg-coming-row .pr br, .wbg-coming-row .lk br { display: none; }
   .wbg-coming-row .pr b::after, .wbg-coming-row .lk .wbg-link::after { content: " · "; font-weight: 400; }
-  /* a bar's label sits above it, so the bar keeps the width; the split marks wrap under the count */
+  /* a bar's label sits above it, so the bar keeps the width; a count with split marks takes the line under its bar */
   .kb-row { grid-template-columns: 1fr !important; gap: 0; padding: 4px 0; }
   .kb-l { text-align: left; font-weight: 600; }
-  .kb-t { min-height: 44px; }
-  .kb-v { display: contents; }
-  .kb-v .wbg-split { flex-basis: 100%; }
-  .kb-v .wbg-split .ip:first-child { margin-left: 0; }
+  .kb .kb-t { min-height: 44px; flex-wrap: wrap; }
+  .kb-v:has(.wbg-split) { flex-basis: 100%; }
   .kit-heat { --kh: 44px; }
   .kit-card, .kit-fold > summary, .wbg-tap, details > summary { min-height: 44px; }
   .btn, .form-select, .selectize-input, .wbg-find-btn, .collapse-toggle { min-height: 44px; }

@@ -274,8 +274,8 @@ def figure(n: dict) -> str:
     f.box(MX, 892, MW, 104, "mod", "C7", "Propose types", "Proposes further types for sentences that fit none.",
           "GENERATIVE MODEL")
     f.box(MX, 1290, MW, 106, "man", None, "Types",
-          (f"{td} defined manually. {tp} proposed in C7 and accepted manually." if td and tp
-           else "Defined manually, or proposed in C7 and accepted manually."))
+          (f"{td} defined manually. {tp} proposed in C7 and shown as proposed." if td and tp
+           else "Defined manually, or proposed in C7 and shown as proposed."))
     for y in (482, 656, 815, 1322):
         f.arrow([(MX + MW, y), (BX - 1, y)], dash=True)
     f.arrow([(BX, 1276), (BX - 14, 1276), (BX - 14, 944), (MX + MW + 1, 944)])
@@ -445,8 +445,8 @@ those already graded 2 or 3. It takes no decision.</p></div>
 and the digital question (C4), in C5, C6, C8 and O2: wherever the pipeline grades or tests.</p></div>
 <div class="model"><div class="role">Second look and types</div><h4>Chat model</h4><code>{html.escape(str(chat))}</code>
 <p>Grades every sentence from {band_low} up on the same 0 to 3 scale, gives a second opinion on a sentence's and a
-package's asset, and proposes further types for sentences that fit none (C7). A proposed type is used only once
-accepted manually.</p></div>
+package's asset, and proposes further types for sentences that fit none (C7). A proposed type is used as soon as it
+is stored and is shown as "(proposed)"; no person approves it first.</p></div>
 </div>
 <div class="scale"><div class="strip">
 <div class="g"><b>0</b>Not described</div>
@@ -465,7 +465,7 @@ It is kept when the mean with its paragraph-aware probability reaches {band_cont
 its precision on the graded sample and says which sample that is. Recall is lower and is undercounted: the sample can only
 measure what the pipeline asked about.</p></li>
 <li><h4>Asset attribution is conservative</h4><p>A commitment carries a digital asset only when its own sentence names
-one, and a sentence keeps one asset. Inheritance from the surrounding paragraph is switched off. Many commitments
+one. Inheritance from the surrounding paragraph is switched off. Many commitments
 therefore carry no asset; the Overview counts them as "No asset named".</p><p class="next"><b>Next:</b> improve asset recall without loosening precision.</p></li>
 <li><h4>A re-asked sentence can change grade</h4><p>The decision model does not return the identical answer every time.
 Stored answers are reused, so published figures are stable, but a full re-run would move a small share of decisions.</p></li>
