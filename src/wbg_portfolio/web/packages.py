@@ -20,7 +20,7 @@ def measures_of(r):
     """The measures a package row's link word is about, as the reader gives them for what is in view: the
     measures it names when it names one, else the measures it only shares a digital asset with."""
     named = [m for m in (r.measure_names or "").split("; ") if m]
-    return named if r.link_strength == "strong" and named else [m for m in (r.linked_measure_names or "").split("; ") if m]
+    return named if r.link_strength == lists.STRONG and named else [m for m in (r.linked_measure_names or "").split("; ") if m]
 
 
 def link_word(strength):
@@ -62,7 +62,7 @@ def package_item(r):
     return cui.div(
         cui.span((r.description or NO_DESCRIPTION)[:display.LIST_TEXT_CUT], class_="d"),
         cui.span(format.money(r.estimated_amount_usd), class_="a"),
-        cui.div(kit.dot(r.stage, format.STAGE_COLOR.get(r.stage), hollow=r.stage == "No package linked"),
+        cui.div(kit.dot(r.stage, format.STAGE_COLOR.get(r.stage), hollow=r.stage == lists.NO_LINK),
                 cui.span(r.package_status), cui.span(when),
                 cui.span(link_word(r.link_strength), class_=f"wbg-link {r.link_strength}"),
                 cui.span("Serves: " + ", ".join(ms)) if ms else None, class_="m"),
@@ -119,5 +119,5 @@ def timeline_note(pk):
             "was due, sized by estimated value within this project; the list below gives each package's "
             "date and which date it is. A filled bubble is a package that names the measure; an open one "
             "is a package for the same asset only."
-            + (f" Not shown: {undated:,} of {len(pk):,} linked packages with no date." if undated else "")
+            + (f" Not shown: {undated:,} of {counts.n_packages(pk):,} linked packages with no date." if undated else "")
             + (f" {unsized:,} with no estimate are drawn at the smallest size." if unsized else ""))

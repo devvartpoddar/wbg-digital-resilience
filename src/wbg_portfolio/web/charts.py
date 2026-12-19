@@ -170,8 +170,8 @@ def heat_chart(view, df, rows, cols, *, where=None, of=None, xlab=lambda v: v, x
             inv, pol = sp_row.get(y, (0, 0))
             zr += [inv or None, pol or None]
             tr += [None, None]
-            kr += [drill_payload(f"{ylab(y)} · Investment", where, **{rows: y, "instrument": "investment"}),
-                   drill_payload(f"{ylab(y)} · Policy", where, **{rows: y, "instrument": "policy"})]
+            kr += [drill_payload(f"{ylab(y)} · Investment", where, **{rows: y, "instrument": lists.INVESTMENT}),
+                   drill_payload(f"{ylab(y)} · Policy", where, **{rows: y, "instrument": lists.POLICY})]
             hr += [f"{ylab(y)} · investment\n{inv:,} {view.word(inv)}", f"{ylab(y)} · policy\n{pol:,} {view.word(pol)}"]
         z.append(zr)
         text.append(tr)
@@ -186,9 +186,9 @@ def heat_chart(view, df, rows, cols, *, where=None, of=None, xlab=lambda v: v, x
     if sp_row is not None:
         names += ["Investment", "Policy"]
         groups = [("Digital asset" if cols == "asset_name" else None, len(c_order)), ("Instrument", 2)]
-        col_tot += [counts.instrument_n(df, "investment", view.unit), counts.instrument_n(df, "policy", view.unit)]
-        col_keys += [drill_payload("Investment", where, instrument="investment"),
-                     drill_payload("Policy", where, instrument="policy")]
+        col_tot += [counts.instrument_n(df, lists.INVESTMENT, view.unit), counts.instrument_n(df, lists.POLICY, view.unit)]
+        col_keys += [drill_payload("Investment", where, instrument=lists.INVESTMENT),
+                     drill_payload("Policy", where, instrument=lists.POLICY)]
         col_nav += [None, None]
         col_tip += ["Investment", "Policy"]
     row_tot = [int(r_t.set_index(rows).loc[y, "n"]) for y in r_order]
@@ -218,7 +218,7 @@ def stand(df, where):
         rows = b[b["stage"] == s]
         items = [kit.card(r.project_name, [f"{r.place} · {format.plural(int(r.commitments), 'commitment')}",
                                            "; ".join(format.short_type(t) for t in r.types[:2])
-                                           + (f" and {len(r.types) - 2} more" if len(r.types) > 2 else "")],
+                                           + (f" and {counts.n_distinct(r.types) - 2} more" if counts.n_distinct(r.types) > 2 else "")],
                           input_id="card", payload=drill_payload(f"{r.project_name} · {s}", where,
                                                                  project_id=r.project_id, stage=s))
                  for r in rows.itertuples()]

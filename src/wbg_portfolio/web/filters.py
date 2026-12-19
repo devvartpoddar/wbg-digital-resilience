@@ -1,4 +1,4 @@
-"""The visitor's filters as plain functions: the families in order, the cohort's words, the instrument filter.
+"""The visitor's filters as plain functions: the families in order, the cohort's words.
 They take what pages.py reads from the inputs and return a value, so they can be tested without a session."""
 from wbg_portfolio.reader import lists
 from wbg_portfolio.web import format
@@ -24,8 +24,3 @@ def cohort_noun(value, cohort_table):
         return "projects"
     label = cohort_label(value, cohort_table)
     return label[:1].lower() + label[1:]
-
-
-def by_instrument(df, instrument):
-    """The rows of df of the instrument ('investment', 'policy'); all of them for None."""
-    return df if not instrument else df[df["instrument"] == instrument]

@@ -14,23 +14,26 @@ import pandas as pd
 
 from wbg_portfolio.publish import views
 from wbg_portfolio.shared import db
+from wbg_portfolio.shared.selection import COHORT_SETS
 
 
 # Where a commitment's procurement stands, from its most pressing linked
 # package (wbg.commitment_summary.status, docs/method/dashboards.md "A commitment's
 # status"). Package links are found for only part of the commitments
-# (docs/method/links.md), so "No package linked" is common and not a finding. The map is written once,
-# in publish/views.py, which also makes the views' wbg.package_stage from it.
-DROPPED, STAGES, STAGE_OF_STATUS = views.DROPPED, views.STAGES, views.STAGE_OF_STATUS
-# Which stage a commitment or sentence is shown under when its packages are at several: the first here.
-STAGE_URGENCY = ("Coming up", "Under way", "Completed", DROPPED, "No package linked")
+# (docs/method/links.md), so "No package linked" is common and not a finding. The status words, the stage
+# of each, the stage orders and the words for no asset and no type are written once, in publish/views.py,
+# which also makes the views' wbg.package_stage and asset_id from them.
+COMPLETED, UNDER_WAY, COMING_UP, DROPPED, NO_LINK = (views.COMPLETED, views.UNDER_WAY, views.COMING_UP,
+                                                     views.DROPPED, views.NO_LINK)
+STAGES, STAGE_URGENCY, STAGE_OF_STATUS = views.STAGES, views.STAGE_URGENCY, views.STAGE_OF_STATUS
+NO_ASSET, NO_TYPE = views.NO_ASSET, views.NO_TYPE
 # How a package was matched to a commitment, in the words the app shows (link_strength).
-LINK_WORDS = {"strong": "Package names the measure", "asset": "Package for the same asset"}
-# The cohort's sets in the words the app shows (cohorts() adds them as `label`).
-COHORT_NAMES = {"digital": "Digital-led projects", "digital_contributor": "Digital contributor projects",
-                "sectoral": "Sectoral projects"}
-NO_ASSET = "(no asset)"
-NO_TYPE = "(no type)"
+STRONG, SAME_ASSET = "strong", "asset"
+LINK_WORDS = {STRONG: "Package names the measure", SAME_ASSET: "Package for the same asset"}
+# The cohort's sets in the words the app shows (cohorts() adds them as `label`); written once in shared/selection.py.
+COHORT_NAMES = {key: name for key, (name, _) in COHORT_SETS.items()}
+# The two instruments a commitment is made for (wbg.commitments.instrument), and the one filter on them.
+INVESTMENT, POLICY = "investment", "policy"
 # A measure whose file names no family: the one word the pages, the reads and the downloads use for it.
 NO_FAMILY = "(no family)"
 
@@ -77,7 +80,21 @@ def cohorts(q):
 
 
 def stage(status):
-    return STAGE_OF_STATUS.get(status, "No package linked")
+    return STAGE_OF_STATUS.get(status, NO_LINK)
+
+
+# The same in SQL, over the alias h of wbg.project_header (the queries below put it in).
+PLACE_SQL = "CASE WHEN h.is_regional THEN h.region ELSE h.country_name END"
+
+
+def place(df):
+    """df with its `place`: the country of a project, or the region of a regional project (it has no country)."""
+    return df.assign(place=df["country_name"].where(~df["is_regional"].fillna(False).astype(bool), df["region"]))
+
+
+def of_instrument(df, instrument):
+    """The rows of df (a frame with an `instrument` column) made for the instrument; all of them for None."""
+    return df if not instrument else df[df["instrument"] == instrument]
 
 
 def commitments(q, cohort=None):
@@ -105,9 +122,7 @@ def commitments(q, cohort=None):
     df["asset_name"] = df["asset_name"].fillna(NO_ASSET)
     df["type_name"] = df["type_name"].fillna(NO_TYPE)
     df["stage"] = df["status"].map(stage)
-    # A regional project has no country: its region stands in for it.
-    df["place"] = df["country_name"].where(~df["is_regional"].fillna(False).astype(bool), df["region"])
-    return df
+    return place(df)
 
 
 def projects(q, cohort=None):
@@ -124,8 +139,7 @@ def projects(q, cohort=None):
         ORDER BY h.project_name"""), {"cohort": cohort}))
     if df.empty:
         return df.assign(place=pd.Series(dtype=str))
-    df["place"] = df["country_name"].where(~df["is_regional"].fillna(False).astype(bool), df["region"])
-    return df
+    return place(df)
 
 
 def sentences(q, commitment_ids=None):
@@ -256,7 +270,7 @@ def _filters(allowed, filters):
     bad = sorted(set(filters) - set(allowed))
     if bad:
         raise TypeError(f"unknown filter {', '.join(bad)}; known: {', '.join(allowed)}")
-    return {k: _list(filters.get(k)) for k in allowed}
+    return {**{k: _list(filters.get(k)) for k in allowed}, "no_asset": NO_ASSET, "no_type": NO_TYPE}
 
 
 def _statuses(values):
@@ -281,7 +295,7 @@ cm AS (
          c.paragraphs AS n_paragraphs, c.documents AS n_documents, c.first_seen_date AS first_document_date,
          c.linked_packages, c.strong_packages, c.next_date AS next_package_date,
          nullif(c.instrument, '') AS instrument,
-         c.commitment_key, nullif(c.asset_id, '(no asset)') AS key_asset_id, c.best_link_level, c.best_link_rank,
+         c.commitment_key, nullif(c.asset_id, %(no_asset)s) AS key_asset_id, c.best_link_level, c.best_link_rank,
          coalesce(c.type_ids, '{}') AS type_ids
   FROM wbg.commitment_summary c
   WHERE (%(project)s::text[] IS NULL OR c.project_id = ANY (%(project)s::text[]))
@@ -339,7 +353,7 @@ comp AS (
   FROM wbg.project_components WHERE component_level = 'component' GROUP BY project_id, component_number),
 x AS (
   SELECT cm.commitment_id, cm.project_id, h.project_name, h.country_name, h.country_code, h.region,
-         h.is_regional, CASE WHEN h.is_regional THEN h.region ELSE h.country_name END AS place,
+         h.is_regional, """ + PLACE_SQL + """ AS place,
          h.approval_fiscal_year, cm.label_set, l.label_name AS measure_name, l.family,
          cm.commitment_label, cm.commitment_key,
          coalesce(typ.type_arr, '{}') AS type_arr, coalesce(typ.type_name_arr, '{}') AS type_name_arr,
@@ -384,9 +398,9 @@ COMMITMENT_WHERE = """
   AND (%(measure)s::text[] IS NULL OR x.label_set = ANY (%(measure)s::text[])
        OR x.measure_name = ANY (%(measure)s::text[]))
   AND (%(type)s::text[] IS NULL OR x.type_arr && %(type)s::text[]
-       OR ('(no type)' = ANY (%(type)s::text[]) AND cardinality(x.type_arr) = 0))
+       OR (%(no_type)s = ANY (%(type)s::text[]) AND cardinality(x.type_arr) = 0))
   AND (%(asset)s::text[] IS NULL OR x.asset_arr && %(asset)s::text[]
-       OR ('(no asset)' = ANY (%(asset)s::text[]) AND x.n_assets = 0))
+       OR (%(no_asset)s = ANY (%(asset)s::text[]) AND x.n_assets = 0))
   AND (%(asset_type)s::text[] IS NULL OR x.subtype_arr && %(asset_type)s::text[])
   AND (%(instrument)s::text[] IS NULL OR x.instrument = ANY (%(instrument)s::text[]))
   AND (%(family)s::text IS NULL OR %(family)s::text = ANY (string_to_array(x.family, '|')))"""
@@ -534,7 +548,7 @@ _SERVES = """
           AND (EXISTS (
                  SELECT 1 FROM x WHERE x.commitment_id = ANY (ac.commitment_arr)
                    AND (%(type)s::text[] IS NULL OR x.type_arr && %(type)s::text[]
-                        OR ('(no type)' = ANY (%(type)s::text[]) AND cardinality(x.type_arr) = 0))
+                        OR (%(no_type)s = ANY (%(type)s::text[]) AND cardinality(x.type_arr) = 0))
                    AND (%(asset_type)s::text[] IS NULL OR x.subtype_arr && %(asset_type)s::text[])
                    AND (%(instrument)s::text[] IS NULL OR x.instrument = ANY (%(instrument)s::text[]))))
 """
@@ -546,6 +560,7 @@ def _packages(q, family, filters, cohort=None):
     p["status"] = _statuses(p["status"])
     p["family"] = family
     p["commitment_id"] = p["key"] = None
+    p["strong"], p["same_asset"] = STRONG, SAME_ASSET
     # A package's links are read inside the family, measure and instrument asked for (lk, ac): its
     # strength, level, sentences, commitments and measures are those of the links in view, so a package
     # that names one measure and only shares an asset with another is never shown as naming the other.
@@ -561,13 +576,13 @@ def _packages(q, family, filters, cohort=None):
           SELECT DISTINCT ON (label_set) label_set, label_name, family FROM wbg.labels
           WHERE label_set <> 'assets' ORDER BY label_set, label_id),
         lk AS (
-          SELECT cl.package_id, bool_or(cl.strength = 'strong') AS has_strong,
+          SELECT cl.package_id, bool_or(cl.strength = %(strong)s) AS has_strong,
                  min(cl.level_rank) AS best_link_rank, bool_or(cl.package_cancelled) AS cancelled,
                  bool_or(cl.package_generic) AS generic,
-                 max(cl.strong_p) FILTER (WHERE cl.strength = 'strong') AS strong_p,
+                 max(cl.strong_p) FILTER (WHERE cl.strength = %(strong)s) AS strong_p,
                  count(DISTINCT cl.unit_id) AS n_sentences,
                  array_agg(DISTINCT cl.label_set) AS label_sets,
-                 coalesce(array_agg(DISTINCT cl.label_set) FILTER (WHERE cl.strength = 'strong'), '{}')
+                 coalesce(array_agg(DISTINCT cl.label_set) FILTER (WHERE cl.strength = %(strong)s), '{}')
                    AS strong_label_sets,
                  coalesce(array_agg(DISTINCT sa.a) FILTER (WHERE coalesce(sa.a, '') <> ''), '{}')
                    AS shared_arr
@@ -611,7 +626,7 @@ def _packages(q, family, filters, cohort=None):
           GROUP BY pa.package_id)
         SELECT ps.package_id, pk.borrower_reference AS package_number, ps.project_id, h.project_name,
                h.country_name, h.country_code, h.region, h.is_regional,
-               CASE WHEN h.is_regional THEN h.region ELSE h.country_name END AS place,
+               """ + PLACE_SQL + """ AS place,
                ps.description_clean AS description, ps.component_number, ps.component_name,
                ps.category, ps.method_code, pk.method_name, pk.market_approach,
                ps.estimated_amount_usd, pk.actual_amount_usd, ps.contract_amount_usd,
@@ -620,7 +635,7 @@ def _packages(q, family, filters, cohort=None):
                pk.plan_document_id, pk.plan_disclosure_date, ps.in_latest_plan, ps.plan_status,
                ps.package_status, ps.next_date,
                wbg.is_still_ahead(ps.package_status, ps.next_date) AS is_still_ahead,
-               CASE WHEN lk.has_strong THEN 'strong' WHEN lk.package_id IS NOT NULL THEN 'asset' END
+               CASE WHEN lk.has_strong THEN %(strong)s WHEN lk.package_id IS NOT NULL THEN %(same_asset)s END
                  AS link_strength,
                wbg.link_level(lk.best_link_rank) AS link_level, lk.best_link_rank AS link_rank,
                coalesce(lk.cancelled, false) AS is_cancelled, coalesce(lk.generic, false) AS is_generic,
@@ -661,7 +676,7 @@ def _packages(q, family, filters, cohort=None):
                OR lk.shared_arr && %(asset)s::text[])
           AND (%(status)s::text[] IS NULL OR ps.package_status = ANY (%(status)s::text[]))
           AND (%(strength)s::text[] IS NULL OR
-               (CASE WHEN lk.has_strong THEN 'strong' WHEN lk.package_id IS NOT NULL THEN 'asset' END)
+               (CASE WHEN lk.has_strong THEN %(strong)s WHEN lk.package_id IS NOT NULL THEN %(same_asset)s END)
                  = ANY (%(strength)s::text[]))
           AND (%(family)s::text IS NULL OR EXISTS (
                  SELECT 1 FROM ml WHERE ml.label_set = ANY (lk.label_sets)

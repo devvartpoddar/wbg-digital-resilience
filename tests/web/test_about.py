@@ -41,3 +41,9 @@ def test_the_page_names_the_families_and_the_sets_from_the_code_and_says_family_
 def test_the_figure_is_one_svg_with_the_counts_it_was_given():
     svg = about.figure({**_counts(), "text": {"sentences": 1234, "documents": 56}})
     assert svg.startswith("<svg") and "1,234 sentences" in svg and "56 documents" in svg
+
+
+def test_the_cohort_row_note_reads_the_sets_from_the_one_list():
+    assert about._sets_note({"set_digital": 8, "set_digital_contributor": 3, "set_sectoral": 1}) == \
+        "8 digital-led, 3 digital contributor and 1 sectoral projects."
+    assert about._sets_note({"set_digital": 8, "set_digital_contributor": None, "set_sectoral": 1}) == ""

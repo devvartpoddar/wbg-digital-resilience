@@ -41,15 +41,15 @@ CREATE FUNCTION wbg.package_status_on(plan_status text, in_latest_plan boolean, 
                                       has_notice boolean, signed date, today date) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
-    WHEN plan_status = 'Completed' THEN 'Contract completed'
-    WHEN plan_status = 'Signed' THEN 'Contract signed'
-    WHEN plan_status = 'Under Implementation' THEN 'Under implementation'
-    WHEN wbg.is_cancelled(plan_status) THEN 'Cancelled'
-    WHEN signed IS NOT NULL THEN 'Contract signed'
-    WHEN has_notice THEN 'Tendered'
-    WHEN NOT coalesce(in_latest_plan, true) THEN 'Not in latest plan'
-    WHEN due < today THEN 'Overdue'
-    ELSE 'Planned'
+    WHEN plan_status = {{plan_status:completed}} THEN {{status:completed}}
+    WHEN plan_status = {{plan_status:signed}} THEN {{status:signed}}
+    WHEN plan_status = {{plan_status:implementing}} THEN {{status:implementing}}
+    WHEN wbg.is_cancelled(plan_status) THEN {{status:cancelled}}
+    WHEN signed IS NOT NULL THEN {{status:signed}}
+    WHEN has_notice THEN {{status:tendered}}
+    WHEN NOT coalesce(in_latest_plan, true) THEN {{status:not_in_plan}}
+    WHEN due < today THEN {{status:overdue}}
+    ELSE {{status:planned}}
   END
 $$;
 -- A date to act on, only while the package is still to come: a future due
@@ -59,7 +59,7 @@ CREATE FUNCTION wbg.next_date_on(plan_status text, in_latest_plan boolean, due d
                                  notice_deadline date, signed date, today date) RETURNS date
 LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
-    WHEN plan_status IN ('Completed', 'Signed', 'Under Implementation') OR wbg.is_cancelled(plan_status)
+    WHEN plan_status IN ({{plan_finished_statuses}}) OR wbg.is_cancelled(plan_status)
          OR signed IS NOT NULL THEN NULL
     WHEN has_notice THEN CASE WHEN notice_deadline >= today THEN notice_deadline END
     WHEN NOT coalesce(in_latest_plan, true) THEN NULL

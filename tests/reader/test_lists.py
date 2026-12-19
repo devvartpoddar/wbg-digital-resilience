@@ -304,3 +304,46 @@ def test_a_project_s_components_and_documents_come_in_one_order_every_time(demo)
         a, b = lists.project(demo, pid), lists.project(demo, pid)
         for part in ("components", "documents"):
             pd.testing.assert_frame_equal(a[part], b[part])
+
+
+def test_the_cohort_names_the_no_asset_words_and_the_instrument_words_are_the_one_list(demo_pg):
+    from wbg_portfolio.publish import views
+    from wbg_portfolio.shared.selection import COHORT_SETS
+    assert lists.COHORT_NAMES == {k: name for k, (name, _) in COHORT_SETS.items()}
+    assert lists.NO_ASSET is views.NO_ASSET and lists.NO_TYPE is views.NO_TYPE
+    assert lists.STAGE_URGENCY is views.STAGE_URGENCY and lists.NO_LINK == "No package linked"
+    q = query(demo_pg)
+    df = lists.commitments(q)
+    assert (df["asset_name"] == lists.NO_ASSET).any() and (df["type_name"] == lists.NO_TYPE).any()
+    # the filters take the same words the frames show
+    none_asset = lists.commitment_detail(q, asset=lists.NO_ASSET)
+    assert len(none_asset) and (none_asset["n_assets"] == 0).all()
+    none_type = lists.commitment_detail(q, type=lists.NO_TYPE)
+    assert len(none_type) and (none_type["n_types"] == 0).all()
+
+
+def test_a_place_is_the_country_or_the_region_of_a_regional_project_in_the_frames_and_in_sql(demo_pg):
+    q = query(demo_pg)
+    frame = pd.DataFrame({"country_name": ["Kenya", None], "region": ["Africa", "Africa"], "is_regional": [False, True]})
+    assert lists.place(frame)["place"].tolist() == ["Kenya", "Africa"]
+    detail = lists.commitment_detail(q)
+    assert (detail["place"] == detail["country_name"].where(~detail["is_regional"], detail["region"])).all()
+    assert lists.packages_detail(q)["place"].notna().all()
+
+
+def test_the_instrument_filter_keeps_that_instrument_only_and_the_sql_filter_agrees(demo_pg):
+    df = pd.DataFrame({"instrument": [lists.INVESTMENT, lists.POLICY, None]})
+    assert len(lists.of_instrument(df, None)) == 3
+    assert lists.of_instrument(df, lists.POLICY)["instrument"].tolist() == [lists.POLICY]
+    q = query(demo_pg)
+    for i in (lists.INVESTMENT, lists.POLICY):
+        assert set(lists.commitment_detail(q, instrument=i)["instrument"]) == {i}
+        assert len(lists.commitment_detail(q, instrument=i)) == len(lists.of_instrument(lists.commitments(q), i))
+
+
+def test_a_link_is_strong_or_the_same_asset_in_the_frame_and_in_the_words(demo_pg):
+    q = query(demo_pg)
+    assert set(lists.LINK_WORDS) == {lists.STRONG, lists.SAME_ASSET}
+    p = lists.packages_detail(q)
+    assert set(p["link_strength"].dropna()) == {lists.STRONG, lists.SAME_ASSET}
+    assert set(lists.packages_detail(q, strength=lists.STRONG)["link_strength"]) == {lists.STRONG}

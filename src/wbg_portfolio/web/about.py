@@ -344,11 +344,13 @@ def figure(n: dict) -> str:
 
 
 def _sets_note(p: dict) -> str:
-    """The cohort row's note: how many projects each of the three sets holds (empty when a count is missing)."""
-    d, c, s = p.get("set_digital"), p.get("set_digital_contributor"), p.get("set_sectoral")
-    if d is None or c is None or s is None:
+    """The cohort row's note: how many projects each of the sets holds (empty when a count is missing)."""
+    counts = [p.get(f"set_{key}") for key in lists.COHORT_NAMES]
+    if None in counts:
         return ""
-    return f"{int(d):,} digital-led, {int(c):,} digital contributor and {int(s):,} sectoral projects."
+    names = [name.removesuffix(" projects").lower() for name in lists.COHORT_NAMES.values()]
+    parts = [f"{int(n):,} {name}" for n, name in zip(counts, names)]
+    return f"{', '.join(parts[:-1])} and {parts[-1]} projects."
 
 
 def _scope(n: dict) -> str:

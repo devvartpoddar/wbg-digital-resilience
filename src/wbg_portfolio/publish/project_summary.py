@@ -71,7 +71,8 @@ def _amount(v):
 
 def _latest(rows, date_col, id_col):
     """{package_id: the row} of each package's latest linked row by date_col (ties: the larger id), as
-    wbg.package_status picks a package's notice and contract."""
+    wbg.package_status picks a package's notice and contract. Kept in Python because the summary reads the
+    cleaned tables of any selection and day, before or without a publish; a test holds it to the view."""
     out = {}
     for r in rows:
         k = r.get("package_id")

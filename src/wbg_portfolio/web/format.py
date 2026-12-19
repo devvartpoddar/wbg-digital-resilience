@@ -35,10 +35,10 @@ LENS_COLUMN = {"country": "place", "project": "project_id", "asset": "asset_name
 # The cohort's sets, then its sector lists, are lists.cohorts(); the words each is read in are the reader's (lists.COHORT_NAMES, label).
 UNITS = {"commitments": "Count: commitments", "projects": "Count: projects"}
 # A commitment is made for investment (a digital asset the project finances) or for policy.
-INSTRUMENTS = {"": "All commitments", "investment": "Investment only", "policy": "Policy only"}
+INSTRUMENTS = {"": "All commitments", lists.INVESTMENT: "Investment only", lists.POLICY: "Policy only"}
 # One colour per stage, wherever a stage is shown (the colours are display.py's).
-STAGE_COLOR = {"Completed": display.GREEN, "Under way": display.BLUE, "Coming up": display.AMBER,
-               lists.DROPPED: display.GREY, "No package linked": display.LIGHT_GREY}
+STAGE_COLOR = {lists.COMPLETED: display.GREEN, lists.UNDER_WAY: display.BLUE, lists.COMING_UP: display.AMBER,
+               lists.DROPPED: display.GREY, lists.NO_LINK: display.LIGHT_GREY}
 STAGE_STYLE = {s: f"color:{c}" for s, c in STAGE_COLOR.items()}
 DOC_KIND = {"pad": "Appraisal document", "additional_financing": "Additional financing paper",
             "restructuring": "Restructuring paper", "project_paper_other": "Project paper"}

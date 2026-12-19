@@ -6,6 +6,7 @@ import pandas as pd
 
 from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
+from wbg_portfolio.shared.selection import SECTORAL
 
 
 # The cheap groups, counted live each time the page is read; the rest are a publish's (wbg.about_counts).
@@ -29,10 +30,10 @@ _LIVE = {
 }
 
 # The sectors whose investment projects make up the sectoral set, by name (projects.sector, "a|b").
-_SECTORS = """
+_SECTORS = f"""
     SELECT DISTINCT trim(s) AS sector
     FROM wbg.projects p, unnest(string_to_array(p.sector, '|')) AS s
-    WHERE p.cohort_set = 'sectoral' AND trim(s) <> '' ORDER BY 1"""
+    WHERE p.cohort_set = {SECTORAL!r} AND trim(s) <> '' ORDER BY 1"""
 
 
 # The thresholds the page quotes, read from the copy the last publish took (wbg.dashboard_settings), so

@@ -22,6 +22,11 @@ rules:
 Every wbg table is recreated on load or publish, so nothing here survives unless the loader applies it;
 measure_quality is the exception: it is changed in place (tables.replace_quality), because views read it.
 """
+from wbg_portfolio.shared.selection import COHORT_SETS
+
+# The cohort's sets with what each holds, as the cohort_set column's comment reads them (shared/selection.py).
+_SET_ITEMS = [f"{key} ({what})" for key, (_, what) in COHORT_SETS.items()]
+_SETS = f"{', '.join(_SET_ITEMS[:-1])} or {_SET_ITEMS[-1]}"
 
 
 # Column renames applied to every table (csv name -> column name).
@@ -164,7 +169,7 @@ TABLES = {
         comment="One row per cohort project: the projects interface record plus the managing "
                 "unit read from its most recent appraisal document.",
         columns={
-            "cohort_set": "Which hand-kept set of the cohort the project is in, the first that applies: digital (its object is a digital asset), digital_contributor (a digital asset contributes to another sector's object) or sectoral (an investment project of a sector read in full, whatever it says about digital). The filter every report should carry.",
+            "cohort_set": "Which hand-kept set of the cohort the project is in, the first that applies: " + _SETS + ". The filter every report should carry.",
             "sector": "The sector lists the project came from, joined by |: energy, education, health, urban. Blank for a digital or digital contributor project on no sector list.",
             "in_projects_interface": "Whether the projects interface had a record for this id.",
             "commitment_usd_millions": "Total commitment, US$ millions, from the projects interface: its v3 form where it gives one, else v2. Not always the current Bank financing: the two forms can disagree, and v3 can show a cancelled amount. See the two columns below.",

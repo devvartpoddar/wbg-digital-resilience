@@ -186,3 +186,23 @@ def test_distinct_sentences_behind_commitments_count_once_per_project():
     s = pd.DataFrame({"commitment_id": ["a", "b", "c"], "text": ["x", "x", "x"]})
     assert counts.sentence_total(df, s) == 2          # one wording in p1 (two commitments) and one in p2
     assert counts.sentence_total(df.iloc[0:0], s) == 0
+
+
+def test_the_numbers_a_page_prints_come_from_these_functions():
+    base = pd.DataFrame({"project_id": ["p1", "p2", "p3"]})
+    assert counts.n_projects(base) == 3 and counts.n_projects(base.iloc[0:0]) == 0
+    assert counts.n_projects(pd.DataFrame({"project_id": ["p1", "p1"]})) == 1       # a project counts once
+    assert counts.n_commitments(pd.DataFrame({"commitment_id": ["a", "b"]})) == 2
+    assert counts.n_sentences(pd.DataFrame({"text": ["x", "y", "z"]})) == 3
+    assert counts.n_packages(pd.DataFrame({"package_id": ["k1", "k2"]})) == 2
+    assert counts.n_distinct(["a", "b", "a"]) == 2 and counts.n_distinct([]) == 0
+
+
+def test_the_counts_on_the_demo_frames_are_the_row_counts_the_pages_used_to_take(demo):
+    from fixtures import query
+    q = query(demo)
+    base, df, pk = lists.projects(q), lists.commitments(q), lists.packages_detail(q)
+    assert counts.n_projects(base) == len(base) > 0
+    assert pk["package_id"].is_unique and counts.n_packages(pk) == pk["package_id"].nunique() > 0
+    assert counts.n_commitments(df) == df["commitment_id"].nunique()
+    assert counts.instruments(df) == tuple(int((df["instrument"] == i).sum()) for i in ("investment", "policy"))

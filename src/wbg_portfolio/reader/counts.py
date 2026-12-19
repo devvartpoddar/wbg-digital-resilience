@@ -32,6 +32,32 @@ def n_in_unit(df, unit):
     return int(df["project_id"].nunique()) if unit == "projects" else len(df)
 
 
+def n_projects(frame):
+    """How many projects a frame holds, each once: the N of "of N projects read" (frame: lists.projects, or
+    part of it, or counts.by_project's)."""
+    return int(frame["project_id"].nunique())
+
+
+def n_commitments(df):
+    """How many commitments a frame of commitments holds (one row each)."""
+    return len(df)
+
+
+def n_sentences(sent):
+    """How many sentences a frame of drill_sentences holds (one row per project and sentence)."""
+    return len(sent)
+
+
+def n_packages(pk):
+    """How many packages a frame of packages_detail holds (one row each)."""
+    return len(pk)
+
+
+def n_distinct(names):
+    """How many different names a list holds (the measures of a project, the types of a card)."""
+    return len(set(names))
+
+
 def places(df):
     """How many places (countries, or the region of a regional project) a frame of commitments is in."""
     return int(df["place"].nunique())
@@ -56,7 +82,7 @@ def measures_in(family_table, family=None):
 
 def instrument_n(df, instrument, unit):
     """What df holds, in the unit, made for one instrument ('investment' or 'policy')."""
-    return n_in_unit(df[df["instrument"] == instrument], unit)
+    return n_in_unit(lists.of_instrument(df, instrument), unit)
 
 
 def undated(pk):
@@ -66,8 +92,7 @@ def undated(pk):
 
 def instruments(df):
     """(investment, policy): the commitments of df made for each instrument."""
-    inv = int((df["instrument"] == "investment").sum())
-    return inv, int((df["instrument"] == "policy").sum())
+    return tuple(int((df["instrument"] == i).sum()) for i in (lists.INVESTMENT, lists.POLICY))
 
 
 def linked_share(df, unit):
@@ -80,7 +105,7 @@ def linked_share(df, unit):
 def linked_count(df, unit):
     """(with a linked package, of all) in the unit: commitments, or projects with a commitment (a project
     counts as linked when any of its commitments has a package)."""
-    linked = df["stage"] != "No package linked"
+    linked = df["stage"] != lists.NO_LINK
     if unit == "projects":
         return int(df.loc[linked, "project_id"].nunique()), int(df["project_id"].nunique())
     return int(linked.sum()), len(df)
@@ -96,7 +121,7 @@ def split_counts(df, by, unit):
     for r in t.itertuples(index=False):
         inv, pol = out.get(getattr(r, by), (0, 0))
         n = int(r.n)
-        out[getattr(r, by)] = (inv + n, pol) if r.instrument == "investment" else (inv, pol + n)
+        out[getattr(r, by)] = (inv + n, pol) if r.instrument == lists.INVESTMENT else (inv, pol + n)
     return out
 
 
@@ -114,7 +139,7 @@ def by_project(df):
     cols = ["project_id", "project_name", "place", "commitments", "investment", "policy", "measures"]
     if df.empty:
         return pd.DataFrame(columns=cols)
-    g = (df.assign(_inv=df["instrument"] == "investment", _pol=df["instrument"] == "policy")
+    g = (df.assign(_inv=df["instrument"] == lists.INVESTMENT, _pol=df["instrument"] == lists.POLICY)
            .groupby(["project_id", "project_name", "place"], dropna=False)
            .agg(commitments=("commitment_id", "size"), investment=("_inv", "sum"), policy=("_pol", "sum"),
                 measures=("measure_name", lambda v: sorted(set(v))))
@@ -163,7 +188,7 @@ def coming_up(pk):
 def coming_counts(pk):
     """Of the linked packages at the stage Coming up: those still ahead, those not ahead that carry a date
     (past their planned date or bid deadline with no contract recorded) and those with no date."""
-    c = pk[pk["stage"] == "Coming up"]
+    c = pk[pk["stage"] == lists.COMING_UP]
     ahead = c["is_still_ahead"].fillna(False).astype(bool)
     return {"ahead": int(ahead.sum()), "past": int((~ahead & c["date"].notna()).sum()),
             "undated": int((~ahead & c["date"].isna()).sum())}

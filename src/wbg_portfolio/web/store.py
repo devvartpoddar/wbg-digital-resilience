@@ -122,7 +122,7 @@ def warm():
     step("sentences", lambda: sentences_of([]))
     found = list(dict.fromkeys(families_of(None)["family"].dropna().tolist()))
     for f in (found if len(found) > 1 else [None]):
-        for i in (None, "investment", "policy"):
+        for i in (None, lists.INVESTMENT, lists.POLICY):
             step(f"packages {f} {i}", lambda f=f, i=i: packages_of(f, i))
     print("wbg warm: done", flush=True)
 

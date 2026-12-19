@@ -11,9 +11,7 @@
 -- is under way); a package the newest plan dropped, and Cancelled, last.
 DROP VIEW IF EXISTS wbg.package_status_order CASCADE;
 CREATE VIEW wbg.package_status_order AS
-SELECT * FROM (VALUES (1, 'Overdue'), (2, 'Planned'), (3, 'Tendered'),
-                      (4, 'Under implementation'), (5, 'Contract signed'),
-                      (6, 'Contract completed'), (7, 'Not in latest plan'), (8, 'Cancelled'))
+SELECT * FROM (VALUES {{status_order}})
   AS o(status_rank, package_status);
 COMMENT ON VIEW wbg.package_status_order IS
   'The order in which a commitment with several linked packages takes its status: Overdue, Planned, Tendered, Under implementation, Contract signed, Contract completed, Not in latest plan, Cancelled.';
@@ -33,8 +31,8 @@ SELECT cm.commitment_id, f.label_set, f.label_id, cm.project_id, f.unit_id, f.un
          WHEN 'unit' THEN 'sentence' WHEN 'paragraph' THEN 'paragraph'
          WHEN 'second_look' THEN 'second_look' ELSE 'none' END AS asset_from,
        c.commitment_key, c.instrument,
-       coalesce(nullif(c.asset_id, ''), '(no asset)') AS asset_id, nullif(c.subtype_id, '') AS subtype_id,
-       coalesce(nullif(c.type_id, ''), '(no type)') AS type_id,
+       coalesce(nullif(c.asset_id, ''), {{no_asset}}) AS asset_id, nullif(c.subtype_id, '') AS subtype_id,
+       coalesce(nullif(c.type_id, ''), {{no_type}}) AS type_id,
        -- the wording, for collapsing word-for-word copies
        regexp_replace(lower(f.text), '\s+', ' ', 'g') AS wording
 FROM wbg.commitment_members cm
@@ -254,11 +252,11 @@ SELECT c.commitment_id,
        i.is_regional,
        c.label_set, l.label_name AS measure_name, l.family,
        k.instrument, k.commitment_key, k.commitment_label, k.type_ids, k.paragraph_id,
-       coalesce(nullif(k.asset_id, ''), '(no asset)') AS asset_id,
-       coalesce(al.label_name, nullif(k.asset_id, ''), '(no asset)') AS asset_name,
+       coalesce(nullif(k.asset_id, ''), {{no_asset}}) AS asset_id,
+       coalesce(al.label_name, nullif(k.asset_id, ''), {{no_asset}}) AS asset_name,
        nullif(k.subtype_id, '') AS subtype_id, st.subtype_name,
-       coalesce(nullif(k.type_id, ''), '(no type)') AS type_id,
-       coalesce(t.type_name, nullif(k.type_id, ''), '(no type)') AS type_name,
+       coalesce(nullif(k.type_id, ''), {{no_type}}) AS type_id,
+       coalesce(t.type_name, nullif(k.type_id, ''), {{no_type}}) AS type_name,
        k.best_link_level, k.best_link_rank, k.strong_packages,
        c.asset_from, c.components,
        i.commitment_usd_millions AS project_commitment_usd_m,
@@ -295,7 +293,7 @@ COMMENT ON MATERIALIZED VIEW wbg.commitment_base IS
 -- its next date the soonest of theirs; both as of the day of the read. The packages are looked up
 -- per commitment, so a read of one project works out only its own.
 CREATE VIEW wbg.commitment_summary AS
-SELECT b.*, coalesce(p.status, 'No package found') AS status, p.next_date
+SELECT b.*, coalesce(p.status, {{no_package_status}}) AS status, p.next_date
 FROM wbg.commitment_base b
 LEFT JOIN LATERAL (
   SELECT (array_agg(ps.package_status ORDER BY o.status_rank, ps.package_id))[1] AS status,

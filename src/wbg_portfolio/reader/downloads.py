@@ -158,6 +158,7 @@ def _project_frame(q, family, filters, cohort=None):
     project and project_flags. A filter on measure, type, asset, asset type, instrument or key keeps
     the projects with a commitment that meets it, and the counts are of those commitments."""
     p = lists.commitment_params(family, filters, cohort)
+    p.update(investment=lists.INVESTMENT, policy=lists.POLICY)
     p["restrict"] = any(p[k] for k in ("measure", "type", "asset", "asset_type", "instrument", "key",
                                        "commitment_id"))
     df = lists.numbers(q(lists.sql("WITH" + lists.COMMITMENT_CTES + """,
@@ -187,9 +188,9 @@ def _project_frame(q, family, filters, cohort=None):
                  AS keyed_commitments,
                (SELECT count(*) FROM sel s WHERE s.project_id = b.project_id AND s.commitment_key = 'paragraph')
                  AS paragraph_groups,
-               (SELECT count(*) FROM sel s WHERE s.project_id = b.project_id AND s.instrument = 'investment')
+               (SELECT count(*) FROM sel s WHERE s.project_id = b.project_id AND s.instrument = %(investment)s)
                  AS investment,
-               (SELECT count(*) FROM sel s WHERE s.project_id = b.project_id AND s.instrument = 'policy')
+               (SELECT count(*) FROM sel s WHERE s.project_id = b.project_id AND s.instrument = %(policy)s)
                  AS policy,
                (SELECT count(DISTINCT a) FROM sel s, unnest(s.asset_arr) a WHERE s.project_id = b.project_id)
                  AS assets,

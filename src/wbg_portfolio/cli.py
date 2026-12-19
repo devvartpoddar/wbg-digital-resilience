@@ -23,7 +23,7 @@ import argparse, sys
 
 from wbg_portfolio import commands, corpus_update, pipeline, stages
 from wbg_portfolio.shared.paths import data_root
-from wbg_portfolio.shared.selection import select
+from wbg_portfolio.shared.selection import COHORT_SETS, select
 from wbg_portfolio.decide import ask
 from wbg_portfolio.shared import control_panel
 
@@ -35,7 +35,7 @@ PERSON_EXPORT_ITEMS = int(control_panel.require("evaluation.person_export_items"
 def _filters(ap):
     ap.add_argument("--project", action="append", help="project id (repeat or comma-separate)")
     ap.add_argument("--set", action="append", dest="cohort_set",
-                    help="the cohort's set: digital, digital_contributor or sectoral")
+                    help="the cohort's set: " + ", ".join(COHORT_SETS))
     ap.add_argument("--country", action="append", help="country code as in the cohort")
     ap.add_argument("--region", action="append", help="region name, or part of one")
     ap.add_argument("--fy", action="append", help="approval fiscal year")

@@ -74,7 +74,7 @@ def instrument():
 
 def by_instrument(df):
     """The rows of df of the instrument the filter says (all when it says both)."""
-    return filters.by_instrument(df, instrument())
+    return lists.of_instrument(df, instrument())
 
 
 @reactive.calc
@@ -298,7 +298,7 @@ with ui.sidebar(id="panel", position="right", open="closed", width=520, title="W
         if not d:
             return ui.p("Tap or click a bar, a cell, a country or a card to see the commitments behind it here.")
         df = drill_frame(d)
-        return side_panel.body(d, df, store.sentences_of(df["commitment_id"]), store.strength_levels(), len(base()))
+        return side_panel.body(d, df, store.sentences_of(df["commitment_id"]), store.strength_levels(), counts.n_projects(base()))
 
 
 def drill_frame(d):
@@ -400,7 +400,7 @@ with ui.nav_panel(format.HOME):
             measures = format.plural(counts.measures_in(ft, f), "measure")
             if len(mine):
                 said = [measures, format.plural(h["commitments"], "commitment") + f" ({format.of_which(mine)})",
-                        f"{format.share_text(h['projects'], len(b))} {cohort_noun()} read have one"]
+                        f"{format.share_text(h['projects'], counts.n_projects(b))} {cohort_noun()} read have one"]
             else:
                 said = [measures, f"no commitments among the {cohort_noun()}"]
             js = ("Shiny.setInputValue('family_pick', " + json.dumps({"family": f}) + ", {priority: 'event'})")
@@ -438,7 +438,7 @@ with ui.nav_panel("Overview"):
     @render.ui
     def tiles():
         df, b, v = frame(), base(), view()
-        h, of = counts.headline(df), len(base())
+        h, of = counts.headline(df), counts.n_projects(b)
         linked, linked_of = counts.linked_count(df, v.unit)
         share = "—" if not linked_of else f"{linked / linked_of:.0%}"
         linked_note = (f"{linked:,} of {linked_of:,} {'projects with a commitment' if v.by_projects else 'commitments'}"
@@ -461,7 +461,7 @@ with ui.nav_panel("Overview"):
             return None
         return cui.div(f"Counting projects: a project counts once in each bar or cell it has a commitment in, so the "
                        f"bars do not add up to the number of projects. A chart names its base once when every bar "
-                       f"shares it (of the {len(base()):,} {cohort_noun()} with a document read); where the base "
+                       f"shares it (of the {counts.n_projects(base()):,} {cohort_noun()} with a document read); where the base "
                        f"differs by country, region or year, each bar or cell says \"6 of 10\".",
                        class_="alert alert-light border py-2 small mb-3")
 
@@ -471,7 +471,7 @@ with ui.nav_panel("Overview"):
 
         @render.ui
         def ov_coming():
-            c = counts.coming_up(package_frame(stage="Coming up")).head(display.COMING_ROWS)
+            c = counts.coming_up(package_frame(stage=lists.COMING_UP)).head(display.COMING_ROWS)
             if c.empty:
                 return cui.p("No linked package of this family has a date still ahead.", class_="wbg-bar-note")
             return packages.coming_list(c)
@@ -626,7 +626,7 @@ with ui.nav_panel("Explore"):
                     items.append(kit.card(r.project_name, [format.plural(int(r.commitments), "commitment")
                                                            + (f" (of which {int(r.investment):,} investment, "
                                                               f"{int(r.policy):,} policy)" if view().splitting else "")
-                                                           + f" · {format.plural(len(r.measures), 'measure')}",
+                                                           + f" · {format.plural(counts.n_distinct(r.measures), 'measure')}",
                                                            " · ".join(r.measures)],
                                           input_id="card",
                                           payload=drill_payload(f"{r.project_name} in {input.pick()}", {"project_id": r.project_id})))
@@ -678,7 +678,7 @@ with ui.nav_panel("Explore"):
             parts, df = project_parts(), lens_frame()
             if parts is None or parts["header"].empty:
                 return None
-            return cui.TagList(heads.project_head(parts["header"], df, len(project_packages()), view().splitting),
+            return cui.TagList(heads.project_head(parts["header"], df, counts.n_packages(project_packages()), view().splitting),
                                also_here("project", input.pick(), "This project"))
 
         with ui.layout_columns(col_widths=[6, 6]):
@@ -744,7 +744,7 @@ with ui.nav_panel("Explore"):
                     types = sorted({format.short_type(t) for t in rows["type_name"] if t != lists.NO_TYPE})
                     assets = sorted({format.short_asset(a) for a in rows["asset_name"] if a != lists.NO_ASSET})
                     out.append(cui.div(
-                        kit.card(m, [format.plural(len(rows), "commitment") + (f" ({format.of_which(rows)})" if view().splitting else "")],
+                        kit.card(m, [format.plural(counts.n_commitments(rows), "commitment") + (f" ({format.of_which(rows)})" if view().splitting else "")],
                                  input_id="card",
                                  payload=drill_payload(f"{m} · {pname}", {"project_id": input.pick(), "measure_name": m})),
                         cui.div(*[kit.tag(t, "outline", title="Type") for t in types],
@@ -871,13 +871,13 @@ with ui.nav_panel("Explore"):
                 items = []
                 for t in c["type_name"]:
                     k = per_type.loc[t]
-                    items.append(kit.card(format.short_type(t), [(f"{format.share_text(k['projects'], len(of), base=False)} projects · "
+                    items.append(kit.card(format.short_type(t), [(f"{format.share_text(k['projects'], counts.n_projects(of), base=False)} projects · "
                                                           f"{format.plural(int(k['commitments']), 'commitment')}"),
                                                           defs.get(t, "Commitments that name no specific type." if t == lists.NO_TYPE else "")],
                                           input_id="card",
                                           payload=drill_payload(f"{format.short_type(t)} · {input.pick()}",
                                                                 {"measure_name": input.pick(), "type_name": t})))
-                return cui.div(kit.cards(items), cui.p(format.base_line(len(of), view().base_what(of)), class_="wbg-bar-note"))
+                return cui.div(kit.cards(items), cui.p(format.base_line(counts.n_projects(of), view().base_what(of)), class_="wbg-bar-note"))
 
         with ui.card():
             ui.card_header("Where each project stands, by linked procurement")
@@ -982,7 +982,7 @@ def dl_overview():
 
 @session.download(id="dl_packages", filename=lambda: file_name("packages"))
 def dl_packages():
-    yield book("package", "Packages", status="Coming up",
+    yield book("package", "Packages", status=lists.COMING_UP,
                shown="every linked package still to come, including those past their planned date and those "
                      f"beyond the first {display.COMING_ROWS} listed on the page")
 
@@ -1012,7 +1012,7 @@ def also_here(lens, value, name):
 
 def facts(name, kind, df, definition=None, note=None, *, of=None, of_what=None):
     """heads.facts under this visitor's counting; of: the projects it could be (default every project of the cohort)."""
-    return heads.facts(name, kind, df, definition, note, of_n=len(base() if of is None else of),
+    return heads.facts(name, kind, df, definition, note, of_n=counts.n_projects(base() if of is None else of),
                        of_what=of_what or cohort_noun() + " read", splitting=view().splitting)
 
 

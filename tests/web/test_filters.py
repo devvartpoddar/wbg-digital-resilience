@@ -17,8 +17,3 @@ def test_a_cohort_has_words_and_a_noun():
     assert filters.cohort_label("sectoral", ct) == "Sectoral projects" and filters.cohort_label("odd", ct) == "odd"
     assert filters.cohort_noun("", ct) == "projects" and filters.cohort_noun("digital", ct) == "digital-led projects"
 
-
-def test_the_instrument_filter_keeps_that_instrument_only():
-    df = pd.DataFrame({"instrument": ["investment", "policy", None]})
-    assert len(filters.by_instrument(df, None)) == 3
-    assert filters.by_instrument(df, "policy")["instrument"].tolist() == ["policy"]
