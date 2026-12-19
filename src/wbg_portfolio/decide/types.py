@@ -108,13 +108,18 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, p
     """For a measure with no type list a person wrote: propose one from its
     committed sentences and write it as data/types/<set>_types.csv (the list
     until a person writes analysis/labels/<set>_types.csv). A run over named projects
-    proposes nothing (a list is the cohort's, never one project's) and asks nothing."""
+    proposes nothing (a list is the cohort's, never one project's) and asks nothing. A list already
+    there, a person's or an earlier proposal, is used and never replaced: a proposal is made once."""
     if os.path.exists(os.path.join(labels.folder(name), f"{name}_types.csv")):
         return "person's list"
+    written = where(data, "types", f"{name}_types.csv")
+    if os.path.exists(written):
+        log(f"{name}: a proposed list is already written ({written}); it is used, nothing proposed")
+        return "proposed list"
     if projects:
         log(f"{name}: a run over named projects proposes no types; the list already written is used")
         return None
-    labs, _ = Q.load(name)
+    lab = Q.measure_label(name)
     units = kept.committed_digital_units(conn, corpus, [name])
     if not units:
         log(f"{name}: no committed unit; no types proposed")
@@ -122,7 +127,7 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, p
     rng = random.Random(f"{name}:propose")
     chosen = sorted(rng.sample(units, MAX_UNITS)) if len(units) > MAX_UNITS else units
     listing = "\n".join(f"{i}. {' '.join(corpus.texts[u].split())}" for i, u in enumerate(chosen, 1))
-    prompt = PROPOSE_PROMPT.format(name=labs[0]["name"], definition=labs[0]["definition"], max_types=control_panel.require("types.propose_max_types"),
+    prompt = PROPOSE_PROMPT.format(name=lab["name"], definition=lab["definition"], max_types=control_panel.require("types.propose_max_types"),
                                    units=listing)
     try:
         text = chat.generate(conn, prompt, api_key, dry_run, label_set=name, log=log)
@@ -155,8 +160,7 @@ def types(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_run=False,
     tq = Q.type_questions(name)
     units = [u for u in kept.committed_digital_units(conn, corpus, [name]) if corpus.in_scope(u, projects)]
     scope = {r["unit_id"] for r in corpus.index if corpus.in_scope(r["unit_id"], projects)} if projects else None
-    labs, _ = Q.load(name)
-    lab = labs[0]
+    lab = Q.measure_label(name)
     approved = tq.get(lab["id"], {})
     if not approved:
         log(f"{name}: no types listed (no person's list and no proposed list yet); skipped")
@@ -256,8 +260,7 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
     placements and the loop's types are removed. Returns the sentences placed, None when a request
     failed or on a dry run."""
     rounds = int(control_panel.require("types.place_rounds"))
-    labs, _ = Q.load(name)
-    lab = labs[0]
+    lab = Q.measure_label(name)
     every = kept.committed_digital_units(conn, corpus, [name])
     scope = {u for u in every if corpus.in_scope(u, projects)} if projects else None
     file_rows = Q.oth_types(name, data)
@@ -297,6 +300,7 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
             break
         oth += added
         log(f"  {len(added)} type(s) proposed from the sentences that fit none; asking again against the longer list")
+    corpus.note_unplaced(log)
     if not projects and oth != file_rows:
         _write_oth(data, name, oth)
     rows = [scores.row("type_place", name, lab["id"], u, corpus.context_state(u), q, a, score=1) for u, a in got.items()]

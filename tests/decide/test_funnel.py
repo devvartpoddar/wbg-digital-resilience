@@ -93,3 +93,28 @@ def test_a_failed_request_writes_nothing(pg, corpus, monkeypatch):
     monkeypatch.setattr(openrouter, "post", lambda *a, **k: {"model": "m", "answers": {}})
     assert funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None) is None
     assert not scores(pg, "cra")
+
+
+def test_a_label_the_provider_refuses_twice_does_not_block_the_item_s_other_labels(pg, corpus, fake_model, monkeypatch):
+    from wbg_portfolio.shared import openrouter
+    inner = openrouter.post
+
+    def post(path, b, api_key, **kw):
+        out = inner(path, b, api_key, **kw)
+        for bq, q in b["questions"].items():
+            if bq.endswith("fiber"):                                         # every fibre answer is all-zero
+                out["answers"][bq]["probabilities"] = {k: 0.0 for k in out["answers"][bq]["probabilities"]}
+        return out
+    monkeypatch.setattr(openrouter, "post", post)
+    live = control_panel.settings
+    monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "asset.gate_cosine": 0})   # every label, every sentence
+    out = funnel.run(pg, corpus, "assets", api_key="k", log=lambda *_: None)
+    got = db.rows(pg, f"SELECT DISTINCT label_id FROM {db.SCHEMA}.scores WHERE kind = 'asset'")
+    assert out is not None and got and "fiber" not in {r[0] for r in got} and "towers" in {r[0] for r in got}
+
+
+def test_a_changed_sentence_state_runs_the_set_again_and_a_same_one_does_not(pg, corpus, fake_model, monkeypatch):
+    funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None)
+    assert funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None).get("skipped")
+    monkeypatch.setattr(Corpus, "state", lambda self, u, _s=Corpus.state: {**_s(self, u), "component": "9 Moved"})
+    assert not funnel.run(pg, corpus, "cra", api_key="k", log=lambda *_: None).get("skipped")

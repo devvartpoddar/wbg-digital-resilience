@@ -29,10 +29,8 @@ graders, whose question is a template with a system line, questions.grader_quest
 work as in src/wbg_portfolio/decide/ask.py. Tests replace openrouter.post (tests/conftest.py fake_chat).
 
 Reasoning is off (second.reasoning false: the request body carries "reasoning": {"enabled": false}).
-Measured 2026-11-20 on the production wording: with reasoning on and second.max_tokens 300 the model
-spent its tokens on hidden reasoning and 61 per cent of grade replies came back empty or as prose
-(asking again did not help), while with reasoning off the same replies were readable and cost about a
-quarter as much. The request body is part of how an
+Reasoning is off because with it on the model spends its tokens on hidden reasoning and most grade
+replies come back empty or as prose. The request body is part of how an
 answer is produced, not of the question: it is not in the question dict and not in the question hash.
 A reply may carry prose around one JSON object; that object is read (parse), but a reply with no
 object, with more than one, or with an invalid one is a failure, and a yes is never read out of prose.
@@ -263,8 +261,7 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
     keyed = [(item, state, Q.sha(state), q, Q.sha(q)) for item, state, q in items]
     keys = sorted({(s, qs) for _, _, s, _, qs in keyed})
     have = asker.stored(conn, mdl, keys)
-    # an answer an older version stored as a failure is not an answer: it counts as one attempt
-    # kept: an insert-only store may still hold such rows (stored with "failed" before failures had their own table)
+    # a stored row marked "failed" is not an answer: it counts as one attempt (the insert-only store may still hold such rows)
     legacy = {k for k, v in have.items() if v.get("failed")}
     attempts = failure_counts(conn, mdl, keys)
     limit = int(control_panel.require("second.max_attempts"))

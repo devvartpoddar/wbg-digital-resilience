@@ -75,9 +75,9 @@ def link(this):
     c, data, corpus = this.conn, this.data, this.corpus
     if not this.did(links.package_assets(c, data, corpus, **this.kw)):
         return False
-    return all([this.did(step(c, data, corpus, this.every, **this.kw))
-                for step in (second_look.package_asset_second, second_look.package_asset_subtype,
-                             links.package_measure)])
+    return all([this.did(second_look.package_asset_second(c, data, corpus, **this.kw)),
+                this.did(second_look.package_asset_subtype(c, data, corpus, **this.kw)),
+                this.did(links.package_measure(c, data, corpus, this.every, **this.kw))])
 
 
 def publish(this):

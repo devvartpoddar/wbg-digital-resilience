@@ -3,7 +3,7 @@ score.
 
 Two forms of decision-model question (docs/method/decisions.md). A classification (measure, asset,
 digital, package to asset) asks a graded question on its set's 0-3 scale, scored as the probability of
-the grades the panel counts (read.grades: P(2)+P(3)). A check made after it (a measure type, package to
+the grades the panel counts (read.grades: P(2)+P(3)). A follow-up question after it (a measure type, package to
 measure) asks fit_question, yes / unsure / no, told what is already decided, scored as P(yes). Every
 sentence-level question sends the same state (corpus.Corpus.state): the sentence with its list lead-in, the
 section title, the component, and with ask.context = paragraph the paragraph too; a question that reads
@@ -51,6 +51,17 @@ def load(name, folder=None):
     if not os.path.exists(path):
         raise SystemExit(f"{name}: no grade scale ({path} is missing)")
     return active, read_scale(path)
+
+
+def measure_label(name):
+    """The one active label of a measure set (the asset map is the set with several): the second
+    looks, the types and the strong links read one label a measure, so a second active row stops the
+    run here instead of leaving its label unread."""
+    active = load(name)[0]
+    if len(active) > 1:
+        raise SystemExit(f"{name}: {len(active)} active labels ({', '.join(a['id'] for a in active)}); "
+                         f"a measure set has one, so set active to false on the others")
+    return active[0]
 
 
 def read_scale(path):
@@ -421,7 +432,7 @@ def package_asset_questions():
 
 
 def package_subtype_questions():
-    """{asset_id: chat question}: which type of the asset the package is for (B2)."""
+    """{asset_id: chat question}: which type of the asset the package is for."""
     assets, subtypes = asset_catalogue()
     return {a["id"]: asset_subtype_question(a, subtypes[a["id"]], package=True)
             for a in assets if subtypes.get(a["id"])}

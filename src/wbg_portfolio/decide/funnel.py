@@ -85,8 +85,9 @@ def stored_units(conn, model, corpus, qshas, states):
 
 
 def up_to_date(conn, kind, name, fingerprint):
-    """True when the last finished run of this set had the same fingerprint and
-    its scores are still there: nothing a run could ask or change."""
+    """True when the last finished run of this set had the same fingerprint (the questions, gates,
+    patterns, settings, search run and the state of every sentence in scope) and its scores are still
+    there: nothing a run could ask or change."""
     row = db.one(conn, f"SELECT fingerprint FROM {db.SCHEMA}.funnel_state WHERE kind = %s AND label_set = %s",
                  (kind, name))
     if not row or row[0] != fingerprint:
@@ -172,7 +173,10 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
     for pt in labels.load_patterns(name):
         pats.setdefault(pt["label_id"], []).append(pt)
     t = table(conn)
-    print_ = Q.sha({"model": model, "questions": sorted(qshas.values()), "gate": sorted(gate.items()),
+    scope = [r["unit_id"] for r in corpus.index if corpus.in_scope(r["unit_id"], projects)]
+    states = {u: Q.sha(corpus.state(u)) for u in scope}
+    print_ = Q.sha({"model": model, "states": sorted(states.items()), "questions": sorted(qshas.values()),
+                    "gate": sorted(gate.items()),
                     "patterns": sorted((p["label_id"], p["pattern"], p["regex"].flags) for ps in pats.values() for p in ps),
                     "settings": sorted(s.items()), "search": run_name, "context": corpus.context})
     if projects is None and not dry_run and up_to_date(conn, kind, name, print_):
@@ -180,8 +184,6 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
             f"last finished run); nothing asked, scores kept")
         return {"labels": summary_from_scores(conn, kind, name, qs, s["ask_floor"]), "calls": 0,
                 "cost_usd": 0.0, "skipped": True}
-    scope = [r["unit_id"] for r in corpus.index if corpus.in_scope(r["unit_id"], projects)]
-    states = {u: Q.sha(corpus.state(u)) for u in scope}
     stored = stored_units(conn, model, corpus, qshas, states)
     # A run of this set with these settings that was stopped before it wrote its scores left the
     # record of its rounds (funnel_rounds): what each feedback round picked, and whether the rounds
@@ -210,9 +212,9 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
         return sc >= s["ask_floor"]
 
     def one_ask(batch):
-        items = [(u, corpus.state(u), {lid: qs[lid] for lid in lids}) for u, lids in sorted(batch.items())]
+        items = [(u, corpus.state(u), {lid: qs[lid] for lid in sorted(lids)}) for u, lids in sorted(batch.items())]
         got, st = ask.ask(conn, model, items, stage=f"{kind}:{name}", label_set=name, api_key=api_key,
-                          dry_run=dry_run, workers=workers, log=log, data=data)
+                          dry_run=dry_run, workers=workers, log=log, data=data, partial=True)
         total["calls"] += st["calls"]
         total["cost_usd"] += st["cost_usd"]
         total["failures"] += st["failures"]

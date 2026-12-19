@@ -1,4 +1,6 @@
-"""The one asker. Every decision puts its questions through ask(): what is
+"""The one asker (over the ~500-line signal on purpose: the store functions, the request runner that chat.py also uses,
+the batching and ask() are one asker; the store functions stay beside the requests that fill them).
+Every decision puts its questions through ask(): what is
 stored is read back, what is not is asked, batched, and stored under the
 exact text and question sent (never under a run or a position).
 
@@ -95,8 +97,11 @@ def _legacy(data, model, state, question, aliases):
         try:
             with open(path, encoding="utf-8") as fh:
                 e = json.load(fh)
-        except (OSError, ValueError):
+        except OSError:
             continue
+        except ValueError:                      # unread, a paid answer would be asked and paid for again unseen
+            raise SystemExit(f"ask: the old answer file {path} is not readable JSON; repair it, or delete it "
+                             f"to have that answer asked (and paid for) again")
         if m == model or e.get("model") == model:
             return e
     return None
@@ -148,6 +153,8 @@ def hold_again(estimate):
         more(estimate)
 
 
+# Exception to the 100-line rule: the cap check, the pool, the stop at the cap and the ledger row of every paid request
+# are one sequence that all askers share, and a split would pass the pool and the ledger between functions.
 def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, workers, log, tail=lambda: "",
                  lock=None, estimates=None):
     """The part every asker shares: check the cap against stats["estimate_usd"], run one(*job) for
@@ -370,9 +377,10 @@ ASK_CHUNK = int(control_panel.require("ask.chunk_items"))        # items worked 
 
 
 def ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, workers=WORKERS,
-        log=print, data=None, aliases=Q.ALIASES, batch=None):
+        log=print, data=None, aliases=Q.ALIASES, batch=None, partial=False):
     """Answers for every item: {item: {qid: answer}} (an item with a missing
-    answer is absent) and stats {stored, to_ask, estimate_usd, calls,
+    answer is absent, unless partial is set and the missing ones are refused questions: the item
+    then holds the answers it has) and stats {stored, to_ask, estimate_usd, calls,
     cost_usd, failures, seconds}. Asks only what the store lacks; with
     dry_run nothing is asked and the answers returned are the stored ones.
 
@@ -384,7 +392,7 @@ def ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, w
     if not isinstance(items, list):
         items = list(items)
     kw = dict(stage=stage, label_set=label_set, api_key=api_key, dry_run=dry_run, workers=workers,
-              log=log, data=data, aliases=aliases, batch=batch)
+              log=log, data=data, aliases=aliases, batch=batch, partial=partial)
     if len(items) <= ASK_CHUNK:
         return _ask(conn, model, items, **kw)
     out, stats = {}, None
@@ -459,22 +467,25 @@ def _requests(model, missing, batch):
     return todo
 
 
-def _answers(keyed, have, stats, prior, zeroed, stage):
+def _answers(keyed, have, stats, prior, zeroed, stage, partial=False):
     """The answers of every item that has all its questions answered, and the refused (item, qid)
-    pairs set in stats["refused"]."""
+    pairs set in stats["refused"]. With partial, an item whose only unanswered questions are refused
+    ones is returned with the questions that were answered."""
     stats["refused"] = sorted(set(stats["refused"]) | prior | set(zeroed))
     by_state = {}
     for item, _, s_sha, qs in keyed:
         for qid in qs:
             by_state.setdefault((s_sha, qid), []).append(item)
-    stats["refused"] = sorted({(item, qid) for k in stats["refused"] for item in by_state.get(k, ())},
+    stats["refused"] = sorted({(item, k[1]) for k in stats["refused"] for item in by_state.get(k, ())},
                               key=str)
     REFUSED.extend((stage, item, qid) for item, qid in stats["refused"])
-    out = {}
+    refused, out = set(stats["refused"]), {}
     for item, state, s_sha, qs in keyed:
         got = {qid: have.get((s_sha, q_sha)) for qid, (q, q_sha) in qs.items()}
         if all(v is not None for v in got.values()):
             out[item] = got
+        elif partial and all(v is not None or (item, qid) in refused for qid, v in got.items()):
+            out[item] = {qid: v for qid, v in got.items() if v is not None}
     return out, stats
 
 
@@ -483,7 +494,7 @@ def _answers(keyed, have, stats, prior, zeroed, stage):
 # Exception to the 100-line rule for the closures below: send, one and send_each share the store, the lock and the
 # stats, and together set the order of paid requests; the planning and the reading of the store are _read_store and _requests.
 def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, workers=WORKERS,
-         log=print, data=None, aliases=Q.ALIASES, batch=None):
+         log=print, data=None, aliases=Q.ALIASES, batch=None, partial=False):
     """ask for one chunk of items."""
     batch = BATCH if batch is None else batch
     keyed, have, missing, imported, prior, zero_before = _read_store(conn, model, items, data, aliases)
@@ -599,7 +610,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                            {s: missing[s][0] for s, _ in skipped_now},
                            {Q.sha(missing[s][1][qid]): missing[s][1][qid] for s, qid in skipped_now},
                            "refused alone by the provider")
-    return _answers(keyed, have, stats, prior, zeroed, stage)
+    return _answers(keyed, have, stats, prior, zeroed, stage, partial)
 
 
 def refused_report(log=print):

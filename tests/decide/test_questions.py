@@ -15,6 +15,8 @@ asset_subtype_* and package_asset_subtype_towers; the activity question went wit
 Unchanged: graded (every measure's first pass), fit, in_context, digital, grade_second, package_measure,
 asset_second, package_asset_second_*, and the states (a context state changes only for a paragraph
 longer than second.context_chars, now centred on the sentence: see tests/decide/test_corpus.py)."""
+import pytest
+
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
 
@@ -86,3 +88,12 @@ def test_every_question_and_state_hashes_as_before(corpus):
 def test_a_proposed_types_name_is_read_without_its_mark_and_a_listed_name_as_it_is():
     assert Q.readable_type_name("OTH. Mobile app") == "Mobile app"
     assert Q.readable_type_name("Mobile app") == "Mobile app"
+
+
+def test_a_measure_set_with_two_active_labels_stops_naming_them_and_one_label_is_returned_otherwise(monkeypatch):
+    two = [{"id": "a", "name": "A", "definition": "a"}, {"id": "b", "name": "B", "definition": "b"}]
+    monkeypatch.setattr(Q, "load", lambda name, folder=None: (two, []))
+    with pytest.raises(SystemExit, match="2 active labels \\(a, b\\)"):
+        Q.measure_label("cra")
+    monkeypatch.setattr(Q, "load", lambda name, folder=None: (two[:1], []))
+    assert Q.measure_label("cra")["id"] == "a"

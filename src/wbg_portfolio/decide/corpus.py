@@ -40,10 +40,13 @@ class Corpus:
             self.paras = {r["paragraph_id"]: r for r in csv.DictReader(fh)}
         self.names = {}
         path = where(data, "appraisal", "components.csv")
-        if os.path.exists(path):
-            with open(path, newline="", encoding="utf-8") as fh:
-                for r in sorted(csv.DictReader(fh), key=lambda r: r["source"] == "heading"):
-                    self.names.setdefault((r["doc_id"], r["number"]), r["name"])
+        if not os.path.exists(path):          # without it every state loses its component line and is asked again
+            raise SystemExit(f"corpus: {path} is missing, so a sentence's component name is unknown; "
+                             f"run ./wbg_portfolio run --to prepare")
+        with open(path, newline="", encoding="utf-8") as fh:
+            for r in sorted(csv.DictReader(fh), key=lambda r: r["source"] == "heading"):
+                self.names.setdefault((r["doc_id"], r["number"]), r["name"])
+        self.unplaced = set()                 # sentences whose paragraph window had to fall back (paragraph_window)
         every = {u["unit_id"]: u for u in units.search_units(data)}
         self._docs, self.texts, self.spans = {}, {}, {}
         for r in self.index:
@@ -105,8 +108,9 @@ class Corpus:
         return state
 
     def paragraph_window(self, unit_id, chars):
-        """At most `chars` characters of the sentence's paragraph, centred on the sentence (window):
-        the sentence itself is always inside."""
+        """At most `chars` characters of the sentence's paragraph, centred on the sentence (window).
+        A sentence not found in its paragraph gets the paragraph's first `chars` characters and is
+        counted in self.unplaced (note_unplaced says how many, once per run)."""
         p = self.paras.get(self.row(unit_id)["paragraph_id"])
         if not p:
             return ""
@@ -118,10 +122,18 @@ class Corpus:
             body = self.texts.get(unit_id, "").split("\n")[-1]
             start = text.find(body)
             if start < 0:
+                self.unplaced.add(unit_id)
                 return text[:chars]
             end = start + len(body)
         lo, hi = window(len(text), start, end, chars)
         return text[lo:hi]
+
+    def note_unplaced(self, log):
+        """One line when some sentence's paragraph window did not hold the sentence; then the count starts again."""
+        if self.unplaced:
+            log(f"  {len(self.unplaced):,} sentence(s) not found in their paragraph were shown the start of it "
+                f"as their context")
+            self.unplaced.clear()
 
     def context_state(self, unit_id):
         """state() with the paragraph in a field named 'context', second.context_chars of it centred
