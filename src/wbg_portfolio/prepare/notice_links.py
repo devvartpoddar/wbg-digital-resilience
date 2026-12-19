@@ -1,6 +1,6 @@
 """Link notices and awards to the plan package they belong to.
 
-The key is (project_id, normalised borrower reference; packages.norm_ref).
+The key is (project_id, normalised borrower reference; description_text.norm_ref).
 When a reference names several packages the description's match key decides, and
 otherwise the record stays unlinked. Each notice and award gets package_id and
 package_link (reference, reference_and_description, ambiguous, not_in_plan,

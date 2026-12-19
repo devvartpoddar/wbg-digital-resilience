@@ -48,3 +48,9 @@ def test_a_partial_name_needs_the_partial_floor(monkeypatch):
     assert component_match.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
     monkeypatch.setattr(component_match, "SAME_COMPONENT_PARTIAL_MIN_CHARS", 60)
     assert component_match.Components(COMPONENT_ROWS).in_cells("P1", cells) is None
+
+
+def test_stops_naming_the_file_when_components_csv_is_missing(tmp_path):
+    import pytest
+    with pytest.raises(SystemExit, match="components.csv"):
+        component_match.read_components(str(tmp_path))

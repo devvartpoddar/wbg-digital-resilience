@@ -64,7 +64,7 @@ def cell_text(text):
 
 def ref_key(text):
     """The comparison key of a borrower reference: upper case, letters and digits only. The
-    plan reader's normaliser (packages.norm_ref) differs from it only in where a
+    plan reader's normaliser (description_text.norm_ref) differs from it only in where a
     hyphen falls, which a clipped PDF cell moves."""
     return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
 

@@ -8,6 +8,9 @@ Writes data/reports/defects.txt, data/reports/defects_procurement.txt
 
 Each check reports a count, a share of its scope and a few examples.
 tests/prepare/test_defects.py and tests/prepare/test_packages.py gate the rates.
+Exceptions to the size rules: the file holds two reports (appraisal, procurement) that share one
+check registry and one command; the examples shown per report (4, 5) are the layout of a
+report, not a rule a person tunes.
 
   PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects                    # both counts
   PYTHONPATH=src python3 -m wbg_portfolio.prepare.defects --appraisal --examples 8 --block narrative
@@ -26,9 +29,9 @@ from wbg_portfolio.prepare import spacing  # noqa: E402
 PROSE_BLOCKS = ("narrative", "annex")
 PROCUREMENT_TABLES = ("packages", "notices", "awards")
 
-# Model tokens per word for openai/text-embedding-3-large on this corpus, as billed
-# (3,027,632 tokens for 2,287,945 words); used for an estimate column only. A measured ratio,
-# kept as the division so its value is exact, not a setting a person tunes.
+# Model tokens per word, measured on openai/text-embedding-3-large (the model of the `embed.model`
+# line when measured; the estimate is stale if that changes), as billed (3,027,632 tokens for
+# 2,287,945 words); an estimate column only. Kept as the division so its value is exact.
 TOKENS_PER_WORD = 3_027_632 / 2_287_945
 
 # {"appraisal": [(name, scope, severity, fn)], "procurement": [...]}.
@@ -164,7 +167,7 @@ def _glued_inside(row):
     """A case boundary inside a token (DataCenter, forZanzibar) that spacing.repair
     declined to split. A floor, not a count: 'studyfor' has no case boundary."""
     return [m.group(0) for m in re.finditer(r"\b\w*[a-z][A-Z]\w*\b", _desc(row))
-            if spacing._best_cut(m.group(0), _vocab(row), NAMES) is not None][:3]
+            if spacing.best_cut(m.group(0), _vocab(row), NAMES) is not None][:3]
 
 
 @check("word broken by a space inside the description", "procurement", PROCUREMENT_TABLES)

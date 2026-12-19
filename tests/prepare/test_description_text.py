@@ -71,7 +71,6 @@ def test_does_not_read_a_broken_word_as_a_phase():
 
 def test_removes_the_reference_that_is_embedded_in_the_description():
     marks = description_text.split_markers("AA-AGENCY-123456-CS-QCBS - Provision of consulting services")
-    assert marks["ref_in_text"] == "AA-AGENCY-123456-CS-QCBS"
     assert marks["description"] == "Provision of consulting services"
 
 

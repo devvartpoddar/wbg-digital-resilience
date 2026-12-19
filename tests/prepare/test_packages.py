@@ -61,7 +61,7 @@ def test_keeps_the_latest_version_and_records_the_supersession():
                 "status_raw": status, "planned_date": "", "revised_date": "",
                 "estimated_amount": amount, "currency": "USD", "actual_amount": "",
                 "plan_version": version, "fetched_at": "t",
-                "_plan_disclosure_date": date}
+                "plan_disclosure_date": date}
     rows = [mk("d1", "2024-01-01", "planned", "100.00"),
             mk("d2", "2024-06-01", "signed", "200.00"),
             mk("d3", "2024-03-01", "planned", "150.00")]
@@ -159,8 +159,7 @@ def _pkg_row(project, ref, version, date, description, status="planned"):
             "method": "open_national", "status": status, "status_raw": status,
             "planned_date": "", "revised_date": "", "estimated_amount": "100.00",
             "currency": "USD", "actual_amount": "", "plan_version": version,
-            "fetched_at": "t", "plan_disclosure_date": date,
-            "_plan_disclosure_date": date}
+            "fetched_at": "t", "plan_disclosure_date": date}
 
 
 def test_keeps_two_projects_apart_when_they_share_a_reference():
@@ -240,7 +239,7 @@ def test_parse_plan_text_recovers_a_wrapped_reference_end_to_end():
 
 def _version(pv, date, **fields):
     base = {"package_id": "PK-1", "project_id": "P1", "plan_version": pv,
-            "_plan_disclosure_date": date, "plan_disclosure_date": date,
+            "plan_disclosure_date": date,
             "borrower_ref": "PK-1", "borrower_ref_norm": "pk1",
             "description": "Supply of fiber", "description_match": "supply of fiber",
             "status": "unknown", "status_raw": "", "estimated_amount": "",
@@ -446,3 +445,9 @@ def test_of_two_possible_joins_the_more_common_word_wins():
     assert spacing.rejoin("filières prior itaires ayant un", v)[0] == \
         "filières prioritaires ayant un"
 
+
+
+def test_stops_naming_the_project_when_no_plan_version_has_a_disclosure_date():
+    rows = [_pkg_row("P9", "CS-INDV", "d1", "", "Supply of cable")]
+    with pytest.raises(SystemExit, match="P9"):
+        P.dedupe_packages(rows, Counter())
