@@ -79,6 +79,9 @@ TARGETS = {
 }
 # Regions a measure's minimum does not raise: below 0.3 a pair is only there to bound recall.
 NOT_RAISED = {"first<0.3"}
+# The first score from which a measure pair counts as asked (region "first<0.3" below it); tune reads it
+# from here, so the evaluation's "asked" pairs are the sample's own strata. The region names carry it.
+FIRST_ASKED = 0.3
 
 # The link regions, from the level the publish gives each link (commitment_package_links.level) and,
 # for a same-asset link, whether the components are unknown or differ.
@@ -115,7 +118,7 @@ def _bin(x, edges, names):
 def measure_region(first, ctx, grade, dig):
     """The region of a sentence x measure pair by its first score, digital score (P(2)+P(3)), context score and chat
     grade (None where not asked)."""
-    if first < 0.3:
+    if first < FIRST_ASKED:
         return "first<0.3"
     if first < 0.5:
         return "first0.3-0.5"

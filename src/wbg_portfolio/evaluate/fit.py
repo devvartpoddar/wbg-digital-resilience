@@ -144,7 +144,8 @@ def evaluate_kind(conn, corpus, kind, names, log, grid=False):
             {k: sp for k, (g, sc, v, q) in train.items() if (sp := posterior.fit(g, sc, v, q, k, s))}
         for lset in {k[0] for k in bl}:
             fits.write(conn, "layer", lset, {k[1]: dict(sp, question_sha=sp["question_sha256"])
-                                             for k, sp in specs.items() if k[0] == lset})
+                                             for k, sp in specs.items() if k[0] == lset},
+                       label_ids={k[1] for k in bl if k[0] == lset})
     oof = posterior.out_of_fold_all(train, s) if train else {}
     layer_on = control_panel.flag("posterior.on")
     target = float(control_panel.require("floor.target_precision"))

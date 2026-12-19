@@ -19,6 +19,7 @@ from wbg_portfolio.shared import files
 from wbg_portfolio.shared.dates import utc_stamp
 from wbg_portfolio.decide import kept
 from wbg_portfolio.evaluate import graders as G
+from wbg_portfolio.evaluate import sample
 from wbg_portfolio.publish import tables
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
@@ -133,9 +134,9 @@ def measure_kept(f, r):
 
 
 def first_gate():
-    """The first-pass cut the pipeline asks the second looks from (measure.gate_cosine): the evaluation's
-    "asked" pairs are the ones at or above it, so a moved gate moves the evaluation with it."""
-    return float(control_panel.require("measure.gate_cosine"))
+    """The first score from which a pair counts as asked: the sample's own stratum boundary (a probability,
+    not measure.gate_cosine, a search-similarity cut)."""
+    return sample.FIRST_ASKED
 
 
 def measure_frame(rows):

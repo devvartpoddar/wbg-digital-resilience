@@ -157,23 +157,53 @@ def test_a_scale_of_eleven_levels_is_complete():
     assert not ask.complete(dict(a, probabilities={str(i): 0.1 for i in range(10)}), q)
 
 
-def test_an_answer_with_every_probability_zero_is_no_answer_and_is_asked_again(pg, monkeypatch):
+def _replies(monkeypatch, *probs):
+    """The provider answers each request with the next of probs (the last one from then on)."""
     from wbg_portfolio.shared import openrouter
-    replies = []
+    sent = []
 
     def post(path, b, key, **kw):
-        probs = {"0": 0, "1": 0, "2": 0, "3": 0} if not replies else {"0": 0, "1": 0, "2": 0, "3": 1}
-        replies.append(b)
+        p = probs[min(len(sent), len(probs) - 1)]
+        sent.append(b)
         return {"model": "m", "usage": {"cost": 0.01},
-                "answers": {bq: {"type": "score", "probabilities": probs} for bq in b["questions"]}}
+                "answers": {bq: {"type": "score", "probabilities": p} for bq in b["questions"]}}
     monkeypatch.setattr(openrouter, "post", post)
+    return sent
+
+
+ZERO = {"0": 0, "1": 0, "2": 0, "3": 0}
+YES = {"0": 0, "1": 0, "2": 0, "3": 1}
+
+
+def test_an_all_zero_answer_is_asked_again_at_once_and_the_second_answer_kept(pg, monkeypatch):
+    sent = _replies(monkeypatch, ZERO, YES)
     got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
-    assert got == {} and len(st["failures"]) == 1
-    assert db.one(pg, f"SELECT count(*) FROM {db.STORE}.answers")[0] == 0
-    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
-    assert len(replies) == 2 and Q.score(got["u0"]["cra"]) == 1.0
+    assert len(sent) == 2 and not st["failures"] and Q.score(got["u0"]["cra"]) == 1.0
+    assert float(db.one(pg, f"SELECT cost_usd FROM {db.STORE}.spend")[0]) == pytest.approx(0.02)
     with pytest.raises(ValueError):
         Q.score({"probabilities": {"0": 0, "1": 0}})
+
+
+def test_a_second_all_zero_answer_is_refused_skipped_and_never_paid_for_again(pg, monkeypatch):
+    sent = _replies(monkeypatch, ZERO)
+    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert len(sent) == 2 and got == {} and not st["failures"] and st["refused"] == [("u0", "cra")]
+    assert db.rows(pg, f"SELECT reason FROM {db.STORE}.refused") == [("all-zero answer",)]
+    assert db.one(pg, f"SELECT count(*) FROM {db.STORE}.answers")[0] == 0
+    assert float(db.one(pg, f"SELECT cost_usd FROM {db.STORE}.spend")[0]) == pytest.approx(0.02)
+    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert len(sent) == 2 and got == {} and st["refused"] == [("u0", "cra")] and not st["failures"]
+
+
+def test_a_stored_all_zero_answer_gets_one_re_ask_then_is_refused(pg, monkeypatch):
+    (item, state, qs), = items(1)
+    ask._store(pg, "m", [(Q.sha(state), Q.sha(qs["cra"]), {"type": "score", "probabilities": ZERO},
+                          "m", 0.01, "c", None)], {Q.sha(state): state}, {Q.sha(qs["cra"]): qs["cra"]})
+    sent = _replies(monkeypatch, ZERO)
+    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert len(sent) == 1 and got == {} and st["refused"] == [(item, "cra")] and not st["failures"]
+    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert len(sent) == 1 and st["refused"] == [(item, "cra")]
 
 
 def test_a_stored_all_zero_answer_is_asked_again_and_replaced_keeping_both_costs(pg, monkeypatch):

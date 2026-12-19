@@ -14,6 +14,8 @@ Each answer is committed as it is stored, so nothing paid for is lost to a crash
 question are asked once. A response with an incomplete answer keeps its complete ones (the cost is recorded once);
 a request the provider refuses is split into single items, and an item refused alone is recorded in
 <store>.refused and skipped (http.Refused: a bad key, no credit or a run with no answer at all still stop it).
+An all-zero answer (every probability 0) is asked again once; a second one is recorded in <store>.refused
+(reason "all-zero answer") and skipped like a refused item.
 
 Batches: items sharing a question set go together, up to ask.batch_items a
 request and ask.batch_max_chars characters, ordered by the hash of their
@@ -294,18 +296,28 @@ def single(model, state, qs):
     return out
 
 
+def _total(answer, question):
+    """The sum of a score answer's probabilities when it has one for each level of the scale, else None."""
+    if not isinstance(answer, dict) or answer.get("type") != "score":
+        return None
+    probs = answer.get("probabilities") or {}
+    if set(probs) != {str(i) for i in range(len(question["criteria"]))}:
+        return None
+    try:
+        return sum(float(v) for v in probs.values())
+    except (TypeError, ValueError):
+        return None
+
+
 def complete(answer, question):
     """A score answer with a probability for each level of the scale, not all zero: an all-zero one
     would score 0, read as "no" and never be asked again, so it is no answer."""
-    if not isinstance(answer, dict) or answer.get("type") != "score":
-        return False
-    probs = answer.get("probabilities") or {}
-    if set(probs) != {str(i) for i in range(len(question["criteria"]))}:
-        return False
-    try:
-        return sum(float(v) for v in probs.values()) > 0
-    except (TypeError, ValueError):
-        return False
+    return (_total(answer, question) or 0) > 0
+
+
+def all_zero(answer, question):
+    """A score answer with every probability zero: asked again once, then recorded as refused."""
+    return _total(answer, question) == 0
 
 
 def request_estimate(b):
@@ -375,15 +387,17 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                                            for qid, q in qs.items()}))
     have = stored(conn, model, sorted({(s, q) for _, _, s, qs in keyed for _, q in qs.values()}))
     missing, imported = {}, []                  # missing: {s_sha: (state, {qid: question})}, once per state
-    known = refused_stored(conn, model, sorted({(s, q) for _, _, s, qs in keyed for _, q in qs.values()
-                                                if (s, q) not in have}))
+    known = refused_stored(conn, model, sorted({(s, q_sha) for _, _, s, qs in keyed for q, q_sha in qs.values()
+                                                if not complete(have.get((s, q_sha)), q)}))
     prior = set()                               # (s_sha, qid) the provider refused in an earlier run
+    zero_before = set()                         # (s_sha, q_sha) stored all-zero by an earlier run: one re-ask left
     for item, state, s_sha, qs in keyed:
         for qid, (q, q_sha) in qs.items():
             if (s_sha, q_sha) in have:
                 if complete(have[(s_sha, q_sha)], q):
                     continue
-                del have[(s_sha, q_sha)]        # stored with no probability at all: asked again
+                if all_zero(have.pop((s_sha, q_sha)), q):
+                    zero_before.add((s_sha, q_sha))
             if (s_sha, q_sha) in known:
                 prior.add((s_sha, qid))
                 continue
@@ -411,16 +425,21 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
     stats = {"stored": len(have), "imported": len(imported), "to_ask": len(todo), "chars": chars,
              "estimate_usd": sum(estimates), "calls": 0, "cost_usd": 0.0,
              "failures": [], "refused": [], "seconds": 0.0}
-    skipped_now = []
+    skipped_now, zeroed = [], []
     if todo and not dry_run:
         lock = Lock()
 
-        def send(b, plan):
+        def send(b, plan, again=False):
             """One request. Its complete answers are stored and committed at once (and its cost counts
             once) whatever the rest of the response holds; an incomplete answer is a failure of that
-            question alone, asked again next run."""
+            question alone, asked again next run. An all-zero answer is asked again once, at once (the
+            model is pinned, so a later run would get the same); a second one is recorded as refused."""
             response = openrouter.post("/alpha/decisions", b, api_key, timeout=control_panel.require("first.timeout_seconds"))
             answers, bad = split(response, b)
+            zeros = [p for p in plan if p[3] in bad and all_zero((response.get("answers") or {}).get(p[3]), p[1])]
+            bad = [bq for bq in bad if bq not in {p[3] for p in zeros}]
+            twice = [p for p in zeros if again or (p[0], Q.sha(p[1])) in zero_before]
+            once = [p for p in zeros if p not in twice]
             cost = call_cost(response.get("usage"), Q.PRICE_PER_MTOK, upper_bound=request_estimate(b))
             served = response.get("model", "")
             at = utc_stamp()
@@ -441,6 +460,20 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                 if bad:
                     stats["failures"].append(f"{len(bad)} answer(s) of {len(plan)} incomplete: "
                                              f"{bad[0]!r} {str(response.get('answers', {}).get(bad[0]))[:120]}")
+                if twice:
+                    record_refused(conn, model, [(p[0], Q.sha(p[1])) for p in twice],
+                                   {p[0]: missing[p[0]][0] for p in twice}, {Q.sha(p[1]): p[1] for p in twice},
+                                   "all-zero answer")
+                    zeroed.extend((p[0], p[2]) for p in twice)
+            try:
+                for s_sha in dict.fromkeys(p[0] for p in once):
+                    mine = [p for p in once if p[0] == s_sha]
+                    for sb in single(model, missing[s_sha][0], {p[2]: p[1] for p in mine}):
+                        cost += send(sb, [(sk, q, qid, qid) for sk, q, qid, _ in mine if qid in sb["questions"]],
+                                     again=True)
+            except BaseException as e:
+                e.paid = getattr(e, "paid", 0.0) + cost     # the first request is paid: run_requests records it
+                raise
             return cost
 
         def one(b, plan):
@@ -494,7 +527,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                            {s: missing[s][0] for s, _ in skipped_now},
                            {Q.sha(missing[s][1][qid]): missing[s][1][qid] for s, qid in skipped_now},
                            "refused alone by the provider")
-    stats["refused"] = sorted(set(stats["refused"]) | prior)
+    stats["refused"] = sorted(set(stats["refused"]) | prior | set(zeroed))
     by_state = {}
     for item, _, s_sha, qs in keyed:
         for qid in qs:

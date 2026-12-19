@@ -7,11 +7,15 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.shared import control_panel
 
 
-def write(conn, kind, label_set, specs):
-    """specs = {label_id: spec with question_sha}; replaces the kind's rows
-    for the set (none fitted = the rows go)."""
+def write(conn, kind, label_set, specs, label_ids=None):
+    """specs = {label_id: spec with question_sha}; replaces the kind's rows for the set (none fitted =
+    the rows go), or with label_ids only those labels' rows: a measure's layers and its types' layers
+    share kind and set, and one pass must not delete the other's."""
+    ids = sorted(label_ids) if label_ids is not None else None
     with conn.transaction():
-        conn.execute(f"DELETE FROM {db.STORE}.fits WHERE kind = %s AND label_set = %s", (kind, label_set))
+        conn.execute(f"DELETE FROM {db.STORE}.fits WHERE kind = %s AND label_set = %s"
+                     + ("" if ids is None else " AND label_id = ANY(%s)"),
+                     (kind, label_set) if ids is None else (kind, label_set, ids))
         for lid, spec in sorted(specs.items()):
             conn.execute(f"INSERT INTO {db.STORE}.fits (kind, label_set, label_id, question_sha, spec, "
                          f"fitted_at) VALUES (%s, %s, %s, %s, %s, now())",

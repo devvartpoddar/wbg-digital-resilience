@@ -513,14 +513,19 @@ def test_a_missing_package_list_is_an_error_not_an_empty_sample(tmp_path):
         sample.load_packages(str(tmp_path))
 
 
-def test_the_first_pass_cut_is_the_panel_gate(monkeypatch):
+def test_the_first_pass_cut_is_the_samples_own_stratum_boundary_not_the_search_gate(monkeypatch):
+    """A pair counts as asked from the first score the sample's strata start at (first<0.3 below it),
+    not from measure.gate_cosine, a search-similarity cut on another scale."""
     rows = [{"score_first": s, "score_context": None, "second_grade": None, "digital_p": None, "weight": 1,
              "project": "P", "truth": {"lenient": True, "strict": True, "digital": True}} for s in (0.25, 0.35, 0.45)]
     assert list(tune.measure_frame(rows).cand) == [0.0, 1.0, 1.0]
     from wbg_portfolio.shared import control_panel
     real = control_panel.require
     monkeypatch.setattr(control_panel, "require", lambda k: "0.4" if k == "measure.gate_cosine" else real(k))
+    assert list(tune.measure_frame(rows).cand) == [0.0, 1.0, 1.0]
+    monkeypatch.setattr(sample, "FIRST_ASKED", 0.4)
     assert list(tune.measure_frame(rows).cand) == [0.0, 0.0, 1.0]
+    assert sample.measure_region(0.35, None, None, None) == "first<0.3"     # the sample reads the same boundary
 
 
 def test_the_grader_truth_counts_the_grades_the_panel_counts(monkeypatch):
