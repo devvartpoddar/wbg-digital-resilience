@@ -234,7 +234,7 @@ def measure_rows(conn, corpus, names, ua, stats=None):
                 "asset_links": "|".join(a for a, _ in win),
                 "template_projects": r.get("template_projects", ""),
                 "template_share": r.get("template_share", ""),
-                "sent": "true", "committed": str(u["committed"] and digital).lower(),
+                "sent": "true", "committed": str(kept.is_kept(u["committed"], digital)).lower(),
                 "measure_rule": str(u["committed"]).lower(),
                 "confidence": f"{float(u['answer'].get('confidence', 0) or 0):.3f}",
                 **_probs(u["answer"]), "p_committed_calibrated": f"{u['posterior']:.4f}",

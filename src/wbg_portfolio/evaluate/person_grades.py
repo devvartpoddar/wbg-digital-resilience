@@ -164,9 +164,9 @@ def spotcheck(data, seed, fills_path, out_path):
     return out_path
 
 
-# ---------------------------------------------------------------- legacy import
+# ---------------------------------------------------------------- import of the file sheets
 
-def import_legacy(conn, data, log=print):
+def import_file_grades(conn, data, log=print):
     """The grades of the file-based sheets (data/labels/*_units.csv,
     package_assets.csv) into the store, once."""
     import glob

@@ -108,6 +108,7 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print, replace_
         if no_truth["measure"] and not replace_partly_graded:
             raise SystemExit(f"check tune: {no_truth['measure']} measure item(s) of seed {seed} have no truth yet, so "
                              f"the holdout rows of measure_quality, which the app quotes, were not replaced; the "
-                             f"report is written. Grade the rest (check grade --seed {seed}) and tune again.")
+                             f"report is written. Grade the rest (check grade --seed {seed}) and tune again, or run "
+                             f"check tune --replace-partly-graded to replace them from the graded part.")
         write_quality(conn, holdout["quality"])
     return path

@@ -4,7 +4,7 @@
   answers(conn, data, seed, graders)              -> ({kind: [(item_id, row, {grader: fields})]}, left out) read from the
                                                     store, no call
   truth(kind, by_grader)                          -> the truth rules, computed, never stored
-  export_for_person(data, seed, n) / read_person(conn, data, seed, path, graders)
+  export_agreement_sheet(data, seed, n) / read_agreement_sheet(conn, data, seed, path, graders)
 
 Each item is asked through the chat asker (src/wbg_portfolio/decide/chat.py), so every answer is stored once in
 <store>.answers under the grader, the item's state and the question, the ledger records what it cost, a
@@ -260,20 +260,20 @@ def truth(kind, by_grader):
             "strict": sorted(t for t, n in c.items() if n == len(vals)), "readable": len(vals)}
 
 
-# ------------------------------------------------------------------ a person's grades
+# ------------------------------------------------------------------ the sheet the owner grades (kept as person.csv)
 
-PERSON_COLS = ["item_id", "region", "measure", "definition", "scale", "section", "component", "lead_in", "paragraph",
+AGREEMENT_COLS = ["item_id", "region", "measure", "definition", "scale", "section", "component", "lead_in", "paragraph",
                "grade", "digital", "general_aim", "note"]
 
 
-def person_path(data, seed):
+def agreement_sheet_path(data, seed):
     return os.path.join(sample.folder(data, seed), "person.csv")
 
 
-def export_for_person(data, seed, n=100, log=print):
+def export_agreement_sheet(data, seed, n=100, log=print):
     """n measure items across the regions (round robin, in hash order within a region) with blank grade
     columns and no model grade, for the owner to grade. Refuses to overwrite a file that may hold grades."""
-    path = person_path(data, seed)
+    path = agreement_sheet_path(data, seed)
     if os.path.exists(path):
         raise SystemExit(f"check grade: {path} exists and may hold grades; read it back with --read-person")
     rows = sample.read(data, seed, "measure")
@@ -294,13 +294,13 @@ def export_for_person(data, seed, n=100, log=print):
                     "scale": " / ".join(f"{i}: {g.replace('{name}', lab['name'])}" for i, g in enumerate(scale)),
                     "section": r.get("section", ""), "component": r.get("component", ""),
                     "lead_in": r.get("lead_in", ""), "paragraph": r.get("paragraph", "")})
-    files.write_csv(path, PERSON_COLS, out)
+    files.write_csv(path, AGREEMENT_COLS, out)
     log(f"check grade: {len(out)} item(s) for a person to grade -> {path} (fill grade 0-3, digital yes/no, "
         f"general_aim yes/no; leave a row blank to skip it)")
     return path
 
 
-def read_person(conn, data, seed, path, graders=GRADERS, log=print):
+def read_agreement_sheet(conn, data, seed, path, graders=GRADERS, log=print):
     """How the graders agree with a person's grades in the export file. Returns the figures."""
     if not os.path.exists(path):
         raise SystemExit(f"check grade: {path} does not exist; export the file with --export-for-person first")

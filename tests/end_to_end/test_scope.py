@@ -26,7 +26,7 @@ def test_an_excluded_project_is_never_asked_and_gets_no_scores_or_packages(pg, c
     assert out["calls"] == 0
     assert second_look._in_scope(c, [r["unit_id"] for r in c.index], None)[0] == []
     assert links.load_packages(corpus) == []
-    assert links.package_assets(pg, corpus, c, api_key="k", log=lines.append) is None and fake_model == []
+    assert links.package_assets(pg, corpus, c, api_key="k", log=lines.append) == [] and fake_model == []
 
 
 def test_a_document_shared_with_an_included_project_stays_in_scope(pg, corpus, fake_model, cohort_file):
@@ -54,3 +54,9 @@ def test_an_unscoped_run_asks_every_included_sentence_and_publishes(pg, corpus, 
         corpus_tables.load(pg, corpus, log=lambda *_: None)
     tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings")[0] > 0
+
+
+def test_a_link_step_over_a_scope_with_no_packages_is_a_finished_step_not_a_failed_one(pg, corpus, fake_model, cohort_file):
+    cohort(cohort_file, P1=False)
+    done = links.package_assets(pg, corpus, Corpus(corpus), api_key="k", log=lambda *_: None)
+    assert done is not None and done == []     # Run.did reads None as a failed request

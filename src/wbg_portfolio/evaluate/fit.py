@@ -1,17 +1,17 @@
-"""The evaluation of person-graded sheets: it fits the layers and gates and reports precision and
+"""The person-graded sheets' check (`check evaluate`): it fits the layers and gates and reports precision and
 recall (docs/method/decisions.md, "Grading and evaluation").
 
-  evaluate(conn, data, corpus)   -> fits, measure_quality, data/reports/evaluate.md
+  fit_and_report(conn, data, corpus)   -> fits, measure_quality, data/reports/evaluate.md
 
 Design weights (one over the item's chance of being drawn) weight every
 precision and recall reported; the fits use them raised to
 posterior.fit_weight_power (0 = unweighted)."""
 import math, os
 
-from wbg_portfolio.decide import asset_map, fits, kept, posterior, scores, skip
+from wbg_portfolio.decide import asset_map, fits, kept, scores
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
-from wbg_portfolio.evaluate import draws
+from wbg_portfolio.evaluate import draws, layer_fit, skip_gate, weighted_scores
 from wbg_portfolio.shared import control_panel, db, labels
 from wbg_portfolio.shared.paths import where
 from wbg_portfolio.shared.dates import utc_stamp
@@ -119,9 +119,9 @@ def pr_table(rows, probs, floor, label):
     lines = [f"| {label}: floor | precision (95% CI) | recall (95% CI) | rows kept |", "|---|---|---|---|"]
     # the floors a table reports are the report's design (docs/method/evaluation.md, "The design numbers")
     for t in sorted({0.3, 0.5, 0.6, 0.7, 0.8, 0.9, round(floor, 2)}):
-        p, r, kept = posterior.weighted_pr(ps, ys, ws, t)
-        nk = posterior.effective_n([w for p_, w in zip(ps, ws) if p_ >= t])
-        npos = posterior.effective_n([w for y, w in zip(ys, ws) if y])
+        p, r, kept = weighted_scores.weighted_pr(ps, ys, ws, t)
+        nk = weighted_scores.effective_n([w for p_, w in zip(ps, ws) if p_ >= t])
+        npos = weighted_scores.effective_n([w for y, w in zip(ys, ws) if y])
         pl, ph = wilson(round((p or 0) * nk), round(nk)) if p is not None and nk else (None, None)
         rl, rh = wilson(round((r or 0) * npos), round(npos)) if r is not None and npos else (None, None)
         mark = " (the floor)" if abs(t - floor) < 1e-9 else ""
@@ -130,10 +130,10 @@ def pr_table(rows, probs, floor, label):
     return lines
 
 
-def evaluate_kind(conn, corpus, kind, names, log, grid=False):
+def fit_kind(conn, corpus, kind, names, log, grid=False):
     """Fit the kind's layers and (for measures and assets) gates from the
     training grades, report every grade out of sample, write the fits."""
-    s = posterior.settings()
+    s = layer_fit.settings()
     bl = blocks(conn, corpus, kind, names)
     train = {k: ([r for r in b[0] if b[4][r[0]] != "eval"], b[1], b[2], b[3]) for k, b in bl.items()}
     train = {k: v for k, v in train.items() if v[0]}
@@ -142,13 +142,13 @@ def evaluate_kind(conn, corpus, kind, names, log, grid=False):
         return lines + ["- no grades with a score", ""], {}
     specs = {}
     if kind in LAYER_KINDS:
-        specs = posterior.fit_pooled(train, s) if s["pool"] else \
-            {k: sp for k, (g, sc, v, q) in train.items() if (sp := posterior.fit(g, sc, v, q, k, s))}
+        specs = layer_fit.fit_pooled(train, s) if s["pool"] else \
+            {k: sp for k, (g, sc, v, q) in train.items() if (sp := layer_fit.fit(g, sc, v, q, k, s))}
         for lset in {k[0] for k in bl}:
             fits.write(conn, "layer", lset, {k[1]: dict(sp, question_sha=sp["question_sha256"])
                                              for k, sp in specs.items() if k[0] == lset},
                        label_ids={k[1] for k in bl if k[0] == lset})
-    oof = posterior.out_of_fold_all(train, s) if train else {}
+    oof = layer_fit.out_of_fold_all(train, s) if train else {}
     layer_on = control_panel.flag("posterior.on")
     target = float(control_panel.require("floor.target_precision"))
     lines.append(f"- {sum(len(b[0]) for b in bl.values())} graded rows over {len(bl)} labels; layer "
@@ -168,11 +168,11 @@ def evaluate_kind(conn, corpus, kind, names, log, grid=False):
     lines += ["", "Raw score:"] + pr_table(all_rows, dict(enumerate(raw_all)), fl, kind)
     if oof:
         lines += ["", "Layer, out of fold by project:"] + pr_table(all_rows, dict(enumerate(oof_all)), fl, kind)
-        a_raw, a_oof = posterior.wauc(raw_all, ys, ws), posterior.wauc(oof_all, ys, ws)
+        a_raw, a_oof = weighted_scores.wauc(raw_all, ys, ws), weighted_scores.wauc(oof_all, ys, ws)
         lines.append(f"- weighted AUC: raw {a_raw:.3f}, layer {a_oof:.3f}" if a_raw is not None else "")
-        sug = posterior.suggest_floor(oof_all if layer_on else raw_all, ys, target, ws)
+        sug = weighted_scores.suggest_floor(oof_all if layer_on else raw_all, ys, target, ws)
     else:
-        sug = posterior.suggest_floor(raw_all, ys, target, ws)
+        sug = weighted_scores.suggest_floor(raw_all, ys, target, ws)
     if sug and sug[1] is not None:
         f2 = lambda x: "-" if x is None else f"{x:.2f}"
         lines.append(f"- suggested floor at {target:.0%} precision on the {'layer' if layer_on and oof else 'raw score'}: "
@@ -208,12 +208,12 @@ def gate_lines(conn, corpus, kind, names, bl):
                 if u is not None and design2 != "eval" and (kind == "asset" and lid2 == lid or kind == "measure") \
                         and cos.get(lid) is not None:
                     pos.append((float(cos[lid][corpus.row_of[u]]), False, float(w or 1)))
-            got = skip.fit(pos)
+            got = skip_gate.fit(pos)
             if got is None:
                 out.append(f"- {lset}/{lid}: {len(pos)} graded yes, too few or all pattern-matched: the panel's gate stands")
                 continue
             gate, lost, n = got
-            bound = skip.loss_bound(lost, [p[2] for p in pos])
+            bound = skip_gate.loss_bound(lost, [p[2] for p in pos])
             gates[lid] = {"gate": gate, "lost": lost, "lost_upper_95": bound, "positives": n,
                           "question_sha": Q.sha(Q.graded_questions(name)[0][lid]), "search_run": run}
             out.append(f"- {lset}/{lid}: gate {gate:.4f} on the best cosine; {lost:.1%} of {n} graded yes below it "
@@ -235,7 +235,7 @@ def grid_lines(train, s, log):
     combos = list(itertools.product(*GRID.values()))
     for i, combo in enumerate(combos):
         st = dict(s, **dict(zip(GRID, combo)))
-        oof = posterior.out_of_fold_all(train, st)
+        oof = layer_fit.out_of_fold_all(train, st)
         ll, n, aucs = 0.0, 0.0, []
         for k, (rows, score, *_rest) in train.items():
             ps = [oof.get(k, {}).get(r[0], score[r[0]]) for r in rows]
@@ -245,7 +245,7 @@ def grid_lines(train, s, log):
                 p = min(max(p, 1e-6), 1 - 1e-6)
                 ll -= w / tot * len(ws) * (math.log(p) if y else math.log(1 - p))
                 n += w / tot * len(ws)
-            a = posterior.wauc(ps, ys, ws)
+            a = weighted_scores.wauc(ps, ys, ws)
             if a is not None:
                 aucs.append(a)
         results.append((ll / n if n else None, combo, sum(aucs) / len(aucs) if aucs else None))
@@ -266,11 +266,11 @@ def band_pr(rows, units, label_id):
     measure_quality stores for the evaluation and training sheets, so it is the published rule's, not a raw
     score's at a floor."""
     on = [1.0 if (u := units.get(r[0])) and u["committed"] and u["label_id"] == label_id else 0.0 for r in rows]
-    p, r, _ = posterior.weighted_pr(on, [x[1] for x in rows], [x[2] for x in rows], 1.0)
+    p, r, _ = weighted_scores.weighted_pr(on, [x[1] for x in rows], [x[2] for x in rows], 1.0)
     return p, r
 
 
-def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
+def fit_and_report(conn, data, corpus=None, names=None, log=print, grid=False):
     """Every kind against every stored grade; fits written; measure_quality
     and data/reports/evaluate.md written. Returns the report path."""
     corpus = corpus or Corpus(data)
@@ -283,7 +283,7 @@ def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
     quality, measures_failed, committed = [], False, {}
     for kind, ns in (("measure", names), ("asset", [Q.ASSETS]), ("type", names), ("package_asset", names)):
         try:
-            got, bl = evaluate_kind(conn, corpus, kind, ns, log, grid=grid and kind == "measure")
+            got, bl = fit_kind(conn, corpus, kind, ns, log, grid=grid and kind == "measure")
         except SystemExit as exc:
             got, bl = [f"## {kind}", "", f"- {exc}", ""], {}
             measures_failed = measures_failed or kind == "measure"

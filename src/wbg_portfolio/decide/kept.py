@@ -150,6 +150,12 @@ def only_digital(conn, units):
     return [u for u in units if is_digital(dig.get(u), fl)]
 
 
+def is_kept(committed, digital):
+    """The one definition of a kept pair: it passes the band rule and its sentence is digital. Every
+    place that composes the two (the published tables, the evaluation) reads it here."""
+    return bool(committed) and bool(digital)
+
+
 def committed_digital_units(conn, corpus, names):
     """[unit_id] committed to any of the measures and digital: what every
     later question (assets, links) is asked about."""

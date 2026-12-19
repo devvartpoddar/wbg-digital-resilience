@@ -54,3 +54,15 @@ def test_measures_with_no_value_is_refused_not_read_as_every_measure(capsys):
     assert "--measures" in capsys.readouterr().err
     assert cli._parser().parse_args(["run", "--measures", "cra", "tech"]).measures == ["cra", "tech"]
     assert cli._parser().parse_args(["run"]).measures is None
+
+
+def test_check_tune_passes_replace_partly_graded_to_the_tune(monkeypatch):
+    from wbg_portfolio import check
+    from wbg_portfolio.evaluate import tune
+    got = []
+    monkeypatch.setattr(tune, "tune", lambda *a, **k: got.append(k["replace_partly_graded"]))
+    monkeypatch.setattr("wbg_portfolio.shared.db.ensure", lambda conn: None)
+    for flags in ([], ["--replace-partly-graded"]):
+        args = cli._parser().parse_args(["check", "tune", *flags])
+        assert check._check(args, "data", None) == 0
+    assert got == [False, True]

@@ -141,7 +141,7 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     assert len(fake_chat.calls) == calls
     assert open(holdout_file, "rb").read() == first_holdout            # a rerun is byte-identical: no clock in it
 
-    path = G.export_for_person(data, 1, n=3, log=lambda *_: None)
+    path = G.export_agreement_sheet(data, 1, n=3, log=lambda *_: None)
     import csv
     with open(path, newline="", encoding="utf-8") as fh:
         got = list(csv.DictReader(fh))
@@ -149,15 +149,15 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     assert all("grade" not in r["paragraph"] for r in got)
     got[0]["grade"], got[1]["grade"], got[1]["digital"] = "0", "3", "yes"
     with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=G.PERSON_COLS)
+        w = csv.DictWriter(fh, fieldnames=G.AGREEMENT_COLS)
         w.writeheader()
         w.writerows(got)
-    res = G.read_person(pg, data, 1, path, log=lambda *_: None)
+    res = G.read_agreement_sheet(pg, data, 1, path, log=lambda *_: None)
     assert res["items"] == 2
     for x in res["graders"].values():
         assert x["n"] == 2 and x["exact"] == 0 and x["lenient_agree"] == 1 and x["more_generous"] == 1 and x["digital_agree"] == 1
     with pytest.raises(SystemExit):
-        G.export_for_person(data, 1, n=3, log=lambda *_: None)          # never over a file that may hold grades
+        G.export_agreement_sheet(data, 1, n=3, log=lambda *_: None)          # never over a file that may hold grades
 
 
 def test_a_unit_that_cannot_be_shown_is_left_out_before_the_draw_and_reported(pg, corpus, fake_chat):

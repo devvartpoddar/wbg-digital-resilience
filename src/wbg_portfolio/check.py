@@ -22,7 +22,7 @@ def _check(args, data, conn):
     from wbg_portfolio.decide.corpus import Corpus
     db.ensure(conn)
     if args.what == "import":
-        return 0 if person_grades.import_legacy(conn, data) >= 0 else 1
+        return 0 if person_grades.import_file_grades(conn, data) >= 0 else 1
     if args.what == "fill":
         person_grades.fill(conn, data, args.seed, args.file, grader=args.grader or "")
         return 0
@@ -40,13 +40,14 @@ def _check(args, data, conn):
         return grade(args, data, conn)
     if args.what == "tune":
         from wbg_portfolio.evaluate import tune
-        tune.tune(conn, data, args.seed, graders=args.graders, settings=args.setting)
+        tune.tune(conn, data, args.seed, graders=args.graders, settings=args.setting,
+                  replace_partly_graded=args.replace_partly_graded)
         return 0
     corpus = Corpus(data)
     if args.what == "draw":
-        draws.draw(conn, data, corpus, args.seed, design=args.design, dry_run=args.dry_run)
+        draws.draw_tasks(conn, data, corpus, args.seed, design=args.design, dry_run=args.dry_run)
     else:
-        fit.evaluate(conn, data, corpus, grid=args.grid)
+        fit.fit_and_report(conn, data, corpus, grid=args.grid)
     return 0
 
 
@@ -57,10 +58,10 @@ def grade(args, data, conn):
     from wbg_portfolio.shared import db
     from wbg_portfolio.evaluate import graders
     if args.export_for_person is not None:
-        graders.export_for_person(data, args.seed, args.export_for_person)
+        graders.export_agreement_sheet(data, args.seed, args.export_for_person)
         return 0
     if args.read_person:
-        graders.read_person(conn, data, args.seed, args.read_person, args.graders)
+        graders.read_agreement_sheet(conn, data, args.seed, args.read_person, args.graders)
         return 0
     db.check_store(conn, fresh=args.fresh_store)
     command = {"stages": ["grade"], "seed": args.seed, "graders": list(args.graders)}

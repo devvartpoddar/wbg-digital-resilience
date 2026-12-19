@@ -64,7 +64,7 @@ def measure_kept(f, r):
     b = {"low": r["low"], "context": r["context"], "second_grade": r["second_grade"]}
     out = numpy.zeros(len(f.rows))
     for i, (first, ctx, grade, dig) in enumerate(f.rule_inputs):
-        out[i] = kept.band_rule(first, ctx, grade, b)[0] and kept.is_digital(dig, r["digital"])
+        out[i] = kept.is_kept(kept.band_rule(first, ctx, grade, b)[0], kept.is_digital(dig, r["digital"]))
     return out
 
 

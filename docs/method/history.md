@@ -99,3 +99,7 @@ Measured 2026-11-21 on 12 plans of 12 projects, run on a throwaway data folder w
 | 40108771 | 165 | 168 (168) | 90 | 127 | 3 | |
 
 The first six are the plans of the trial that chose the method; the last six (different regions, approval years 2020 to 2024, chosen for many packages without a component) were not seen before. Across the 12 plans, 575 packages gained a component and 599 an estimated amount. Reading takes about one second a page, once per PDF (the rows are cached by checksum); a re-run with nothing new gave a byte-identical `packages.csv`.
+
+## 2026-11-21 reading: kept sentences with no type
+
+In the published run of 2026-11-21 (read from the tables, not graded by people), 4,777 kept sentences had no type: between 22 and 72 per cent of a measure's kept sentences. Every one had been asked every type of its measure; about half had a best type score between 0.3 and 0.6, the rest below 0.3. This is the reading the type loop (`types.place_types`, `docs/method/measures.md`) was built on. Today's count is the `measure_findings` rows that are kept with no type.

@@ -367,3 +367,8 @@ def test_a_missing_packages_file_is_an_error_and_a_file_with_no_rows_is_no_packa
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(header)
     assert links.load_packages(corpus) == []
+
+
+def test_every_link_level_comes_from_the_one_list_of_levels():
+    got = {links.link_level(s, t, r) for s in (True, False) for t in (True, False) for r in ("same", "different", "unknown")}
+    assert got == set(links.LINK_LEVELS)

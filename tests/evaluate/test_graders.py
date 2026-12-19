@@ -81,4 +81,4 @@ def test_only_a_measure_missing_from_the_label_files_is_left_out_any_other_load_
 
 def test_a_person_file_that_is_not_there_stops_instead_of_grading_nothing(tmp_path):
     with pytest.raises(SystemExit, match="does not exist"):
-        G.read_person(None, str(tmp_path), 1, str(tmp_path / "mistyped.csv"))
+        G.read_agreement_sheet(None, str(tmp_path), 1, str(tmp_path / "mistyped.csv"))

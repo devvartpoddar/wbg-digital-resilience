@@ -373,14 +373,16 @@ def graded_questions(name):
 OTH = "OTH."            # a proposed type's id and stored name start with this
 
 
+def readable_type_name(name):
+    """A type's name without the OTH. mark of a proposed type."""
+    return name[len(OTH):].strip() if name.startswith(OTH) else name
+
+
 def type_question(measure, t):
     """The one type question: does a type of the measure apply to a sentence already counted as a
     commitment to it (fit: yes, unsure, no). A proposed type's name is sent without its "OTH." prefix
     (the id keeps it, so the reply still maps to the type)."""
-    name = t["type_name"]
-    if name.startswith(OTH):
-        name = name[len(OTH):].strip()
-    return fit_question({"id": t["type_id"], "name": name, "definition": t["definition"]},
+    return fit_question({"id": t["type_id"], "name": readable_type_name(t["type_name"]), "definition": t["definition"]},
                         given=f"The sentence is already counted as a commitment to {measure['name']}; this asks "
                               f"only which type it is. ")
 

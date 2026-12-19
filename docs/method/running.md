@@ -25,7 +25,7 @@ Every command and option of `./wbg_portfolio` (`./wbg_portfolio <command> --help
 | `prepare` | the fetch and prepare stages (`run --to prepare`) | `--update`, the selection filters |
 | `publish` | every decision read again from the scores, then the views | none |
 | `try <slug>` | a scratch measure | `--expand`, `--name`, `--definition`, `--phrase`, `--pattern`, `--note`, `--list`, `--workers`, `--dry-run`, `--max-spend`, `--fresh-store`, the selection filters |
-| `check <what>` | the grading cycle: `draw`, `fill`, `evaluate`, `spotcheck`, `import`, `sample`, `grade`, `tune` | `--seed`, `--design`, `--file`, `--grader`, `--out`, `--grid`, `--graders` (three models), `--max-spend`, `--fresh-store`, `--workers`, `--export-for-person`, `--read-person`, `--setting`, `--dry-run` |
+| `check <what>` | the grading cycle: `draw`, `fill`, `evaluate`, `spotcheck`, `import`, `sample`, `grade`, `tune` | `--seed`, `--design`, `--file`, `--grader`, `--out`, `--grid`, `--graders` (three models), `--max-spend`, `--fresh-store`, `--workers`, `--export-for-person`, `--read-person`, `--setting`, `--replace-partly-graded`, `--dry-run` |
 | `list`, `summary` | the cohort projects a selection covers; where each stands | the selection filters |
 | `status`, `release`, `defects` | the one-screen brief; record a release; count known defects | none |
 | `sensitivity` | how much the cleaned text depends on its settings | `--docs` |

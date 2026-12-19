@@ -1,6 +1,7 @@
-"""The draw: the tasks a person or an agent grades (docs/method/decisions.md, "Grading and evaluation").
+"""The tasks a person or an agent grades (`check draw`; the graded sample is sample.py)
+(docs/method/decisions.md, "Grading and evaluation").
 
-  draw(conn, data, corpus, seed, design)   -> data/review/tasks_s<seed>.jsonl
+  draw_tasks(conn, data, corpus, seed, design)   -> data/review/tasks_s<seed>.jsonl
 
 A task is one decision on one item, self-contained: the sentence (or
 package), its passage, project, section and component, the label's name
@@ -50,7 +51,7 @@ def uniform(seed, item):
     return int(h[:15], 16) / 16 ** 15
 
 
-def inclusion(members, targets):
+def stratum_chances(members, targets):
     """{item: chance}: each stratum's target over its size, the largest over
     an item's strata, at most 1."""
     size = defaultdict(int)
@@ -297,7 +298,7 @@ def build_tasks(f, corpus, drawn, items, design, seed, scale):
     return out
 
 
-def draw(conn, data, corpus, seed, design="train", names=None, log=print, dry_run=False):
+def draw_tasks(conn, data, corpus, seed, design="train", names=None, log=print, dry_run=False):
     """Write the tasks for a seed. Refuses a seed already drawn."""
     path = tasks_path(data, seed)
     if os.path.exists(path) and not dry_run:
@@ -307,7 +308,7 @@ def draw(conn, data, corpus, seed, design="train", names=None, log=print, dry_ru
     if not f["measures"]:
         raise SystemExit("check: no measure has scores; run the measure stage first")
     items, targets = items_and_targets(f, corpus, design, data)
-    chances = line_chances(inclusion(items, targets), f)
+    chances = line_chances(stratum_chances(items, targets), f)
     drawn = draw_lines(chances, seed)
     scale = Q.load(next(iter(f["measures"])))[1]
     tasks = build_tasks(f, corpus, drawn, items, design, seed, scale)

@@ -160,6 +160,8 @@ def _check_command(sub, graders):
     p.add_argument("--read-person", metavar="FILE", help="grade: how the graders agree with a person's grades")
     p.add_argument("--setting", action="append", metavar="NAME=VALUE",
                    help="tune: also report these settings on the holdout set (repeat)")
+    p.add_argument("--replace-partly-graded", action="store_true",
+                   help="tune: replace the holdout rows of measure_quality although some measure items have no truth yet")
     p.add_argument("--dry-run", action="store_true")
 
 

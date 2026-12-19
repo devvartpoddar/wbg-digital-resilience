@@ -22,7 +22,7 @@ def test_the_package_asset_pass_keeps_the_asset_layer_the_asset_pass_wrote(pg, m
     rows = [(f"pk{i}", i % 2, 1.0, {f"P{i}"}) for i in range(40)]
     block = (rows, {r[0]: 0.2 + 0.6 * r[1] for r in rows}, {}, "q-package", {r[0]: "train" for r in rows})
     monkeypatch.setattr(fit, "blocks", lambda *a, **k: {(Q.ASSETS, "a1"): block})
-    lines, _ = fit.evaluate_kind(pg, None, "package_asset", ["cra"], lambda *_: None)
+    lines, _ = fit.fit_kind(pg, None, "package_asset", ["cra"], lambda *_: None)
     assert fits.read(pg, "layer", Q.ASSETS, {"a1": "q-asset"}) == {"a1": {"question_sha": "q-asset", "b": [1.0]}}
     assert any("not fitted (a package has no sentence vector)" in line for line in lines)
 
@@ -30,16 +30,17 @@ def test_the_package_asset_pass_keeps_the_asset_layer_the_asset_pass_wrote(pg, m
 def test_the_type_pass_keeps_the_measure_layer_the_measure_pass_wrote(pg, monkeypatch):
     """A measure's layers and its types' layers share kind 'layer' and the set's name: the type pass
     replaces its own labels' rows only, so the measure's reader still finds the measure layer."""
-    from wbg_portfolio.decide import fits, posterior
+    from wbg_portfolio.decide import fits
+    from wbg_portfolio.evaluate import layer_fit
     measure = {"question_sha": "q-measure", "b": [1.0]}
     fits.write(pg, "layer", "cra", {"cra_l1": measure})
     rows = [(f"u{i}", i % 2, 1.0, {f"P{i}"}) for i in range(40)]
     block = (rows, {r[0]: 0.2 + 0.6 * r[1] for r in rows}, {}, "q-type", {r[0]: "train" for r in rows})
     monkeypatch.setattr(fit, "blocks", lambda *a, **k: {("cra", "t1"): block})
     spec = {"question_sha256": "q-type", "b": [2.0]}
-    monkeypatch.setattr(posterior, "fit_pooled", lambda train, s: {k: spec for k in train})
-    monkeypatch.setattr(posterior, "fit", lambda *a, **k: spec)
-    fit.evaluate_kind(pg, None, "type", ["cra"], lambda *_: None)
+    monkeypatch.setattr(layer_fit, "fit_pooled", lambda train, s: {k: spec for k in train})
+    monkeypatch.setattr(layer_fit, "fit", lambda *a, **k: spec)
+    fit.fit_kind(pg, None, "type", ["cra"], lambda *_: None)
     assert fits.read(pg, "layer", "cra", {"cra_l1": "q-measure"}) == {"cra_l1": measure}
     assert fits.read(pg, "layer", "cra", {"t1": "q-type"}) == {"t1": dict(spec, question_sha="q-type")}
 

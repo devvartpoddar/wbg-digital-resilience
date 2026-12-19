@@ -5,6 +5,8 @@ A bin includes its lower edge and excludes its upper (a first score of exactly 0
 """
 from collections import defaultdict
 
+from wbg_portfolio.decide import links
+
 # Design exception (docs/method/evaluation.md, "The design numbers"): the targets and bins below are the
 # evaluation's design, fixed so every drawn sample is comparable; they are not a setting a person tunes.
 TARGETS = {
@@ -44,8 +46,8 @@ FIRST_ASKED = 0.3
 
 # The link regions, from the level the publish gives each link (commitment_package_links.level) and,
 # for a same-asset link, whether the components are unknown or differ.
-LEVEL_REGION = {"strong": "1 strong", "type_and_component": "2 same type, same component", "type": "3 same type",
-                "component": "4 same asset, same component"}
+LEVEL_REGION = {links.STRONG: "1 strong", links.TYPE_AND_COMPONENT: "2 same type, same component",
+                links.TYPE: "3 same type", links.COMPONENT: "4 same asset, same component"}
 
 
 def _bin(x, edges, names):
@@ -91,7 +93,7 @@ def link_region(level, relation):
     the draw: a missing relation is not "differs"."""
     if level in LEVEL_REGION:
         return LEVEL_REGION[level]
-    if level == "asset" and relation in ("unknown", "different"):
+    if level == links.ASSET and relation in ("unknown", "different"):
         return "5 same asset, component unknown" if relation == "unknown" else "6 same asset, component differs"
     raise SystemExit(f"check sample: a link at level {level!r} with component relation {relation!r} has no region")
 

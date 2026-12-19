@@ -81,3 +81,8 @@ EXPECTED = {
 def test_every_question_and_state_hashes_as_before(corpus):
     got = {k: Q.sha(v) for k, v in questions_of(corpus).items()}
     assert got == EXPECTED
+
+
+def test_a_proposed_types_name_is_read_without_its_mark_and_a_listed_name_as_it_is():
+    assert Q.readable_type_name("OTH. Mobile app") == "Mobile app"
+    assert Q.readable_type_name("Mobile app") == "Mobile app"

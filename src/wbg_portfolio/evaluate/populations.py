@@ -8,6 +8,8 @@ from collections import defaultdict
 
 from wbg_portfolio.decide import links
 from wbg_portfolio.decide import scores
+from wbg_portfolio.decide.kept import is_kept
+from wbg_portfolio.decide.links import STRONG
 from wbg_portfolio.evaluate.draws import uniform
 from wbg_portfolio.evaluate.regions import asset_band, link_region, measure_region, score_region
 from wbg_portfolio.shared import db, files, labels
@@ -101,7 +103,7 @@ class Population:
         return f"{self.lsets[i]}|{self.uids[i]}"
 
     def kept(self, i):
-        return bool(self.committed[i]) and bool(self.digital[i])
+        return is_kept(self.committed[i], self.digital[i])
 
     def regions(self):
         names = {c: r for r, c in self.codes["region"].items()}
@@ -132,7 +134,7 @@ def measure_population(conn):
                     f"ORDER BY label_set, label_id, unit_id")
         for lset, lid, uid, pids, first, ctx, grade, dig, committed, digital in cur:
             pop.add(lset, lid, uid, pids, first, ctx, grade, dig, committed, digital)
-            if committed and digital:
+            if is_kept(committed, digital):
                 kept.append((pop.lsets[-1], uid, list(pids or [])))
     return pop, kept
 
@@ -182,7 +184,7 @@ def link_units(links, packages, commitments=None):
         best = min(rs, key=lambda r: (r["rank"], -(r["strong_p"] or 0), r["label_set"]))
         out.append({"key": f"{uid}|{pkg}", "unit_id": uid, "package_id": pkg, "label_set": best["label_set"],
                     "label_sets": sorted({r["label_set"] for r in rs}), "project": best["project"],
-                    "project_ids": [best["project"]], "strong": best["level"] == "strong",
+                    "project_ids": [best["project"]], "strong": best["level"] == STRONG,
                     "strong_p": max((r["strong_p"] for r in rs if r["strong_p"] is not None), default=None),
                     "shared_asset_ids": sorted({a for r in rs for a in r["shared"]}), "level": best["level"],
                     "same_type": best["same_type"], "sentence_component": best["sc"],
