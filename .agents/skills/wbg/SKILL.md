@@ -22,7 +22,7 @@ Then read only what the task needs: `AGENTS.md` (the rules) once, and the one `d
 
 The pipeline answers four questions about a lending project: which digital assets it finances, which measures its appraisal document commits to for them, how firm each commitment is, and what procurement is coming up against those assets.
 
-- **Project Appraisal Document (PAD)**: the document the Board approves. **Task Team Leader (TTL)**: the staff member leading the project; the output tells an advisor whom to talk to and when. **STEP**: the system that publishes procurement plans.
+- **Project Appraisal Document (PAD)**: the document the Board approves. **Task Team Leader (TTL)**: the staff member leading the project; the output tells an advisor whom to talk to and when. **Systematic Tracking of Exchanges in Procurement (STEP)**: the system that publishes procurement plans.
 - **Cohort** (`inputs/config/cohort.csv`): the projects read, each in a `cohort_set` (`digital`, `digital_contributor`, `sectoral`). Filter on it when a question is about one kind of project.
 - **Asset** (`inputs/taxonomy/assets.csv`): a top-level kind of digital thing a project finances, each with **types** (`assets_subtypes.csv`, ending in `unspecified`). The **asset map** says which asset a sentence is about. Cybersecurity is a measure, not an asset.
 - **Measure** (a label set, `analysis/labels/<slug>.csv` plus `_queries`, `_patterns`, `_types`): what a project commits to doing for its assets. Each belongs to a **family** (`wbg.labels.family`; a measure can be in two). Families are independent: changing one never re-asks another. The list of measures lives in `wbg.labels`; read it, never assume it.

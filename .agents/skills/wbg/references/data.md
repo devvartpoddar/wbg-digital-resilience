@@ -15,9 +15,9 @@ Schema `wbg` is what the app reads, rebuilt by every publish; `wbg_store` is the
 |---|---|---|
 | `data_as_of` | the release loaded | which code and data release the answer is about; say it in a report |
 | `labels` | label (`label_set`, `label_id`); `family` is null for the asset map (`label_set = 'assets'`) | the measures and assets, their names, definitions, families, whether active |
-| `measure_types` | measure x type | the types inside each measure, with definitions (`OTH.` ids are proposed by the model) |
+| `measure_types` | measure x type | the types inside each measure, with definitions (ids starting `OTH.`, short for "other", are proposed by the model) |
 | `measure_summary` | measure | counts per measure, and its precision and recall with `graded_scope` and `graded_units` |
-| `project_header`, `project_info`, `projects` | project | name, country (`country_code` ISO alpha-2), region, `cohort_set`, sector, status, approval year, amount; `projects.managing_unit` and `practice` are the route to the TTL |
+| `project_header`, `project_info`, `projects` | project | name, country (`country_code` ISO alpha-2), region, `cohort_set`, sector, status, approval year, amount; `projects.managing_unit` and `practice` are the route to the Task Team Leader (TTL), the staff member leading the project |
 | `project_assets` | project x asset | which assets a project finances, with the best probability |
 | `commitment_summary` (stored but for `status` and `next_date`, which are as of today) | commitment, with the dashboards' filters applied | the commitments the app shows: place, measure, family, instrument, key, label, asset and type, counts, `strongest_p`, `linked_packages`, `best_link_level`, `status`, `next_date` |
 | `commitments` | commitment, every one the rule made | only when you need what the dashboards filter out |
@@ -25,7 +25,7 @@ Schema `wbg` is what the app reads, rebuilt by every publish; `wbg_store` is the
 | `commitment_package_status` (stored but for `package_status` and `next_date`, which are as of today) | commitment x linked package | what is linked and when it comes: `strength`, `level`, `level_rank`, the two flags, `package_status`, `next_date`, amount |
 | `packages_with_commitments` | package | a package's view: the measures and commitments linked to it, best level |
 | `package_status`, `upcoming_packages` | package | where a package stands and its next date; `upcoming_packages` is those still ahead |
-| `measure_findings_in_context` | sentence x measure scored | below the commitment: every scored sentence, `is_committed`, `passes_measure_rule`, route, round, scores, asset, type |
+| `measure_findings_in_context` | sentence x measure scored | below the commitment: every scored sentence, `is_committed`, `posterior_probability`, `route`, `feedback_round`, `template_wording_share`; `passes_measure_rule`, `score_first` and `score_context` are on `measure_findings`, not on this view |
 | `not_digital_findings` | sentence that passed the band rule but not the digital question | why a measure's hits were dropped |
 | `measure_overlap` | pair of measures | how many kept sentences two measures share |
 | `paragraphs`, `paragraphs_with_document` | paragraph (`project_ids` is an array) | free word search over the corpus |
