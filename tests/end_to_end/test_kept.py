@@ -66,4 +66,6 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
                      f"second_look_asset_id, project_ids FROM {S}.unit_assets ORDER BY unit_id, asset_rank")
     m = {(x[0], x[2]): bool(x[8] and x[9]) for x in mf}                  # label_set, unit_id: committed and digital
     assert all(not m[k] for k in nd)
-    assert not {x["unit_id"] for x in populations.asset_units(mf, ua, {})} & units
+    _population, kept_pairs = populations.measure_population(pg)
+    assert {(lset, uid) for lset, uid, _ in kept_pairs} == {k for k, kept in m.items() if kept}
+    assert not {x["unit_id"] for x in populations.asset_units(kept_pairs, ua, {})} & units
