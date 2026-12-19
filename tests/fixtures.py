@@ -68,7 +68,7 @@ def run_all(pg, corpus, log=lambda *_: None):
         step(pg, corpus, c, ["cra"], api_key="k", log=log)
     types.types(pg, corpus, c, "cra", api_key="k", log=log)
     links.package_assets(pg, corpus, c, api_key="k", log=log)
-    second_look.package_asset_second(pg, corpus, c, ["cra"], api_key="k", log=log)
+    second_look.package_asset_second(pg, corpus, c, api_key="k", log=log)
     links.package_measure(pg, corpus, c, ["cra"], api_key="k", log=log)
     return c
 
