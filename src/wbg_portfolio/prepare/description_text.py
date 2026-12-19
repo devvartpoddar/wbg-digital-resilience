@@ -60,10 +60,8 @@ def split_markers(description):
     """Steps 3 and 4: reference out, lot / phase / rebid into their own columns."""
     raw = collapse(description)
     text = raw
-    ref = ""
     m = REF_IN_TEXT.match(text)
     if m:
-        ref = m.group(1)
         text = text[m.end():].strip()
     marks = []
     for m in LOT_PHASE_RE.finditer(text):
@@ -81,7 +79,7 @@ def split_markers(description):
     for _ in range(2):
         text = edge.sub(" ", text).strip()
     text = re.sub(r"\s*[-\u2013]\s*$", "", WS_RE.sub(" ", text)).strip(" -\u2013,.;")
-    return {"description": text or raw, "ref_in_text": ref,
+    return {"description": text or raw,
             "lot_or_phase": "; ".join(dict.fromkeys(marks)), "is_rebid": rebid}
 
 

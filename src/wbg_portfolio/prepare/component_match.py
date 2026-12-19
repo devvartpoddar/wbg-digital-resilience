@@ -2,6 +2,7 @@
 carries, or by the number the plan prints. The plan's own reading is plan_pdf.py; what to do with a
 match is packages.py and plan_pdf_merge.py."""
 import os
+import sys
 import re
 from collections import defaultdict
 
@@ -170,4 +171,7 @@ class Components:
 
 def read_components(data):
     path = where(data, "appraisal", "components.csv")
-    return Components(files.read_csv(path)) if os.path.exists(path) else Components()
+    if not os.path.exists(path):
+        sys.exit(f"{path} is missing: it is made by the appraisal clean stage "
+                 "(`./wbg_portfolio run --only clean`); run that stage before clean_procurement.")
+    return Components(files.read_csv(path))

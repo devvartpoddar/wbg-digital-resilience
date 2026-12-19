@@ -17,7 +17,7 @@ def resolve_status(kept, awards, counters):
         # (date, precedence, ...): on the same date a signed contract is the firmer fact, so
         # it wins rather than the alphabet deciding.
         if r["status"] != "unknown":
-            cands.append((r.get("_disclosed", ""), 0, r["status"], "plan"))
+            cands.append((r.get("plan_disclosure_date", ""), 0, r["status"], "plan"))
         d = signed.get(r["package_id"])
         if d and r["status"] not in CONTRACT_EXISTS:
             cands.append((d, 1, "Signed", "award"))
@@ -27,4 +27,3 @@ def resolve_status(kept, awards, counters):
         else:
             r["status_source"], r["status_as_of"] = "none", ""
         counters[f"status_source_{r['status_source']}"] += 1
-        r.pop("_disclosed", None)

@@ -10,6 +10,7 @@ repairs the opposite defect ('S upply'). The vocabulary is the descriptions plus
 the appraisal prose; only spaces are ever changed.
 """
 import re
+import sys
 from collections import Counter
 
 # The repair thresholds below are the algorithm's definition, not settings a person tunes: they
@@ -79,8 +80,10 @@ def corpus_vocab(descriptions, data=None):
     names = None
     if data:
         paths = sorted(glob.glob(where(data, "text", "*.txt")))
-        if paths:
-            names, vocab.prose = Counter(), Counter()
+        if not paths:
+            sys.exit(f"no cleaned appraisal text in {where(data, 'text')}: it is made by the "
+                     "appraisal clean stage (`./wbg_portfolio run --only clean`); run that stage first.")
+        names, vocab.prose = Counter(), Counter()
         for path in paths:
             with open(path, encoding="utf-8") as fh:
                 text = fh.read()
@@ -133,7 +136,7 @@ def _known(word, vocab):
     return vocab.get(w, 0) >= MIN_SEEN
 
 
-def _best_cut(token, vocab, names=None):
+def best_cut(token, vocab, names=None):
     """Where to put a space in this token, or None."""
     if token.isupper() and len(token) <= ACRONYM_MAX_CHARS:
         return None                         # an acronym: UNOPS, NIDC
@@ -378,7 +381,7 @@ def repair(text, vocab, names=None, lang="en"):
     def fix(m):
         nonlocal n
         tok = m.group(0)
-        cut = _best_cut(tok, vocab, names)
+        cut = best_cut(tok, vocab, names)
         if cut is None:
             return tok
         n += 1
