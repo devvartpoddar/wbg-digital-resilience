@@ -4,7 +4,7 @@ Part of the method (`docs/methodology.md` is the index). Measured results and tr
 
 ## 6. Storage
 
-**Files**: `data/` in the main checkout (`/ygg/projects/wbg-digital-resilience/data/` on the box; `$WBG_DATA` overrides, for tests). Gitignored, never deleted. Every file has one home, named once in `src/wbg_portfolio/shared/paths.py`:
+**Files**: `data/` in the main checkout (on the box the folder `AGENTS.md` names under "Where it runs"; `$WBG_DATA` overrides, for tests). Gitignored, never deleted. Every file has one home, named once in `src/wbg_portfolio/shared/paths.py`:
 
 - `raw/`: what was fetched, as published (`pdf/`, `pdf_text/`, `plans/`, `plan_pdf/`, `notices/`, `awards/`, `projects/`, `documents.csv`, `fetch_log.csv`);
 - `appraisal/`: cleaned text (`text/`), per-document caches (`cache/`), `paragraphs.csv`, `sentences.csv`, `rejected.csv`, `components.csv`, `document_parts.csv`;

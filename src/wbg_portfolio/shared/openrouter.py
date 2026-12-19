@@ -14,8 +14,7 @@ BASE = control_panel.require("provider.base_url")
 
 
 # OpenRouter's attribution headers: sent with requests to OpenRouter (post, embed), not to other hosts.
-OPENROUTER_HEADERS = {"HTTP-Referer": "https://github.com/devvartpoddar/wbg-digital-resilience",
-                      "X-Title": "wbg-digital-resilience"}
+OPENROUTER_HEADERS = {"HTTP-Referer": http.PROJECT_URL, "X-Title": "WBG Portfolio Review"}
 
 
 def key(required=False):

@@ -5,7 +5,7 @@
 For a lending project, the pipeline answers four questions:
 
 1. Which digital assets does it finance?
-2. Which resilience measures does the appraisal document commit to for those assets?
+2. Which measures does the appraisal document commit to for those assets (climate resilience, cloud and data, digital access)?
 3. How firm is each commitment?
 4. What procurement is coming up against those same assets?
 

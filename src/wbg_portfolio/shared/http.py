@@ -9,7 +9,9 @@ import requests
 from wbg_portfolio.shared import control_panel
 
 
-HEADERS = {"User-Agent": "wbg-digital-resilience (research)"}
+# The project's address, sent with every request so a host can see who is asking.
+PROJECT_URL = "https://github.com/devvartpoddar/wbg-portfolio"
+HEADERS = {"User-Agent": "wbg_portfolio (research)"}
 
 
 RETRY = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
@@ -19,8 +21,7 @@ RETRY = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
 # 5xx is tried again; a PDF host is slow, so one more try.
 FETCH_RETRY = frozenset({403, 408, 429} | set(range(500, 600)))
 FETCH_TRIES = int(control_panel.require("fetch.tries"))
-FETCH_HEADERS = {"User-Agent": "wbg-digital-resilience/0.1 (research; "
-                               "+https://github.com/devvartpoddar/wbg-digital-resilience)"}
+FETCH_HEADERS = {"User-Agent": f"wbg_portfolio/0.1 (research; +{PROJECT_URL})"}
 
 
 class Transport(RuntimeError):

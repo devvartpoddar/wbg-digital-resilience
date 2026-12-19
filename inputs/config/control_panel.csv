@@ -133,3 +133,5 @@ plan_pdf.read_new,true,prepare: src/wbg_portfolio/prepare/packages.py,"Read the 
 prepare.pdf_seconds_per_page,3,prepare: src/wbg_portfolio/shared/long_steps.py,A PDF's read is stopped after this many seconds a page (about three times what a page takes).
 prepare.pdf_min_seconds,60,prepare: src/wbg_portfolio/shared/long_steps.py,"A PDF read is never stopped sooner than this many seconds, however few its pages."
 prepare.reader_memory_gib,6,prepare: src/wbg_portfolio/shared/long_steps.py,Most memory (GiB) one document's reader may take; one that needs more fails on its own and is named.
+note.vault_folder,Projects/WBG Digital Resilience,publish: src/wbg_portfolio/publish/run_note.py,"The project's folder in the notes vault; a run note is filed under its Reports/. The vault folder keeps the project's earlier name: change this line when the folder is renamed there."
+note.project_tag,wbg-digital-resilience,publish: src/wbg_portfolio/publish/run_note.py,"The project's tag in the notes vault, written on every run note (project: and tags:). It is the tag the vault's notes already carry: change it only together with them."

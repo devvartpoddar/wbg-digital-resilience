@@ -11,10 +11,11 @@ Reads  data/reports/{fetch,clean,defects,fetch_procurement,clean_procurement,
 Writes data/reports/{date} {topic}.md
 
 Reports do not belong in the repository. This writes a Markdown note in the
-shape of Projects/WBG Digital Resilience/_template.md, into data/ (never
+shape of the project folder's _template.md in the vault, into data/ (never
 committed). The agent that ran the pipeline then copies it into the vault with
-the notes tools - Projects/WBG Digital Resilience/Reports/ - and adds a line to
-that folder's README index. The pipeline itself never writes outside its own
+the notes tools - the project folder's Reports/ - and adds a line to the
+project folder's README index. The control panel names the project's folder
+(note.vault_folder) and its tag (note.project_tag). The pipeline itself never writes outside its own
 folder.
 
 The note carries numbers only. "Decisions needed" is left for whoever read the
@@ -25,9 +26,12 @@ output, because a script cannot know what is surprising.
 import argparse, json, os, re, subprocess, sys
 from datetime import date
 
-from wbg_portfolio.shared import db
+from wbg_portfolio.shared import control_panel, db
 from wbg_portfolio.shared.paths import REPO as ROOT
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
+
+VAULT_FOLDER = control_panel.require("note.vault_folder")
+PROJECT_TAG = control_panel.require("note.project_tag")
 
 CHECK_ROW = re.compile(r"^(.+?)\s{2,}(\d[\d,]*)\s+([\d.]+)%\s+(defect|soft|source)\s*$")
 
@@ -133,7 +137,6 @@ def spend_by_stage(run):
     folded into the pipeline stage that asked it."""
     if not run:
         return []
-    from wbg_portfolio.shared import db
     sql = ("SELECT stage, coalesce(count(*), 0), coalesce(sum(calls), 0), coalesce(sum(cost_usd), 0) "
            f"FROM {db.STORE}.spend WHERE at >= %s AND at <= %s GROUP BY stage")
     rows = _query(sql, (run["started"], run["ended"]))
@@ -205,11 +208,11 @@ def build(data, topic, today):
         "---",
         f"date: {today}",
         "type: report",
-        "project: wbg-digital-resilience",
+        f"project: {PROJECT_TAG}",
         "workstream: infra-resilience",
         f"run: {today}",
         f"commit: {commit()}",
-        "tags: [report, project/wbg-digital-resilience, ws/infra-resilience]",
+        f"tags: [report, project/{PROJECT_TAG}, ws/infra-resilience]",
         "---",
         "",
         f"# {topic}",
@@ -279,7 +282,7 @@ def main():
         fh.write(build(args.data, args.topic, args.date))
     print(f"wrote {dest}")
     print("next: copy it to the notes vault at "
-          f"Projects/WBG Digital Resilience/Reports/{os.path.basename(dest)}")
+          f"{VAULT_FOLDER}/Reports/{os.path.basename(dest)}")
     return 0
 
 

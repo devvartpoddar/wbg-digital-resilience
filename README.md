@@ -1,6 +1,6 @@
 # WBG Portfolio Review
 
-Reads World Bank appraisal documents for what each project commits to for the digital assets it finances (climate resilience, cloud and data, digital access), and links that to upcoming procurement. Repository `devvartpoddar/wbg-digital-resilience`; the package and the command are `wbg_portfolio`.
+Reads World Bank appraisal documents for what each project commits to for the digital assets it finances (climate resilience, cloud and data, digital access), and links that to upcoming procurement. Repository `devvartpoddar/wbg-portfolio`; the package and the command are `wbg_portfolio`.
 
 ```
 ./run.sh --max-spend 25                    # everything: fetch what is new, rebuild what changed, publish; at most US$25
@@ -44,7 +44,7 @@ The repository is two things. `src/wbg_portfolio/` is the pipeline (a Python pac
 
 ## On the box
 
-From `/ygg/projects/wbg-digital-resilience`, the order in `docs/method/running.md` ("Clean run on the box"). The key lives in `.secrets/wbg-openrouter-key`, readable only by the account that runs the pipeline:
+From the main checkout on the box (`AGENTS.md`, "Where it runs"), the order in `docs/method/running.md` ("Clean run on the box"). The key lives in `.secrets/wbg-openrouter-key`, readable only by the account that runs the pipeline:
 
 ```
 sudo mkdir -p .secrets && sudo chown svc-hermes .secrets && sudo chmod 700 .secrets

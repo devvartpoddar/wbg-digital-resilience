@@ -62,13 +62,13 @@ To try this code on the real corpus without touching `wbg` (the schema the dashb
 1. A copy of the data folder, because the corpus stages re-read components and rewrite files under it:
 
    ```
-   cp -a /ygg/projects/wbg-digital-resilience/data /ygg/projects/wbg-digital-resilience/data-v2
+   cp -a data data-v2          # from the main checkout
    ```
 
 2. The environment, in every shell that runs the pipeline for this trial:
 
    ```
-   export WBG_SCHEMA=wbg_v2 WBG_STORE=wbg_store WBG_DATA=/ygg/projects/wbg-digital-resilience/data-v2
+   export WBG_SCHEMA=wbg_v2 WBG_STORE=wbg_store WBG_DATA=$PWD/data-v2
    ```
 
    `WBG_SCHEMA` is where scores, decision tables and views go; `WBG_STORE` is where answers are read from and added to (the record is additive: it only gains answers); `WBG_DATA` is the copy. `./wbg_portfolio status` then describes `wbg_v2`. The settings are the one file, `inputs/config/control_panel.csv`.
@@ -78,7 +78,7 @@ To try this code on the real corpus without touching `wbg` (the schema the dashb
    **Before any paid run, read what the new component rules changed.** A lettered component read in a document that has only numbered ones moves every later sentence to another component, and the component is part of every sentence's question, so those sentences are asked again. After the re-parse, list the documents whose `component_number` values differ from the live `wbg.paragraphs`; zero documents is the expected answer for those that have only numbered components. It reads the copy's `appraisal/paragraphs.csv` and the live table, writes nothing and asks no model (run it with the box's Python, from the repository root):
 
    ```
-   PYTHONPATH=src WBG_DATA=/ygg/projects/wbg-digital-resilience/data-v2 python - <<'PY'
+   PYTHONPATH=src WBG_DATA=$PWD/data-v2 python - <<'PY'
    import csv, collections
    from wbg_portfolio.shared import db
    from wbg_portfolio.shared.paths import where, data_root
