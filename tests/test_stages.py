@@ -30,6 +30,7 @@ def test_the_embedding_stage_runs_its_file_with_the_dry_flag_when_the_run_is_dry
     monkeypatch.setattr(stage_processes, "run_file", lambda script, *a, data: ran.append((script, a)))
     assert stages.embed(_Run(dry=True)) is True
     assert ran == [("search/embed.py", ("--dry-run", "--context", "none"))]
+    assert stages.EMBED_CONTEXT == "none"
 
 
 def test_the_search_stage_searches_the_assets_and_every_measure_and_fails_if_one_failed(monkeypatch):

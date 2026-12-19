@@ -161,3 +161,23 @@ def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch,
     corpus_update.bring_up_to_date(sel, data=store)
     assert "fetch/procurement.py" in calls
     assert "fetch/documents.py" not in calls, "the appraisal fetch succeeded and is not repeated"
+
+
+def test_a_stage_is_stale_by_one_rule_for_the_run_and_the_status(tmp_path):
+    fp, out = "f1", {"a": 1}
+    assert not state.is_stale({"in": fp, "out": out}, fp, out)
+    assert state.is_stale(None, fp, out) and state.is_stale({"in": "f0", "out": out}, fp, out)
+    assert state.is_stale({"in": fp, "out": out}, fp, None) and state.is_stale({"in": fp, "out": {"a": 2}}, fp, out)
+    # a record from before outputs were kept: only its inputs are compared, and it does not crash
+    assert not state.is_stale(fp, fp, out) and not state.is_stale({"in": fp, "out": None}, fp, out)
+
+
+def test_the_fingerprint_recorded_is_the_one_taken_before_the_stage_ran(tmp_path, monkeypatch):
+    before = state.fingerprint(str(tmp_path), *state.TABLE_BUILDS[0][2:4])
+    seen = iter(["before"] + ["after"] * 20)
+    monkeypatch.setattr(state, "fingerprint", lambda *a: next(seen))
+    monkeypatch.setattr(state, "TABLE_BUILDS", state.TABLE_BUILDS[:1])
+    monkeypatch.setattr(stage_processes, "run_file", lambda *a, **k: 0)
+    record = {}
+    corpus_update._rebuild(record, str(tmp_path), [])
+    assert before is not None and record["stages"][state.TABLE_BUILDS[0][0]]["in"] == "before"

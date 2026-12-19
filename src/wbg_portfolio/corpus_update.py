@@ -107,7 +107,7 @@ def _rebuild(record, data, ran):
         fp = state.fingerprint(data, code, inputs)
         rec = record.get("stages", {}).get(name)
         out = state.outputs(data, outputs)
-        if rec and rec["in"] == fp and out is not None and rec["out"] == out:
+        if not state.is_stale(rec, fp, out):
             continue
         if stage_processes.run_file(script, data=data) == long_steps.PARTIAL:
             # Finished, but left items out (each named in its output): the next run runs it
@@ -115,7 +115,7 @@ def _rebuild(record, data, ran):
             print(f"-- {name}: some items were left out; this stage runs again next time", flush=True)
             record.setdefault("stages", {}).pop(name, None)
         else:
-            record.setdefault("stages", {})[name] = {"in": state.fingerprint(data, code, inputs),
-                                                     "out": state.outputs(data, outputs)}
+            # fp is the one taken before the stage ran: a file edited while it ran is built again.
+            record.setdefault("stages", {})[name] = {"in": fp, "out": state.outputs(data, outputs)}
         state.save(data, record)
         ran.append(name)
