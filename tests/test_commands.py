@@ -39,9 +39,9 @@ def test_sensitivity_and_release_run_their_own_file_of_the_pipeline(monkeypatch)
 
 
 def test_publish_on_a_connection_it_is_given_publishes_on_it_and_opens_none(monkeypatch):
-    from wbg_portfolio.publish import tables
+    from wbg_portfolio.publish import decision_tables
     got = []
-    monkeypatch.setattr(tables, "publish", lambda conn, data, corpus=None: got.append((conn, data, corpus)))
+    monkeypatch.setattr(decision_tables, "publish", lambda conn, data, corpus=None: got.append((conn, data, corpus)))
     commands.publish("d", conn="c", corpus="k")
     assert got == [("c", "d", "k")]
 

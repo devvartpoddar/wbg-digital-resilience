@@ -4,7 +4,7 @@ import numpy
 
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate.estimates import measure_kept
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.dates import utc_stamp
 
@@ -39,5 +39,5 @@ def quality_rows(f, rows, cur, seed):
 def write_quality(conn, rows):
     """Replace the holdout rows of measure_quality, keeping every other sheet's."""
     with conn.transaction():
-        tables.replace_quality(conn, rows, {"holdout"}, "tune")
+        decision_tables.replace_quality(conn, rows, {"holdout"}, "tune")
     conn.commit()

@@ -70,7 +70,7 @@ def test_a_missing_defects_report_is_not_read_as_no_defects(tmp_path, monkeypatc
     monkeypatch.setattr(run_note, "quality", lambda: [])
     monkeypatch.setattr(run_note, "spend_by_stage", lambda run: [])
     note = run_note.build(str(tmp_path), "Test", "2026-12-19")
-    assert "no defects report" in note and "None: every defect check is at zero" not in note
+    assert "no defects report" in note and "None: every defect count is at zero" not in note
 
 
 def test_spend_under_a_step_outside_the_table_is_still_shown():
@@ -105,3 +105,10 @@ def test_the_table_lists_the_stages_in_the_order_the_run_walked_them(tmp_path, m
     note = run_note.build(str(tmp_path), "Test", "2026-12-19")
     rows = [line.split(" | ")[0][2:] for line in note.splitlines() if line.startswith("| ") and " s | " in line]
     assert rows == ["prepare", "classify", "publish", "all"]
+
+
+def test_an_unreadable_line_of_the_run_log_is_counted_not_skipped_in_silence(tmp_path):
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "run_stages.jsonl").write_text('{"started": "2026-12-01T00:00:00"}\n{"started": "2026-12-0')
+    got, unreadable = run_note.runs(str(tmp_path))
+    assert len(got) == 1 and unreadable == 1

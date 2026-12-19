@@ -6,15 +6,15 @@ from wbg_portfolio.evaluate import estimates, quality_rows
 
 def test_the_holdout_sheet_and_the_person_graded_sheets_keep_each_other(pg):
     from wbg_portfolio.shared import db
-    from wbg_portfolio.publish import tables
+    from wbg_portfolio.publish import decision_tables
     row = lambda sheet, p: {"label_set": "cra", "question_sha256": "q", "sheet": sheet, "graded_units": 40,
                             "precision": p, "recall": 0.5, "evaluated_at": "2026-11-21T00:00:00Z", "scope": "measure"}
     with pg.transaction():
-        tables.replace_quality(pg, [row("evaluation", 0.8)], {"evaluation", "training"}, "evaluate")
+        decision_tables.replace_quality(pg, [row("evaluation", 0.8)], {"evaluation", "training"}, "evaluate")
     with pg.transaction():
-        tables.replace_quality(pg, [row("holdout", 0.9)], {"holdout"}, "tune")
+        decision_tables.replace_quality(pg, [row("holdout", 0.9)], {"holdout"}, "tune")
     with pg.transaction():
-        tables.replace_quality(pg, [row("evaluation", 0.7)], {"evaluation", "training"}, "evaluate")
+        decision_tables.replace_quality(pg, [row("evaluation", 0.7)], {"evaluation", "training"}, "evaluate")
     got = db.rows(pg, f"SELECT sheet, precision FROM {db.SCHEMA}.measure_quality ORDER BY sheet")
     assert [(s, float(p)) for s, p in got] == [("evaluation", 0.7), ("holdout", 0.9)]
 

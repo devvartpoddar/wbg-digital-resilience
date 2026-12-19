@@ -91,3 +91,15 @@ def test_a_broken_stages_file_stops_the_release_and_a_missing_one_is_said(tmp_pa
         fh.write("{not json")
     with pytest.raises(SystemExit, match="stages.json"):
         release.manifest(data)
+
+
+def test_a_failure_to_check_the_stages_is_not_read_as_out_of_date(tmp_path, monkeypatch):
+    from wbg_portfolio.prepare import state
+    data = _store(tmp_path)
+    release.cut(data, log=lambda *_: None)
+
+    def broken(_data):
+        raise OSError("disk gone")
+    monkeypatch.setattr(state, "stale_builds", broken)
+    line = next(x for x in release.status(data) if x.startswith("stages:"))
+    assert "could not check" in line and "disk gone" in line and "out of date" not in line

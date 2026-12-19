@@ -4,7 +4,7 @@ commitments read."""
 import json
 
 from wbg_portfolio.shared import db
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.shared import labels
 from wbg_portfolio.decide.corpus import Corpus
@@ -52,7 +52,7 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
     funnel.run(pg, corpus, "cra", corpus=c, api_key="k", log=log)
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=log)
-    tables.publish(pg, corpus, corpus=c, log=log)
+    decision_tables.publish(pg, corpus, corpus=c, log=log)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE label_set = %s", (slug,))[0] == 0
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.labels WHERE label_set = %s", (slug,))[0] == 0
     lines = scratch.summary(pg, c, slug, 0.5)

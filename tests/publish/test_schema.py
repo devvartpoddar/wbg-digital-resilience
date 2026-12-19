@@ -1,6 +1,6 @@
 """What the published copy looks like (src/wbg_portfolio/publish/schema.py): names, types, and a comment only
 for a column the table has."""
-from wbg_portfolio.publish import schema as S, tables
+from wbg_portfolio.publish import schema as S, decision_tables
 
 
 def test_names_and_types_follow_the_rules():
@@ -14,13 +14,13 @@ def test_names_and_types_follow_the_rules():
 
 def test_every_commented_column_of_a_decision_table_exists_in_it():
     """A comment for a column the table does not have is never applied and goes stale unseen."""
-    for table, cols in tables.DECISION_TABLES.items():
+    for table, cols in decision_tables.DECISION_TABLES.items():
         have = {S.rename(table, c) for c in cols}
         assert set(S.TABLES[table]["columns"]) <= have, (table, sorted(set(S.TABLES[table]["columns"]) - have))
 
 
 def test_a_key_names_columns_the_table_has():
-    for table, cols in tables.DECISION_TABLES.items():
+    for table, cols in decision_tables.DECISION_TABLES.items():
         if S.TABLES[table]["key"]:
             assert set(S.TABLES[table]["key"]) <= {S.rename(table, c) for c in cols}, table
 

@@ -1,6 +1,6 @@
 """Package assets with a second look, the strong package-measure question, the
 asset-level links and the table they publish (src/wbg_portfolio/decide/second_look.py,
-decide/links.py, publish/tables.py). The fake decision and chat models only.
+decide/links.py, publish/decision_tables.py). The fake decision and chat models only.
 
 The package texts' vectors in the link stage (src/wbg_portfolio/decide/links.py).
 
@@ -14,7 +14,7 @@ import numpy
 
 from wbg_portfolio.decide import links
 from wbg_portfolio.shared import db
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.shared import join_keys
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import corpus_tables
@@ -167,7 +167,7 @@ def test_a_measure_with_no_committed_digital_sentence_in_the_project_is_not_aske
 def publish(pg, corpus, c):
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
 
 
 def link_rows(pg):
@@ -193,14 +193,14 @@ def test_strong_and_asset_links_are_one_row_per_pair(pg, corpus, fake_chat):
     # below link.strong_yes the same pairs are asset-level links: the label says only "same asset"
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.5 WHERE kind = 'package_measure'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     got = link_rows(pg)
     assert got[(u0, "P1-1")][0] == "asset" and got[(u1, "P1-1")][0] == "asset"
     assert float(got[(u0, "P1-1")][2]) == 0.5
     # without the chat model's yes on the band, the fibre sentence shares nothing with the package
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind = 'package_asset_second'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert set(link_rows(pg)) == {(u0, "P1-1")}
 
 
@@ -218,7 +218,7 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
     assert float(link_floor) == 0.7
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.5 WHERE kind = 'package_measure'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.rows(pg, q) == [("P1-1", "asset", None, 1)]      # the tower sentence shares an asset; the fibre one does not
     assert db.one(pg, f"SELECT measures_linked, commitments_linked, best_commitment_probability "
                       f"FROM {db.SCHEMA}.packages_with_commitments WHERE package_id = 'P1-1'") == (["cra"], 1, None)
@@ -296,14 +296,14 @@ def test_each_link_has_a_level_from_its_type_and_component_and_no_link_is_added_
     assert level_of(pg, u0, "P1-1") == ("strong", 1, True, "same", False, False)
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.5 WHERE kind = 'package_measure'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert level_of(pg, u0, "P1-1")[:4] == ("type_and_component", 2, True, "same")
     before = set(link_rows(pg))
     # an unspecified type never counts as the same type
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET answer = jsonb_set(answer, '{{labels}}', '[\"unspecified\"]') "
                f"WHERE kind = 'package_asset_subtype'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert level_of(pg, u0, "P1-1")[:4] == ("component", 4, False, "same")
     # the types moved the level; the set of links did not move
     assert set(link_rows(pg)) == before

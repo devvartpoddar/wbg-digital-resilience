@@ -18,3 +18,7 @@ DROP VIEW IF EXISTS wbg.search_paragraphs_with_text;
 DROP VIEW IF EXISTS wbg.package_assets_in_context;
 DROP VIEW IF EXISTS wbg.commitment_evidence;
 DROP VIEW IF EXISTS wbg.commitment_package_links_in_context;
+
+-- wbg.similar(text, integer) became the search function of 07_similar.sql; wbg.documents_distinct became wbg.project_documents.
+DROP FUNCTION IF EXISTS wbg.similar(text, integer);
+DROP VIEW IF EXISTS wbg.documents_distinct CASCADE;

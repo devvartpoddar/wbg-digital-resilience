@@ -71,6 +71,8 @@ def build(tmp_path, monkeypatch):
                 "title": "Connect PAD", "disclosure_date": "2024-01-02", "lang": "English",
                 "fetched_at": "2026-10-01T00:00:00Z", "pdf_url": "https://x/D.pdf", "pdf_bytes": "1",
                 "pdf_sha256": "0" * 64}])
+    files.write_csv(str(data / "appraisal" / "document_parts.csv"), ["doc_id", "project_ids"],
+                    [{"doc_id": "D", "project_ids": "P1"}])
     pk_cols = ["package_id", "project_id", "borrower_ref", "borrower_ref_norm", "description", "description_clean",
                "description_match", "description_sha256", "description_lang", "lot_or_phase", "component_number",
                "component", "component_source", "component_doc_id", "glue_repairs", "is_rebid", "is_placeholder",

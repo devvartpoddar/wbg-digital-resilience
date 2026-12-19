@@ -20,7 +20,7 @@ from wbg_portfolio.decide import types
 from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.publish import corpus_tables
 from wbg_portfolio.publish import postgres
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 
 QUIET = dict(log=lambda *_: None)
 FAKES = {}       # the running test's fake decision model ("model") and fake chat model ("chat"), for looks below
@@ -84,7 +84,7 @@ def published_query(pg, corpus):
     c = run_all(pg, corpus)
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     return query(pg)
 
 

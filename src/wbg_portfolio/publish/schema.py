@@ -16,11 +16,11 @@ rules:
   - COMMENT ON every table and every column a reader could misread;
   - everything a dashboard reads lives in one schema, wbg; the record
     (answers, grades, fits, spend) lives in wbg_store (src/wbg_portfolio/shared/db.py) and is
-    never dropped. loads, data_release and paragraph_projects are
+    never dropped. loads, data_release, paragraph_projects, about_counts, scores and scratch_sets are
     bookkeeping.
 
 Every wbg table is recreated on load or publish, so nothing here survives unless the loader applies it;
-measure_quality is the exception: it is changed in place (tables.replace_quality), because views read it.
+measure_quality is the exception: it is changed in place (decision_tables.replace_quality), because views read it.
 """
 from wbg_portfolio.shared.selection import COHORT_SETS
 
@@ -245,7 +245,7 @@ TABLES = {
             "left_out_reason": "Why the unit is not searched: reference (a citation or caption), fragment (a scrap or title) or indicator (a results-framework table row); blank when searched.",
             "copy_of_unit_id": "The earlier unit that prints the same text (an additional financing repeats its appraisal document); only that one was embedded.",
             "template_project_count": "How many other projects print a unit with the same words (lead-in included): the Bank's standard text scores high, a project's own commitment 0.",
-            "template_wording_share": "Share of the unit's six-word runs that appear in at least two other projects, 0 to 1: template wording with a name or figure filled in. A filter for a reader, not a cut.",
+            "template_wording_share": "Share of the unit's runs (text.shingle_words words each) that appear in at least two other projects, 0 to 1: template wording with a name or figure filled in. A filter for a reader, not a cut.",
             "text": "The unit's text, without the lead-in.",
         }),
     "components": dict(
@@ -410,7 +410,7 @@ TABLES = {
             "best_type_probability": "Its probability.",
             "type_placed": "For a kept sentence no type reached when each was asked on its own: the one type the chat model placed it under when shown the whole list (blank: not asked, or it answered that none fits). It counts as the sentence's type only when types.place_use is on.",
             "template_project_count": "As in search_units: other projects printing the same words.",
-            "template_wording_share": "As in search_units: share of six-word runs shared with two or more other projects.",
+            "template_wording_share": "As in search_units: share of runs (text.shingle_words words each) shared with two or more other projects.",
             "copy_unit_ids": "Units in other documents that print the same text.",
             "text": "The unit's text with its list lead-in.",
         })),

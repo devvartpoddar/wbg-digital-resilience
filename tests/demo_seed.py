@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from wbg_portfolio.shared import db  # noqa: E402
 from wbg_portfolio.publish import corpus_tables  # noqa: E402
 from wbg_portfolio.publish import postgres  # noqa: E402
-from wbg_portfolio.publish import tables  # noqa: E402
+from wbg_portfolio.publish import decision_tables  # noqa: E402
 from wbg_portfolio.publish import views  # noqa: E402
 
 ANCHOR = datetime.date(2026, 11, 20)          # "today" of the invented data
@@ -210,14 +210,14 @@ class Demo:
         self.rng = random.Random(seed)
         self.n_projects = n_projects
         self.t = defaultdict(list)
-        self.measures = [r for r in tables.label_rows() if r["label_set"] != "assets" and r["active"]]
-        self.assets = [r for r in tables.label_rows() if r["label_set"] == "assets"]
+        self.measures = [r for r in decision_tables.label_rows() if r["label_set"] != "assets" and r["active"]]
+        self.assets = [r for r in decision_tables.label_rows() if r["label_set"] == "assets"]
         self.subtypes = defaultdict(list)
-        for s in tables.subtype_rows():
+        for s in decision_tables.subtype_rows():
             if s["active"]:
                 self.subtypes[s["asset_id"]].append(s["subtype_id"])
         self.types = defaultdict(list)                       # measure -> [(type_id, type_name)]
-        self.type_rows = tables.type_rows("/nonexistent")
+        self.type_rows = decision_tables.type_rows("/nonexistent")
         for r in self.type_rows:
             self.types[r["label_set"]].append((r["type_id"], r["type_name"]))
         for m, (slug, name) in OTH_TYPES.items():
@@ -642,10 +642,10 @@ class Demo:
     def finish_tables(self):
         rng = self.rng
         t = self.t
-        t["labels"] = tables.label_rows()
+        t["labels"] = decision_tables.label_rows()
         t["measure_types"] = self.type_rows
-        t["asset_subtypes"] = tables.subtype_rows()
-        t["flags"] = tables.flag_rows()
+        t["asset_subtypes"] = decision_tables.subtype_rows()
+        t["flags"] = decision_tables.flag_rows()
         for m in self.measures:
             ms = m["label_set"]
             t["measure_quality"].append({"label_set": ms, "version": m["version"], "question_sha256": sha("q" + ms),
@@ -683,7 +683,7 @@ def columns():
             "search_paragraphs": corpus_tables.ROLLUP_COLS, "data_release": ["release_id", "commit", "code_dirty", "loaded_at",
                                                                         "appraisal_fetched_date", "procurement_fetched_date",
                                                                         "projects_fetched_date"],
-            **tables.DECISION_TABLES}
+            **decision_tables.DECISION_TABLES}
 
 
 def publish(conn, demo, log=print):
@@ -695,7 +695,7 @@ def publish(conn, demo, log=print):
     db.ensure(conn)
     with postgres.transaction(conn):
         conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-        tables.prepare(conn)
+        decision_tables.prepare(conn)
         for table, names in cols.items():
             n, bad = postgres.load_rows(conn, table, names, demo.t.get(table, []), "demo")
             if bad:
