@@ -199,16 +199,17 @@ def stale_builds(data=None):
     ran: what ./wbg_portfolio prepare would run now."""
     data = data or data_root()
     recorded = load(data).get("stages", {})
-    out = []
-    for name, _script, code, inputs, written in TABLE_BUILDS:
-        rec = recorded.get(name)
-        if isinstance(rec, str):
-            rec = {"in": rec, "out": None}
-        out_now = outputs(data, written)
-        if not rec or rec["in"] != fingerprint(data, code, inputs) or out_now is None \
-                or rec["out"] not in (None, out_now):
-            out.append(name)
-    return out
+    return [name for name, _script, code, inputs, written in TABLE_BUILDS
+            if is_stale(recorded.get(name), fingerprint(data, code, inputs), outputs(data, written))]
+
+
+def is_stale(rec, fp, out_now):
+    """Whether a build must run: nothing recorded, or its code or inputs (fp) or outputs (out_now)
+    differ from the record. A record from before outputs were kept (a bare string) has no outputs
+    to compare."""
+    if isinstance(rec, str):
+        rec = {"in": rec, "out": None}
+    return not rec or rec["in"] != fp or out_now is None or rec["out"] not in (None, out_now)
 
 
 PROJECT_REFRESH_DAYS = control_panel.require("fetch.project_refresh_days")

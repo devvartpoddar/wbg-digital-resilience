@@ -48,7 +48,7 @@ def run_file(script, *args, data, tail=0):
 def run_parallel(jobs, names, commands, data):
     """Run commands (name -> [[script, *args], ...]) for several names at
     once, each name's commands in order in its own process. Prints each
-    name's output when it finishes. Returns the names that failed."""
+    name's output in the order of names, as each is finished and those before it have been. Returns the names that failed."""
     env = stage_env(data)
 
     def one(name):

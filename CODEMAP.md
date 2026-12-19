@@ -2,7 +2,7 @@
 
 Where each job's code lives. The folders are in the order a run goes, and a folder imports only from folders above it in this table. `tests/test_shape.py` fails when a source file is missing from the table, when a file named here does not exist, and when an import points backward or closes a ring that is not listed under "The one exception".
 
-**Tests mirror this table.** The test of `prepare/packages.py` is `tests/prepare/test_packages.py`, and the same for `tests/test_cli.py`. A test that crosses jobs is in `tests/end_to_end/`, named for what it checks. What several test files share is in `tests/conftest.py` (pytest fixtures) and `tests/fixtures.py` (plain helpers). `tests/test_shape.py` fails on a test file named after no source file.
+**Tests mirror this table.** The test of `prepare/packages.py` is `tests/prepare/test_packages.py`, and the same for `tests/test_cli.py`. The tests of the top-level files `pipeline.py` and `corpus_update.py` are in `tests/end_to_end/` (`test_pipeline.py`, `test_corpus_update.py`), because they run the stages over a database. A test that crosses jobs is in `tests/end_to_end/`, named for what it checks. What several test files share is in `tests/conftest.py` (pytest fixtures) and `tests/fixtures.py` (plain helpers). `tests/test_shape.py` fails on a test file named after no source file.
 
 | Folder | Its job | Files | Document |
 |---|---|---|---|

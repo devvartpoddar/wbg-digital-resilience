@@ -4,6 +4,8 @@ import argparse
 import json
 import subprocess
 
+import pytest
+
 
 from wbg_portfolio import run
 from wbg_portfolio.pipeline import Stage
@@ -64,3 +66,14 @@ def test_a_stage_whose_process_failed_stops_the_run_and_names_the_step(tmp_path,
         raise subprocess.CalledProcessError(3, ["python", "-m", "wbg_portfolio.prepare.paragraphs"])
     assert run.walk(_this(tmp_path), [Stage("one", broken, paid=False)]) == 1
     assert "wbg_portfolio.prepare.paragraphs stopped with status 3" in capsys.readouterr().out
+
+
+def test_a_stage_that_stops_with_an_exit_is_logged_and_named_before_the_exit_goes_on(tmp_path, capsys):
+    def capped(this):
+        raise SystemExit("spend cap reached")
+    ran = []
+    with pytest.raises(SystemExit, match="spend cap reached"):
+        run.walk(_this(tmp_path, dry_run=False), [_stage("one", ran), Stage("two", capped, paid=False)])
+    assert "run: two failed; stopped. Run again to resume." in capsys.readouterr().out
+    (row,) = _logged(tmp_path)
+    assert row["ended_early"] is True and list(row["seconds"]) == ["one", "two"]

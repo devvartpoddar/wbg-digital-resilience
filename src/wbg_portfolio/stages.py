@@ -2,13 +2,16 @@
 (run.py, Run) and returns whether it finished."""
 import os
 
-from wbg_portfolio import stage_processes
+from wbg_portfolio import commands, stage_processes
 from wbg_portfolio.corpus_update import bring_up_to_date
 from wbg_portfolio.decide import funnel, second_look
 from wbg_portfolio.decide import links
 from wbg_portfolio.decide import types
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.publish import tables
+from wbg_portfolio.shared import control_panel
+
+# What is put in front of each sentence before it is embedded (search/embed.py --context).
+EMBED_CONTEXT = control_panel.require("embed.context")
 
 
 def fetch(this):
@@ -25,7 +28,7 @@ def prepare(this):
 
 
 def embed(this):
-    stage_processes.run_file("search/embed.py", *this.dry_flag, "--context", "none", data=this.data)
+    stage_processes.run_file("search/embed.py", *this.dry_flag, "--context", EMBED_CONTEXT, data=this.data)
     return True
 
 
@@ -87,18 +90,10 @@ def publish(this):
         print("  postgres: not written: a run over named projects would replace the "
               "cohort's rows (set WBG_PUBLISH_SCOPED=1 for a scratch database)")
     else:
-        tables.publish(this.conn, this.data, corpus=this.corpus)
+        commands.publish(this.data, conn=this.conn, corpus=this.corpus)
     return True
-
-
 
 
 def defects(this):
-    count_defects(this.data)
+    commands.count_defects(this.data)
     return True
-
-
-def count_defects(data):
-    """The known defects in the cleaned text and the procurement tables (./wbg_portfolio defects
-    too); the report is in data/reports/, so only its last lines are shown."""
-    stage_processes.run_file("prepare/defects.py", data=data, tail=2)
