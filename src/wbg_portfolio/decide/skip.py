@@ -38,13 +38,14 @@ def fit(positives, s=None):
     return round(gate, 6), round(lost, 6), len(positives)
 
 
-def loss_bound(lost, weights, conf=0.95):
+def loss_bound(lost, weights, conf=None):
     """How much of the graded yes the gate could lose, at most, given what
     the grades show: the one-sided Clopper-Pearson upper bound on the share
     lost, on the effective sample size of the yes (Kish). With n yes and
     none lost it is about 3/n (the rule of three), so 30 yes bound the loss
     at about 10 per cent and 300 at 1: a fitted gate meets skip.max_loss on
     the grades, and the bound says how far the grades can vouch for that."""
+    conf = float(control_panel.require("skip.loss_confidence")) if conf is None else conf
     s, s2 = sum(weights), sum(w * w for w in weights)
     n = round(s * s / s2) if s2 else 0
     if not n:

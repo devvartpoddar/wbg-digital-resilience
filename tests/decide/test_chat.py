@@ -100,8 +100,7 @@ def test_the_reasoning_setting_decides(pg, fake_chat, monkeypatch):
 
 
 def test_the_estimate_is_an_upper_bound_at_the_token_cap():
-    q = Q.chat_question("Grade it.", "grade", maximum=3)
-    assert chat.estimate("x" * 400, q) >= 1000 * 0.5 / 1e6
+    assert chat.estimate("x" * 400) >= 1000 * 0.5 / 1e6
 
 
 def test_what_is_asked_is_stored_under_the_chat_model_and_a_rerun_asks_nothing(pg, fake_chat):
@@ -231,7 +230,7 @@ B = {"low": 0.5, "context": 0.6, "second_grade": 2}
 @pytest.fixture(autouse=True)
 def _band_of_these_tests(monkeypatch):
     """These tests are written for a band.context of 0.6; the control panel's value is a setting of
-    the live run and moves (0.8 since 1 December 2026)."""
+    the live run and moves."""
     live = control_panel.settings
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.context": 0.6})
 
@@ -471,7 +470,7 @@ def test_a_run_of_some_measures_keeps_the_rows_of_the_other_measures_sentences(
     assert kept == (2 if step == "digital" else 1)
     items = {r[2] for r in scores.scores(pg, kind)}
     assert other in items and len(items) == kept + 1
-    # a run over every measure replaces the whole kind, as before
+    # a run over every measure replaces the whole kind
     run(pg, corpus, c, ["cra"], every=["cra"], api_key="k", **QUIET)
     assert other not in {r[2] for r in scores.scores(pg, kind)}
 
@@ -497,7 +496,7 @@ def test_a_response_without_a_cost_is_priced_from_its_tokens_or_the_estimate(pg,
     assert abs(st["cost_usd"] - (0.10 + 2 * 0.50)) < 1e-9
     seen["usage"] = {}                                                                   # no usage at all
     got, st = chat.ask(pg, [("b", {"sentence": "two"}, q)], stage="t", api_key="k", workers=1, log=lambda *_: None)
-    assert st["cost_usd"] > 0 and abs(st["cost_usd"] - chat.estimate(chat.prompt({"sentence": "two"}, q), q)) < 1e-12
+    assert st["cost_usd"] > 0 and abs(st["cost_usd"] - chat.estimate(chat.prompt({"sentence": "two"}, q))) < 1e-12
     seen["usage"] = {"cost": 0.25}                                                       # a reported cost wins
     got, st = chat.ask(pg, [("c", {"sentence": "three"}, q)], stage="t", api_key="k", workers=1, log=lambda *_: None)
     assert st["cost_usd"] == 0.25

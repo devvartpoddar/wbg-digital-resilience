@@ -197,7 +197,7 @@ def test_a_second_all_zero_answer_is_refused_skipped_and_never_paid_for_again(pg
 
 def test_a_stored_all_zero_answer_gets_one_re_ask_then_is_refused(pg, monkeypatch):
     (item, state, qs), = items(1)
-    ask._store(pg, "m", [(Q.sha(state), Q.sha(qs["cra"]), {"type": "score", "probabilities": ZERO},
+    ask.store_answers(pg, "m", [(Q.sha(state), Q.sha(qs["cra"]), {"type": "score", "probabilities": ZERO},
                           "m", 0.01, "c", None)], {Q.sha(state): state}, {Q.sha(qs["cra"]): qs["cra"]})
     sent = _replies(monkeypatch, ZERO)
     got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
@@ -210,7 +210,7 @@ def test_a_stored_all_zero_answer_is_asked_again_and_replaced_keeping_both_costs
     from wbg_portfolio.shared import openrouter
     (item, state, qs), = items(1)
     zero = {"type": "score", "probabilities": {"0": 0, "1": 0, "2": 0, "3": 0}}
-    ask._store(pg, "m", [(Q.sha(state), Q.sha(qs["cra"]), zero, "m", 0.01, "c", None)],
+    ask.store_answers(pg, "m", [(Q.sha(state), Q.sha(qs["cra"]), zero, "m", 0.01, "c", None)],
                {Q.sha(state): state}, {Q.sha(qs["cra"]): qs["cra"]})
     monkeypatch.setattr(openrouter, "post", lambda path, b, key, **kw: {
         "model": "m", "usage": {"cost": 0.02},
@@ -244,3 +244,35 @@ def test_each_request_is_held_against_the_cap_before_it_is_sent(pg, monkeypatch)
                          label_set="", api_key="k", workers=4, log=lambda *_: None, estimates=[0.1] * 4)
     assert len(sent) == 1
     assert float(db.one(pg, f"SELECT sum(cost_usd) FROM {db.STORE}.spend")[0]) == pytest.approx(0.1)
+
+
+def test_a_job_that_failed_unpaid_when_the_run_stops_is_not_booked_as_a_call(pg, monkeypatch):
+    import time
+    from wbg_portfolio.shared import http
+    monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01")
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", "10")
+
+    def one(i):
+        if i == 0:
+            raise http.Refused("HTTP 401", status=401)
+        time.sleep(0.3)
+        if i == 1:
+            raise http.Transport("no answer")
+        return 0.05
+    stats = {"estimate_usd": 0.0, "failures": []}
+    with pytest.raises(http.Refused):
+        ask.run_requests(pg, "m", [(i,) for i in range(3)], one, stats, stage="t", label_set="", api_key="k",
+                         workers=3, log=lambda *_: None, estimates=[0.0] * 3)
+    assert db.one(pg, f"SELECT calls, cost_usd FROM {db.STORE}.spend")[0] == 1     # the paid job only
+
+
+def test_an_all_zero_answer_is_not_asked_again_when_the_re_ask_would_pass_the_cap(pg, monkeypatch):
+    from wbg_portfolio.shared.spend import CapReached
+    _, dry = ask.ask(pg, "m", items(1), stage="t", dry_run=True, batch=0)
+    monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01")
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", str(dry["estimate_usd"] * 1.5))      # room for one request, not two
+    sent = _replies(monkeypatch, ZERO, YES)
+    with pytest.raises(CapReached):
+        ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, workers=1, log=lambda *_: None)
+    assert len(sent) == 1
+    assert float(db.one(pg, f"SELECT cost_usd FROM {db.STORE}.spend")[0]) == pytest.approx(0.01)

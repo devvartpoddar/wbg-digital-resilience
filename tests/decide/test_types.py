@@ -10,7 +10,7 @@ import pytest
 import os
 
 from wbg_portfolio.shared import http
-from wbg_portfolio.decide import kept
+from wbg_portfolio.decide import chat, kept
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import asset_map
@@ -18,7 +18,6 @@ from wbg_portfolio.publish import tables
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.spend import CapReached
-from wbg_portfolio.decide import chat
 
 from fixtures import QUIET, first_pass, looks
 
@@ -233,13 +232,13 @@ def test_generate_is_asked_through_the_chat_asker_and_reads_an_answer_stored_bef
     from wbg_portfolio.decide import questions as Q
     mdl = chat.model()
     state, q = {"prompt": "Propose types."}, {"type": "generate", "model": mdl}
-    ask._store(pg, mdl, [(Q.sha(state), Q.sha(q), {"type": "generate", "text": "stored before"}, "m", 0.0, "c", None)],
+    ask.store_answers(pg, mdl, [(Q.sha(state), Q.sha(q), {"type": "generate", "text": "stored before"}, "m", 0.0, "c", None)],
                {Q.sha(state): state}, {Q.sha(q): q})
-    assert types.generate(pg, "Propose types.", "k", False) == "stored before" and not fake_chat.calls
+    assert chat.generate(pg, "Propose types.", "k", False) == "stored before" and not fake_chat.calls
     # a new prompt is asked once, with its own request size, and an empty reply is asked again
     replies = iter(["", "the proposal"])
     fake_chat.reply = lambda p: next(replies)
-    assert types.generate(pg, "Propose other types.", "k", False) == "the proposal"
+    assert chat.generate(pg, "Propose other types.", "k", False) == "the proposal"
     assert len(fake_chat.calls) == 2 and fake_chat.calls[0]["max_tokens"] == chat.GENERATE_REQUEST["max_tokens"]
     assert fake_chat.calls[0]["messages"][-1]["content"] == "Propose other types."
-    assert types.generate(pg, "Propose other types.", "k", False) == "the proposal" and len(fake_chat.calls) == 2
+    assert chat.generate(pg, "Propose other types.", "k", False) == "the proposal" and len(fake_chat.calls) == 2

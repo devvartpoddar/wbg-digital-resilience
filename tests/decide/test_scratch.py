@@ -62,11 +62,11 @@ def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, 
 
 
 def test_expand_parses_the_generative_answer_and_drops_a_bad_pattern(pg, monkeypatch):
-    from wbg_portfolio.decide import types
+    from wbg_portfolio.decide import chat
     answer = {"name": "E-waste management", "definition": "Collection, recycling or safe disposal of ICT equipment.",
               "phrases": ["The project will finance e-waste collection.", "  Recycling of obsolete ICT equipment  "],
               "patterns": [r"\be-?waste\b", "(unbalanced"]}
-    monkeypatch.setattr(types, "generate", lambda conn, prompt, key, dry, **kw: "Here you go:\n" + json.dumps(answer))
+    monkeypatch.setattr(chat, "generate", lambda conn, prompt, key, dry, **kw: "Here you go:\n" + json.dumps(answer))
     said = []
     got = scratch.expand(pg, "e-waste", "k", log=said.append)
     assert got["name"] == "E-waste management" and got["patterns"] == [r"\be-?waste\b"]

@@ -140,3 +140,8 @@ spend.measured_min_calls,20,"embed, search, classify, measure, link, check: src/
 progress.seconds,60,all long stages: src/wbg_portfolio/shared/long_steps.py,Seconds between the "n of total" lines a long step says while items finish.
 sensitivity.docs,10,"no stage (./wbg_portfolio sensitivity): src/wbg_portfolio/cli.py",How many documents ./wbg_portfolio sensitivity samples when --docs is not given.
 evaluation.person_export_items,100,"no stage (the evaluation, ./wbg_portfolio check grade): src/wbg_portfolio/cli.py",How many measure items --export-for-person writes for a person to grade when no count is given.
+ask.refusals_before_stop,3,"classify, measure, link: src/wbg_portfolio/decide/ask.py","Refusals about one item that a run skips, while no request has been answered yet, before it stops with the refusal: with no answer from the model, the key or the model may be at fault."
+types.propose_max_types,8,measure: src/wbg_portfolio/decide/types.py,Most types a proposal for a measure with no list may name (the number is said in the prompt).
+types.gap_max_types,5,measure: src/wbg_portfolio/decide/types.py,Most OTH types one gap proposal may name (the number is said in the prompt).
+skip.loss_confidence,0.95,"classify, measure: src/wbg_portfolio/decide/skip.py",Confidence of the upper bound on the share of the graded yes a fitted gate may lose (one-sided).
+try.summary_top,12,try: src/wbg_portfolio/decide/scratch.py,Projects and sentences a scratch measure's first-pass summary lists.

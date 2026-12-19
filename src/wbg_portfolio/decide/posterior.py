@@ -130,6 +130,7 @@ def _rows(graded, scores, vectors, groups):
         u, y = g[0], int(g[1])
         if u not in scores or u not in vectors:
             continue
+        # a graded row given without a design weight counts once (the form is documented above)
         w = float(g[2]) if len(g) > 2 and g[2] not in ("", None) else 1.0
         p = _projects(g[3]) if len(g) > 3 else _projects((groups or {}).get(u))
         out.append((u, y, w, p))
@@ -142,7 +143,7 @@ def _design(rows, scores, vectors, s):
     row counts once in the fit; the reports keep the full weights). Each
     graded sentence's similarities leave itself out."""
     y = numpy.array([r[1] for r in rows], dtype="float64")
-    w = numpy.array([r[2] for r in rows], dtype="float64") ** s.get("fit_weight_power", 0.0)
+    w = numpy.array([r[2] for r in rows], dtype="float64") ** s["fit_weight_power"]
     gr = _Graded(numpy.array([_unit(vectors[r[0]]) for r in rows]), y, w)
     X = numpy.array([[_logit(scores[u])] + gr.features(
         gr.S[i], gr.drop(gr.S[i], s["near_copy"], i), s["sharpness"], s["centroid"])
@@ -293,6 +294,7 @@ class Layer:
         rows = [g for g in spec["graded"] if vector_of(g[0]) is not None]
         self.ids = {g[0]: i for i, g in enumerate(rows)}
         y = numpy.array([g[1] for g in rows], dtype="float64")
+        # a stored spec whose graded rows carry no weight counts each once
         w = numpy.array([float(g[2]) if len(g) > 2 else 1.0 for g in rows], dtype="float64")
         G = numpy.array([_unit(vector_of(g[0])) for g in rows]) if rows else numpy.zeros((0, 1))
         self.graded = _Graded(G, y, w)
@@ -300,6 +302,7 @@ class Layer:
         self.vector_of = vector_of
         st = spec["settings"]
         self.sharp, self.cent = st["sharpness"], st["centroid"]
+        # a spec fitted before near_copy was a setting does not hold it: it was fitted with "off"
         self.near = _near(st.get("near_copy", "off"))
         self.mu, self.sd, self.b = (numpy.array(spec[k]) for k in ("mu", "sd", "coef"))
 

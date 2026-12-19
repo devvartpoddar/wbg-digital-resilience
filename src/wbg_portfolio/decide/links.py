@@ -237,8 +237,9 @@ def package_assets(conn, data, corpus, *, model=Q.MODEL, api_key="", dry_run=Fal
     """Package to asset, first pass: every package x its best link.asset_top
     assets by cosine, asked of the decision model. Writes kind 'package_asset'
     (label_set assets, label the asset, item the package); with projects, only
-    those projects' packages are replaced. Returns (packages, {package: assets
-    at link.asset_yes}), or None on a dry run, a failed request or no package."""
+    those projects' packages are replaced. Returns the packages, or None on a dry run, a failed
+    request or no package. Which assets a package has is decided once, at read time, by
+    package_asset_sets (the layer's score, then the chat model's second look)."""
     packages = load_packages(data, projects)
     if not packages:
         log("link: no package in scope")
@@ -267,16 +268,13 @@ def package_assets(conn, data, corpus, *, model=Q.MODEL, api_key="", dry_run=Fal
     if got is None:
         return None
     by_pkg = {p["package_id"]: p for p in packages}
-    rows, has = [], defaultdict(set)
-    yes = float(control_panel.require("link.asset_yes"))
+    rows = []
     for pid, g in got.items():
         for a, cos, rank in cands[pid]:
             rows.append(scores.row("package_asset", Q.ASSETS, a, pid, Q.package_state(by_pkg[pid]), aq[a], g[a],
                              route="cosine", cosine=cos, rank=rank, score=Q.score(g[a])))
-            if Q.score(g[a]) >= yes:
-                has[pid].add(a)
     scores.write_scoped(conn, "package_asset", Q.ASSETS, rows, by_pkg if projects else None)
-    return packages, has
+    return packages
 
 
 # ---------------------------------------------------------------- strong links

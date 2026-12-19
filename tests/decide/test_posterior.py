@@ -138,3 +138,18 @@ def test_pooled_labels_share_slopes_and_keep_their_own_intercepts():
     oof = posterior.out_of_fold_all({"A": ([(u, y, 1.0, f"P{i % 7}") for i, (u, y) in enumerate(a)],
                                            sa, va, "qa")}, dict(S, pool=True))
     assert len(oof["A"]) == len(a)
+
+
+def test_a_fit_without_the_weight_power_setting_stops():
+    import pytest
+    graded, scores, vecs = _graded()
+    rows = posterior._rows(graded, scores, vecs, None)
+    with pytest.raises(KeyError, match="fit_weight_power"):
+        posterior._design(rows, scores, vecs, S)
+
+
+def test_a_spec_fitted_before_near_copy_was_a_setting_is_still_read():
+    graded, scores, vecs = _graded()
+    spec = posterior.fit(graded, scores, vecs, "q1", "cra", S)
+    del spec["settings"]["near_copy"]
+    assert posterior.Layer(spec, vecs.get).near == 2.0

@@ -1,6 +1,15 @@
 """What makes a sentence kept: the measure's band rule (a first-pass score, then two second looks
 in the band) and the digital question (docs/method/decisions.md, docs/method/measures.md). Nothing here
-asks a model; a moved threshold is a publish."""
+asks a model; a moved threshold is a publish.
+
+Two words, two rules. In this file "committed" is the band rule alone (published as
+`measure_findings.measure_rule`, `passes_measure_rule`); "kept" is the band rule and digital
+(`committed_digital_units`; published as `committed` and `is_committed`: the published name holds the
+wider rule, and is not renamed because the tables, views and documents read it).
+
+A score that is missing is read by what it means, not by one value: a digital score missing is
+"not asked yet" (never digital, but a pair in the band is still waiting for it), a second look
+missing is "waiting", and a cosine missing (a score stored without one) is 0."""
 from wbg_portfolio.decide import scores
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared import control_panel
@@ -34,7 +43,8 @@ def check_asked(prefix, ask_low, low, ask_high, keep):
 
 
 def band_rule(post, ctx, second, b):
-    """(committed, waiting) for a sentence x measure pair under the band rule.
+    """(committed, waiting) for a sentence x measure pair under the band rule alone (digital is
+    applied after it: committed_digital_units).
     Below band.low the pair is not committed. With either second look missing
     (the context score or the chat grade) it is not committed and is waiting.
     Otherwise it is committed when the mean of the first score and the context
@@ -59,8 +69,8 @@ def look_scores(conn, kind, name):
 
 def measure_units(conn, corpus, name):
     """{unit_id: row} of a measure's scored units with posterior, committed and
-    asked. committed is the band rule (band_rule): the sentences the later
-    stages ask about are the committed ones. A row also says its first
+    asked. committed is the band rule alone (band_rule); the later stages ask about the committed
+    sentences that are also digital (committed_digital_units). A row also says its first
     score (score_first), the two looks (score_context, second_grade, None when
     not asked) and waiting (in the band, a look missing)."""
     qs, _ = Q.graded_questions(name)
@@ -81,6 +91,8 @@ def measure_units(conn, corpus, name):
         row["committed"], row["waiting"] = band_rule(
             post, row["score_context"], row["second_grade"], b)
         row["asked"] = asked_band(post, b)
+        # no digital score yet reads as high enough to be asked, so the pair stays waiting until it is
+        # asked; is_digital(None) is false, the same fact seen from the other side
         if row["waiting"] and dig.get(uid, 1.0) < dig_low:
             row["waiting"] = False                  # not digital, so never asked its second looks: not waiting
         out[uid] = row

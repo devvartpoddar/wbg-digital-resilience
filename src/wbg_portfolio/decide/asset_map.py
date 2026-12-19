@@ -67,7 +67,7 @@ def asset_ask_high():
 def asset_second_looks(conn):
     """{unit_id: [asset_id]} the chat model's second look named (kind
     asset_second), only assets the asset file still has; a sentence it named
-    none for is absent. (An answer stored before 2026-11-21 named "asset/type";
+    none for is absent. (A stored answer may name "asset/type";
     only the asset is read.)"""
     known = {a["id"] for a in labels.load_set(Q.ASSETS) if a["active"] == "true"}
     out = {}

@@ -36,3 +36,11 @@ def test_the_graders_mark_uses_the_same_window():
     p = "x" * 6000 + " The sentence. " + "y" * 100
     out = sample.mark(p, "The sentence.")
     assert ">>> The sentence. <<<" in out and len(out) <= sample.PARAGRAPH_CHARS + 8
+
+
+def test_a_missing_vector_file_stops_the_corpus_unless_vectors_are_not_wanted(corpus):
+    import os
+    os.remove(os.path.join(corpus, "embeddings", "sentence_emb.npy"))
+    with pytest.raises(SystemExit, match="sentence_emb.npy is missing"):
+        Corpus(corpus)
+    assert Corpus(corpus, vectors=False).matrix is None

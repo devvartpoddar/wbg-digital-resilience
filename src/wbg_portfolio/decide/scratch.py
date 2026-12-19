@@ -19,11 +19,11 @@ summary() prints a first-pass tally of what was found (not the published rule).
 Graduation is a person's act: copy the three files into analysis/labels/ (a
 pull request) and run ./wbg_portfolio add <slug>; the stored answers are reused.
 """
-import csv
 import json
 import os
 import re
 
+from wbg_portfolio.shared import control_panel, files
 from wbg_portfolio.shared import openrouter
 from wbg_portfolio.shared import http
 from wbg_portfolio.shared.spend import close_window, open_window
@@ -58,8 +58,8 @@ def expand(conn, ask, api_key, dry_run=False, log=print):
     """{name, definition, phrases, patterns} from one generative call, stored
     like any answer (the same ask gives the same files). A pattern that does not
     compile is left out, and the log says which."""
-    from wbg_portfolio.decide import types
-    text = types.generate(conn, EXPAND_PROMPT.format(ask=ask), api_key, dry_run, stage="try:expand")
+    from wbg_portfolio.decide import chat
+    text = chat.generate(conn, EXPAND_PROMPT.format(ask=ask), api_key, dry_run, stage="try:expand")
     if text is None:
         return None
     m = re.search(r"\{.*\}", text, re.S)
@@ -86,10 +86,7 @@ def write_files(data, slug, name, definition, phrases, patterns):
     os.makedirs(d, exist_ok=True)
 
     def put(path, cols, rows):
-        with open(path, "w", newline="", encoding="utf-8") as fh:
-            w = csv.writer(fh)
-            w.writerow(cols)
-            w.writerows(rows)
+        files.write_csv(path, cols, [dict(zip(cols, r)) for r in rows])
     put(os.path.join(d, f"{slug}.csv"), ["measure_id", "measure_name", "definition", "theme", "active", "version"],
         [[slug, name, definition, "scratch", "true", "1"]])
     put(os.path.join(d, f"{slug}_queries.csv"), ["measure_id", "query_id", "query", "active"],
@@ -104,7 +101,6 @@ def write_files(data, slug, name, definition, phrases, patterns):
 
 
 def record(conn, slug, name, definition, phrases, patterns, asked_by, note=""):
-    from wbg_portfolio.shared import control_panel
     db.scores_table(conn)
     conn.execute(f"""INSERT INTO {db.SCHEMA}.scratch_sets
         (label_set, label_name, definition, phrases, patterns, asked_by, written_at, floor, note)
@@ -125,10 +121,11 @@ def listing(conn):
         FROM {db.SCHEMA}.scratch_sets s ORDER BY s.written_at DESC""")
 
 
-def summary(conn, corpus, slug, floor, top=12):
+def summary(conn, corpus, slug, floor, top=None):
     """Lines: a first-pass tally only (the sentences whose first score alone reaches floor.default, by
     project, then the strongest), said so in its first line: not the published rule, which also needs
     the second looks and the digital question. Only scores of the set's current question are read."""
+    top = int(control_panel.require("try.summary_top")) if top is None else top
     qshas = {lid: Q.sha(q) for lid, q in Q.graded_questions(slug)[0].items()}
     rows = [(u, s, r) for u, s, r, lid, qs in db.rows(
         conn, f"SELECT item_id, score, route, label_id, question_sha FROM {db.SCHEMA}.scores "
@@ -201,7 +198,6 @@ def _run(args, data, conn):
             raise SystemExit(f"try: {slug} is a real label set; scratch names must differ")
         write_files(data, slug, name, definition, phrases, patterns)
         record(conn, slug, name, definition, phrases, patterns, os.environ.get("USER", ""), args.note or "")
-    from wbg_portfolio.shared import control_panel
     fl = float(control_panel.require("floor.default"))
     if score.search(slug, data, api_key=key, dry_run=args.dry_run, log=print) is None and not args.dry_run:
         return 1

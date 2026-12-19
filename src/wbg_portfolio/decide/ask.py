@@ -23,6 +23,7 @@ state, so which items share a request depends on the items alone and not on
 the order runs were made in (issue #80).
 """
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
@@ -41,6 +42,7 @@ BATCH = int(control_panel.require("ask.batch_items"))
 BATCH_MAX_CHARS = int(control_panel.require("ask.batch_max_chars"))
 MAX_REQUEST_CHARS = int(control_panel.require("ask.max_request_chars"))
 WORKERS = int(control_panel.require("ask.workers"))
+REFUSALS_BEFORE_STOP = int(control_panel.require("ask.refusals_before_stop"))
 REFUSED = []                    # (stage, item, qid) the provider refused and the run skipped, this process
 HOW = ("Items i01, i02, ... are each one record. Field 'q <id>' states a question in full. "
        "Each short question '<id> on i..' asks question <id> about that item alone, reading "
@@ -77,13 +79,15 @@ def record_refused(conn, model, entries, states, qs, reason=""):
         for s_sha, q_sha in entries:
             conn.execute(f"INSERT INTO {db.STORE}.refused (model, state_sha, question_sha, reason) "
                          f"VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", (model, s_sha, q_sha, reason[:300]))
-        _insert_context(conn, states, qs)
+        insert_context(conn, states, qs)
     conn.commit()
 
 
 def _legacy(data, model, state, question, aliases):
     """An answer from the old file store, under this model or an alias that
-    the same snapshot served; None without one."""
+    the same snapshot served; None without one. Kept: the box still holds data/classify/answers
+    (docs/method/storage.md: nothing is deleted, answers are copied in as they are needed), and an
+    answer not copied yet would be paid for again."""
     for m in (model, *aliases):
         slug = m.replace("/", "__").replace(":", "_")
         k = Q.sha({"model": m, "state": state, "question": question})
@@ -98,7 +102,7 @@ def _legacy(data, model, state, question, aliases):
     return None
 
 
-def _insert_context(conn, states, qs):
+def insert_context(conn, states, qs):
     """The states and questions an answer is about, once each."""
     for s_sha, state in states.items():
         conn.execute(f"INSERT INTO {db.STORE}.states (sha, state) VALUES (%s, %s) ON CONFLICT DO NOTHING",
@@ -115,7 +119,7 @@ REPLACE_EMPTY = ("ON CONFLICT (model, state_sha, question_sha) DO UPDATE SET ans
                  "FROM jsonb_each_text(a.answer -> 'probabilities') AS p(k, v)) = 0")
 
 
-def _store(conn, model, rows, states, qs, replace_empty=False):
+def store_answers(conn, model, rows, states, qs, replace_empty=False):
     """Write answers (and the states and questions they are about) once, and commit them at
     once: an answer is paid for, so a crash, a kill or the spend cap right after it loses nothing.
     replace_empty: a score answer replaces a stored one with all its probabilities zero."""
@@ -127,8 +131,21 @@ def _store(conn, model, rows, states, qs, replace_empty=False):
                          f"{conflict}",
                          (model, s_sha, q_sha, json.dumps(answer, ensure_ascii=False), served, cost,
                           call, at))
-        _insert_context(conn, states, qs)
+        insert_context(conn, states, qs)
     conn.commit()
+
+
+_JOB = threading.local()       # the job a worker thread is running: how it holds a request beyond its first
+
+
+def hold_again(estimate):
+    """Before a request a job makes beyond the one run_requests held for it (an all-zero answer asked
+    again, a refused batch sent one state at a time, an empty chat reply asked again): held against the
+    cap like the first, until the job ends. CapReached when it would pass the cap. Nothing outside
+    run_requests."""
+    more = getattr(_JOB, "more", None)
+    if more is not None:
+        more(estimate)
 
 
 def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, workers, log, tail=lambda: "",
@@ -144,7 +161,7 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
     A refusal (http.Refused) stops the run when it is about the whole request (a bad key, no credit, or
     a refusal that does not say which item it is about). A refusal about one item (exc.items) is
     recorded in stats["refused"] and skipped, but only when the run has had at least one answer from
-    the model, which shows the key and the model work; with none (three such refusals so far, or the
+    the model, which shows the key and the model work; with none (ask.refusals_before_stop such refusals so far, or the
     end of the run) the run stops with the refusal."""
     if not api_key:
         raise SystemExit(f"{stage}: no credential: set ${openrouter.KEY_VAR}")
@@ -159,7 +176,15 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
         def sent(i, job):
             spend.hold(estimates[i])
             held[i] = estimates[i]
-            return one(*job)
+
+            def more(estimate):
+                spend.hold(estimate)
+                held[i] += estimate
+            _JOB.more = more
+            try:
+                return one(*job)
+            finally:
+                _JOB.more = None
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [pool.submit(sent, i, job) for i, job in enumerate(jobs)]
             index = {f: i for i, f in enumerate(futures)}
@@ -173,8 +198,12 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                     if g in counted or g.cancelled() or not g.done():
                         continue
                     counted.add(g)
-                    spend.add(g.result() if g.exception() is None else getattr(g.exception(), "paid", 0.0),
-                              check=False, release=held.pop(index[g], 0.0))
+                    release = held.pop(index[g], 0.0)
+                    paid = g.result() if g.exception() is None else getattr(g.exception(), "paid", 0.0)
+                    if g.exception() is not None and not paid:
+                        spend.release(release)          # failed unpaid: no call to book
+                    else:
+                        spend.add(paid, check=False, release=release)
             skipped = []
             for n, f in enumerate(as_completed(futures), 1):
                 counted.add(f)
@@ -194,7 +223,7 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                         skipped.append(exc)
                         stats.setdefault("refused", []).extend(exc.items)
                         log(f"  refused, skipped: {str(exc)[:200]}")
-                    if exc.fatal or (spend.calls == 0 and len(skipped) >= 3):
+                    if exc.fatal or (spend.calls == 0 and len(skipped) >= REFUSALS_BEFORE_STOP):
                         stop()
                         raise
                 except CapReached:
@@ -375,10 +404,12 @@ def ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, w
     return out, stats
 
 
-def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, workers=WORKERS,
-         log=print, data=None, aliases=Q.ALIASES, batch=None):
-    """ask for one chunk of items."""
-    batch = BATCH if batch is None else batch
+def _read_store(conn, model, items, data, aliases):
+    """What the store already holds for one chunk of items: (keyed, have, missing, imported, prior,
+    zero_before). keyed (item, state, state sha, {qid: (question, question sha)}); have the stored
+    complete answers (those an old file store held are copied into the store here); missing
+    {state sha: (state, {qid: question})} still to ask; prior (state sha, qid) the provider refused in
+    an earlier run; zero_before (state sha, question sha) stored all-zero by an earlier run."""
     keyed = []                                  # (item, state, s_sha, {qid: (q, q_sha)})
     qsha = {}
     for item, state, qs in items:
@@ -389,8 +420,8 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
     missing, imported = {}, []                  # missing: {s_sha: (state, {qid: question})}, once per state
     known = refused_stored(conn, model, sorted({(s, q_sha) for _, _, s, qs in keyed for q, q_sha in qs.values()
                                                 if not complete(have.get((s, q_sha)), q)}))
-    prior = set()                               # (s_sha, qid) the provider refused in an earlier run
-    zero_before = set()                         # (s_sha, q_sha) stored all-zero by an earlier run: one re-ask left
+    prior = set()
+    zero_before = set()                         # one re-ask left
     for item, state, s_sha, qs in keyed:
         for qid, (q, q_sha) in qs.items():
             if (s_sha, q_sha) in have:
@@ -409,8 +440,13 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                 continue
             missing.setdefault(s_sha, (state, {}))[1][qid] = q
     if imported:
-        _store(conn, model, imported, {s: st for _, st, s, _ in keyed},
+        store_answers(conn, model, imported, {s: st for _, st, s, _ in keyed},
                {q_sha: q for _, _, _, qs in keyed for q, q_sha in qs.values()})
+    return keyed, have, missing, imported, prior, zero_before
+
+
+def _requests(model, missing, batch):
+    """[(request body, [(state sha, question, qid, batch qid)])] for the states still to ask."""
     # batches: states sharing a question set, ordered by the hash of the state. Two items with the
     # same state and question are one question (the answer is read back by key).
     groups = {}
@@ -420,6 +456,38 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
     for _, members in sorted(groups.items()):
         for b, plan in batches(model, [(st, qs) for _, st, qs in members], batch):
             todo.append((b, [(members[i][0], members[i][2][qid], qid, bq) for i, qid, bq in plan]))
+    return todo
+
+
+def _answers(keyed, have, stats, prior, zeroed, stage):
+    """The answers of every item that has all its questions answered, and the refused (item, qid)
+    pairs set in stats["refused"]."""
+    stats["refused"] = sorted(set(stats["refused"]) | prior | set(zeroed))
+    by_state = {}
+    for item, _, s_sha, qs in keyed:
+        for qid in qs:
+            by_state.setdefault((s_sha, qid), []).append(item)
+    stats["refused"] = sorted({(item, qid) for k in stats["refused"] for item in by_state.get(k, ())},
+                              key=str)
+    REFUSED.extend((stage, item, qid) for item, qid in stats["refused"])
+    out = {}
+    for item, state, s_sha, qs in keyed:
+        got = {qid: have.get((s_sha, q_sha)) for qid, (q, q_sha) in qs.items()}
+        if all(v is not None for v in got.values()):
+            out[item] = got
+    return out, stats
+
+
+
+
+# Exception to the 100-line rule for the closures below: send, one and send_each share the store, the lock and the
+# stats, and together set the order of paid requests; the planning and the reading of the store are _read_store and _requests.
+def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, workers=WORKERS,
+         log=print, data=None, aliases=Q.ALIASES, batch=None):
+    """ask for one chunk of items."""
+    batch = BATCH if batch is None else batch
+    keyed, have, missing, imported, prior, zero_before = _read_store(conn, model, items, data, aliases)
+    todo = _requests(model, missing, batch)
     chars = sum(_size(b) for b, _ in todo)
     estimates = [request_estimate(b) for b, _ in todo]
     stats = {"stored": len(have), "imported": len(imported), "to_ask": len(todo), "chars": chars,
@@ -429,11 +497,14 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
     if todo and not dry_run:
         lock = Lock()
 
-        def send(b, plan, again=False):
+        def send(b, plan, again=False, extra=False):
             """One request. Its complete answers are stored and committed at once (and its cost counts
             once) whatever the rest of the response holds; an incomplete answer is a failure of that
             question alone, asked again next run. An all-zero answer is asked again once, at once (the
-            model is pinned, so a later run would get the same); a second one is recorded as refused."""
+            model is pinned, so a later run would get the same); a second one is recorded as refused.
+            extra: a request beyond the one the job was held for, so held against the cap first."""
+            if extra:
+                hold_again(request_estimate(b))
             response = openrouter.post("/alpha/decisions", b, api_key, timeout=control_panel.require("first.timeout_seconds"))
             answers, bad = split(response, b)
             zeros = [p for p in plan if p[3] in bad and all_zero((response.get("answers") or {}).get(p[3]), p[1])]
@@ -454,7 +525,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                     qs_[q_sha] = q
             with lock:
                 if rows:
-                    _store(conn, model, rows, states, qs_, replace_empty=True)
+                    store_answers(conn, model, rows, states, qs_, replace_empty=True)
                     for s_sha, q_sha, a, *_ in rows:
                         have[(s_sha, q_sha)] = dict(a, served=served)
                 if bad:
@@ -470,7 +541,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                     mine = [p for p in once if p[0] == s_sha]
                     for sb in single(model, missing[s_sha][0], {p[2]: p[1] for p in mine}):
                         cost += send(sb, [(sk, q, qid, qid) for sk, q, qid, _ in mine if qid in sb["questions"]],
-                                     again=True)
+                                     again=True, extra=True)
             except BaseException as e:
                 e.paid = getattr(e, "paid", 0.0) + cost     # the first request is paid: run_requests records it
                 raise
@@ -499,7 +570,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                     for sb in single(model, missing[s_sha][0], {p[2]: p[1] for p in mine}):
                         sub = [(sk, q, qid, qid) for sk, q, qid, _ in mine if qid in sb["questions"]]
                         try:
-                            cost += send(sb, sub)
+                            cost += send(sb, sub, extra=True)
                             taken += 1
                         except http.Refused as e:
                             if e.hard:
@@ -527,20 +598,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                            {s: missing[s][0] for s, _ in skipped_now},
                            {Q.sha(missing[s][1][qid]): missing[s][1][qid] for s, qid in skipped_now},
                            "refused alone by the provider")
-    stats["refused"] = sorted(set(stats["refused"]) | prior | set(zeroed))
-    by_state = {}
-    for item, _, s_sha, qs in keyed:
-        for qid in qs:
-            by_state.setdefault((s_sha, qid), []).append(item)
-    stats["refused"] = sorted({(item, qid) for k in stats["refused"] for item in by_state.get(k, ())},
-                              key=str)
-    REFUSED.extend((stage, item, qid) for item, qid in stats["refused"])
-    out = {}
-    for item, state, s_sha, qs in keyed:
-        got = {qid: have.get((s_sha, q_sha)) for qid, (q, q_sha) in qs.items()}
-        if all(v is not None for v in got.values()):
-            out[item] = got
-    return out, stats
+    return _answers(keyed, have, stats, prior, zeroed, stage)
 
 
 def refused_report(log=print):
