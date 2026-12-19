@@ -105,3 +105,13 @@ The first six are the plans of the trial that chose the method; the last six (di
 ## 2026-11-21 reading: kept sentences with no type
 
 In the published run of 2026-11-21 (read from the tables, not graded by people), 4,777 kept sentences had no type: between 22 and 72 per cent of a measure's kept sentences. Every one had been asked every type of its measure; about half had a best type score between 0.3 and 0.6, the rest below 0.3. This is the reading the type loop (`types.place_types`, `docs/method/measures.md`) was built on. Today's count is the `measure_findings` rows that are kept with no type.
+
+## 2026-12-19 names and orders the dashboards document used to carry
+
+Moved out of `docs/method/dashboards.md`, which describes what is true now.
+
+- The view `commitment_summary` was called `commitments` until 2026-11-21; that name is now the rule's table.
+- `commitment_detail` was `activities` and `commitment_sentences_detail` was `activity_sentences`.
+- A package's strength under a family, measure or instrument filter was, before 2026-11-30, the package's best over all its links, so a package could be shown as naming a measure it only shared an asset with. It is now taken over the links in view.
+- `is_upcoming()` counted a package overdue for years as upcoming; it was retired on 2026-12-19.
+- The page frame `lists.commitments` now holds the rule's commitments.

@@ -226,7 +226,6 @@ def sentence_total(df, sentences):
     return len(s.drop_duplicates(["project_id", "text"]))
 
 
-UNITS = ("commitments", "projects")
 # Columns that say something about a project, not about one commitment: a
 # share of projects grouped by one of these is taken of the projects with
 # the same value.

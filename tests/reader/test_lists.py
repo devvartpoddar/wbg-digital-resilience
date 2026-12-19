@@ -347,3 +347,8 @@ def test_a_link_is_strong_or_the_same_asset_in_the_frame_and_in_the_words(demo_p
     p = lists.packages_detail(q)
     assert set(p["link_strength"].dropna()) == {lists.STRONG, lists.SAME_ASSET}
     assert set(lists.packages_detail(q, strength=lists.STRONG)["link_strength"]) == {lists.STRONG}
+
+
+def test_components_are_ordered_by_number_not_by_text():
+    numbers = ["10", "2", "1.10", "1.2", "1", "A", None]
+    assert sorted(numbers, key=lists._number_order) == ["1", "1.2", "1.10", "2", "10", "A", None]
