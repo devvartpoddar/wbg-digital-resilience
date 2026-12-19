@@ -37,14 +37,12 @@ def _num(v):
 DOLLARS_FROM = control_panel.require("component.dollars_from")
 
 
-def to_millions(value, header_text):
+def to_millions(value):
     """Data sheets state costs in US$ millions, except the 2024 template, which
     prints full dollars ('58,000,000.00'). A figure at component.dollars_from or over cannot be a
     component cost in millions, so it is read as dollars."""
     if value is None:
         return ""
-    if "million" in (header_text or "").lower() and value < DOLLARS_FROM:
-        return f"{value:.2f}"
     return f"{value / 1e6:.2f}" if value >= DOLLARS_FROM else f"{value:.2f}"
 
 
@@ -128,12 +126,12 @@ _CID = r"(?:\d|(?-i:[A-Z](?![A-Za-z\d])))"
 def read_datasheet(grid):
     """Components from a data-sheet table grid, or []."""
     rows = [[_cell(c) for c in r] for r in _explode(grid)]
-    start, header_text = None, ""
+    start = None
     for i, r in enumerate(rows):
         joined = " ".join(r)
         if re.search(r"component\s*name", joined, re.I) and not \
                 re.search(r"current component", joined, re.I):
-            start, header_text = i + 1, joined
+            start = i + 1
             # The 2024 template packs the first component into the header row.
             if re.search(rf"{component_tags.COMP_WORD}\s*(?:1\b|(?-i:A)(?![A-Za-z\d]))", joined, re.I):
                 start = i
@@ -171,13 +169,14 @@ def read_datasheet(grid):
             continue
         number, clean_name, printed = _split_number(name, len(out) + 1)
         out.append({"number": number, "name": clean_name, "number_printed": printed,
-                    "cost_usd_m": to_millions(nums[-1] if nums else None, header_text),
+                    "cost_usd_m": to_millions(nums[-1] if nums else None),
                     "action": ""})
     return out
 
 
 def read_restructuring(grid):
-    """Components from a 'Current Component Name | Current Cost | Action |
+    """(Over 60 lines: one table layout read top to bottom; splitting it would cut one job in two.)
+    Components from a 'Current Component Name | Current Cost | Action |
     Proposed Component Name | Proposed Cost' table, or []. The proposed name
     and cost are what stand after the paper, the current cost is kept as
     cost_before_usd_m, and the action ('Revised', 'New', 'Marked for
@@ -237,10 +236,10 @@ def read_restructuring(grid):
             break
         number, clean_name, printed = _split_number(name, len(out) + 1)
         out.append({"number": number, "name": clean_name, "number_printed": printed,
-                    "cost_usd_m": to_millions(cost, "millions"),
+                    "cost_usd_m": to_millions(cost),
                     # The cost before the paper, when it prints one beside the proposed
                     # cost: a restructuring that cuts or adds funds.
-                    "cost_before_usd_m": to_millions(before[-1], "millions")
+                    "cost_before_usd_m": to_millions(before[-1])
                     if before and after else "",
                     "action": action})
     return out

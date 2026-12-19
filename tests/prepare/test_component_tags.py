@@ -52,7 +52,7 @@ def test_a_heading_with_no_colon_opens_its_component_and_names_it():
                  "heading", "II.B") == ("1", "")
     assert t.comp_name == "Extending rural connectivity"
     # 'Component 1 will support...' is a sentence, not a heading.
-    assert not component_tags.COMP_HEAD.match("Component 1 will support the extension")
+    assert not component_tags.comp_match("Component 1 will support the extension")
 
 
 def test_a_subcomponent_heading_opens_its_own_component_when_another_is_open():

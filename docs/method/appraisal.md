@@ -112,7 +112,7 @@ What the code assumes today, and where.
 
 - **Dates.** `prepare/projects.py` reads approval and closing dates with `iso_date(..., "mdy")`: an ISO date is read as it is, and a numeric date such as "10/31/2028 12:00:00 AM" is read month first.
 - **Commitment.** `totalcommamt` is in US dollars (`fetch/cohort_list.py`); `commitment_usd_m` is in US$ millions as the interface gives it.
-- **Component costs.** In `prepare/components.py` (`_to_millions`) a cost of `component.dollars_from` or more is read as dollars and divided by one million; below it, as millions. A header that says "million" does not change this for a figure at the cut or above.
+- **Component costs.** In `prepare/component_tables.py` (`to_millions`) a cost of `component.dollars_from` or more is read as dollars and divided by one million; below it, as millions. The table header does not change this: a figure under the cut is millions, whatever the header says.
 - **Thousands separator.** A dot before exactly three digits is a thousands mark in amounts (`prepare/plan_pdf.parse_amount`, procurement.md 3.5); this section's tables hold no such figures.
 - **How short is too short.** A paragraph with fewer than `paragraphs.min_words` words is dropped, headings and section titles aside; a sentence with fewer than `sentences.min_words` words is not a sentence; a footnote holding a link and fewer than `paragraphs.citation_max_words` words is a bibliography entry.
 - **Unit codes.** A managing-unit code is a bracketed code, or a leading code holding a digit, or an entry that is a code alone (`prepare/projects.unit_codes`).
@@ -122,7 +122,13 @@ What the code assumes today, and where.
 - **Identifiers.** An operation id is P and six digits. A blank `page_from` is page 0. `documents.csv` has one row per `doc_id`, with its projects joined by "|"; a repeated paragraph id stops the run.
 - **Fiscal year.** The fiscal year runs from 1 July to 30 June.
 - **Plan cells.** In a procurement plan cell "," is a thousands mark only.
-- **List markers.** A list marker is a roman numeral up to xx (`sentences.ROMAN_SEQ`: the longest list the documents print), while section titles in `text_rules.ROMAN` take any length.
+- **List markers.** In sentence splitting a list marker is a roman numeral up to xx (`sentences.ROMAN_SEQ`: the longest list the documents print); the PDF reader's inline-list rule (`pdf_layout._next_markers`) knows numerals up to xii only, so a "(xiii)" after "(xii)" opens its own paragraph there. `pdf_layout.py` is frozen, so the two differ. Section titles in `text_rules.ROMAN` take any length.
+- **Annex headings in a split document.** The project splitter (`document_projects.py`) sees an annex heading only as upper-case "ANNEX" plus digits, and "DATASHEET" and "Operation ID" as English words; the paragraph reader (`text_rules.ANNEX`) also accepts "Annex" and "Appendix" and roman numerals, so a regional document with such headings is not cut by country.
+- **Disclosure date.** A document's `disclosure_date` is an ISO date (cut to 10 characters in `fetch/documents.py`) and `prepare/projects.py` compares it as text to find the newest owner.
+- **Data-sheet cost column.** In a data-sheet row the cost is the last numeric cell of the row (`component_tables.read_datasheet`, `read_restructuring`).
+- **Restructuring action column.** Without an "Action" column in a restructuring table, the action is the middle column (`component_tables.read_restructuring`).
+- **Doubled names.** A name whose last words repeat is a cell read twice, so the repeat is cut ("X Management Management"); only a repeat at the end is cut (`component_tags.py`).
+- **Component cache.** An unreadable `components_cache.json` is reported in the run's output and every component table is read again.
 - **Two constants shared with the PDF reader.** `ANNEX_HEADING_MAX_CHARS` is set in both `pdf_layout.py` and `text_rules.py` with the same value; each file is frozen because its constants key the PDF cache, so one is not removed.
 - **Two cache identities.** The layout cache is keyed on `layout_cache.parser_version` (constants of `pdf_layout.py` and `text_rules.py`); the component table cache on `components.READER_VERSION` (the bytes of the table and heading code). They cover different code, so each changes only what it reads.
 - **Names kept as stored.** `rejected.csv` column `unit_id` holds a paragraph id; it keeps its name because the file is stored on the box.

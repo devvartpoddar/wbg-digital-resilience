@@ -64,7 +64,7 @@ def test_a_datasheet_table_with_lettered_components_is_read():
 
 def test_a_cost_at_the_dollars_setting_or_over_is_read_as_dollars():
     from_ = component_tables.DOLLARS_FROM
-    assert component_tables.to_millions(5.5, "Cost (US$ millions)") == "5.50"
-    assert component_tables.to_millions(from_, "Cost (US$ millions)") == f"{from_ / 1e6:.2f}"
-    assert component_tables.to_millions(58000000.0, "Cost (US$)") == "58.00"
-    assert component_tables.to_millions(None, "") == ""
+    assert component_tables.to_millions(5.5) == "5.50"
+    assert component_tables.to_millions(from_) == f"{from_ / 1e6:.2f}"
+    assert component_tables.to_millions(58000000.0) == "58.00"
+    assert component_tables.to_millions(None) == ""
