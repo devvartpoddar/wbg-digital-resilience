@@ -110,8 +110,10 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     assert fake_chat.calls == []
     monkeypatch.setattr(G, "measured_price", lambda conn, mdl: None)
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0001")
+    said = []
     with pytest.raises(SystemExit):                       # an unmeasured grader: the pilot's upper bound passes it
-        G.grade(pg, data, 1, api_key="k", log=lambda *_: None)
+        G.grade(pg, data, 1, api_key="k", log=said.append)
+    assert any("no measured price yet" in line and "chat model's prices" in line for line in said)
     assert fake_chat.calls == []
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "5")
     assert G.grade(pg, data, 1, api_key="k", log=lambda *_: None)
@@ -181,3 +183,15 @@ def test_a_sentence_not_in_its_paragraph_is_shown_alone_marked():
     long_p = "Filler words here. " * 400 + "The sentence. " + "More filler. " * 400
     cut = sample.mark(long_p, "The sentence.")
     assert ">>> The sentence. <<<" in cut and len(cut) <= sample.PARAGRAPH_CHARS + 20
+
+
+def test_a_part_drawn_sample_is_never_graded_or_tuned(tmp_path):
+    data = str(tmp_path)
+    folder = sample.folder(data, 5)
+    os.makedirs(folder)
+    open(sample.path_of(data, 5, "measure"), "w").write("")          # the draw was killed after one kind
+    with pytest.raises(SystemExit, match="not whole"):
+        G.items(data, 5)
+    with pytest.raises(SystemExit, match="sample.json"):
+        G.answers(None, data, 5)
+

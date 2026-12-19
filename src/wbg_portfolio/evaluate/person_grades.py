@@ -6,12 +6,12 @@
 The grader writes {task_id, grade[, rationale]} per task. Grades are keyed
 on the item's text and the label (never a position or a run); the question
 the grade was given under is recorded as provenance."""
-import csv, json, os
+import json, os
 from collections import defaultdict
 
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate import draws
-from wbg_portfolio.shared import db, labels
+from wbg_portfolio.shared import db, files, labels
 from wbg_portfolio.shared.paths import where
 from wbg_portfolio.shared.dates import utc_stamp
 
@@ -114,14 +114,15 @@ GRADE_COLS = ["kind", "label_set", "label_id", "item_sha", "design", "grade", "g
 
 
 def store_grades(conn, rows):
-    """Upsert grade rows: a later grade of the same item under the same label
-    and design replaces an earlier one."""
+    """Upsert grade rows: a later grade of the same item under the same label and design replaces an
+    earlier one; an older one (a re-import of a file read before a newer fill) never replaces a newer."""
     with conn.transaction():
         for r in rows:
             conn.execute(
                 f"INSERT INTO {db.STORE}.grades ({', '.join(GRADE_COLS)}) VALUES ({', '.join(['%s'] * len(GRADE_COLS))}) "
                 f"ON CONFLICT (kind, label_set, label_id, item_sha, design) DO UPDATE SET "
-                + ", ".join(f"{c} = EXCLUDED.{c}" for c in GRADE_COLS[5:]),
+                + ", ".join(f"{c} = EXCLUDED.{c}" for c in GRADE_COLS[5:])
+                + f" WHERE {db.STORE}.grades.graded_at IS NULL OR EXCLUDED.graded_at >= {db.STORE}.grades.graded_at",
                 [r[c] for c in GRADE_COLS])
     conn.commit()
     return len(rows)
@@ -168,52 +169,50 @@ def spotcheck(data, seed, fills_path, out_path):
 
 def import_file_grades(conn, data, log=print):
     """The grades of the file-based sheets (data/labels/*_units.csv,
-    package_assets.csv) into the store, once."""
+    package_assets.csv) into the store; run again, an older grade never replaces a newer one (store_grades)."""
     import glob
     rows = []
     now = utc_stamp()
     for path in sorted(glob.glob(where(data, "labels", "*_units.csv"))):
         name = os.path.basename(path)[:-len("_units.csv")]
         types = {t["type_id"] for t in labels.load_types(name)} if name != Q.ASSETS else set()
-        with open(path, newline="", encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                if r.get("grade", "") == "":
-                    continue
-                design = "eval" if (r.get("stratum") or "").startswith("eval") else "train"
-                base = {"item_sha": r["text_sha256"], "design": design, "grader": "person",
-                        "source": r.get("source", path), "question_sha": r.get("question_sha256", ""),
-                        "stratum": r.get("stratum", ""), "weight": float(r.get("weight") or 1.0),
-                        "note": "", "graded_at": r.get("graded_on") or now}
-                if (r.get("stratum") or "").endswith("outside"):
-                    if draws.counts_as_right(r["grade"]):
-                        rows.append(dict(base, kind="other", label_set=name, label_id="", grade="yes"))
-                    continue
-                rows.append(dict(base, kind="asset" if name == Q.ASSETS else "measure", label_set=name,
-                                 label_id=r["label_id"], grade=r["grade"]))
-                t = (r.get("type") or "").strip()
-                if t and draws.counts_as_right(r["grade"]) and types:
-                    yes = set(t.split("|")) - {"", "none"}
-                    for tid in sorted(types):
-                        rows.append(dict(base, kind="type", label_set=name, label_id=tid,
-                                         grade="yes" if tid in yes else "no"))
-    path = where(data, "labels", "package_assets.csv")
-    if os.path.exists(path):
-        with open(path, newline="", encoding="utf-8") as fh:
-            for r in csv.DictReader(fh):
-                a = (r.get("answer") or r.get("applies") or "").strip().lower()
-                if a in ("yes", "no"):
-                    rows.append({"design": "eval" if (r.get("stratum") or "").startswith("eval") else "train",
-                                 "grader": "person", "source": r.get("source", "package_assets.csv"),
-                                 "question_sha": r.get("question_sha256", ""), "stratum": r.get("stratum", ""),
-                                 "weight": float(r.get("weight") or 1.0), "note": "",
-                                 "graded_at": r.get("graded_on") or now, "kind": "package_asset",
-                                 "label_set": Q.ASSETS, "label_id": r["asset_id"],
-                                 "item_sha": r["package_sha256"], "grade": a})
+        for r in files.iter_csv(path):
+            if r.get("grade", "") == "":
+                continue
+            design = "eval" if (r.get("stratum") or "").startswith("eval") else "train"
+            base = {"item_sha": r["text_sha256"], "design": design, "grader": "person",
+                    "source": r.get("source", path), "question_sha": r.get("question_sha256", ""),
+                    "stratum": r.get("stratum", ""), "weight": float(r.get("weight") or 1.0),
+                    "note": "", "graded_at": r.get("graded_on") or now}
+            if (r.get("stratum") or "").endswith("outside"):
+                if draws.counts_as_right(r["grade"]):
+                    rows.append(dict(base, kind="other", label_set=name, label_id="", grade="yes"))
+                continue
+            rows.append(dict(base, kind="asset" if name == Q.ASSETS else "measure", label_set=name,
+                             label_id=r["label_id"], grade=r["grade"]))
+            t = (r.get("type") or "").strip()
+            if t and draws.counts_as_right(r["grade"]) and types:
+                yes = set(t.split("|")) - {"", "none"}
+                for tid in sorted(types):
+                    rows.append(dict(base, kind="type", label_set=name, label_id=tid,
+                                     grade="yes" if tid in yes else "no"))
+    for r in files.iter_csv(where(data, "labels", "package_assets.csv")):
+        a = (r.get("answer") or r.get("applies") or "").strip().lower()
+        if a in ("yes", "no"):
+            rows.append({"design": "eval" if (r.get("stratum") or "").startswith("eval") else "train",
+                         "grader": "person", "source": r.get("source", "package_assets.csv"),
+                         "question_sha": r.get("question_sha256", ""), "stratum": r.get("stratum", ""),
+                         "weight": float(r.get("weight") or 1.0), "note": "",
+                         "graded_at": r.get("graded_on") or now, "kind": "package_asset",
+                         "label_set": Q.ASSETS, "label_id": r["asset_id"],
+                         "item_sha": r["package_sha256"], "grade": a})
     seen = {}
     for r in rows:                                   # the latest grade of an item wins
         k = (r["kind"], r["label_set"], r["label_id"], r["item_sha"], r["design"])
         if k not in seen or r["graded_at"] >= seen[k]["graded_at"]:
             seen[k] = r
     n = store_grades(conn, list(seen.values()))
-    log(f"check: {n} grades imported from the file sheets")
+    yes_no = sum(1 for r in seen.values() if r["kind"] == "package_asset")
+    log(f"check: {n} grades imported from the file sheets; {yes_no} of them are package-asset yes/no answers, "
+        f"which the fit does not read (it reads 0-3 grades)")
     return n

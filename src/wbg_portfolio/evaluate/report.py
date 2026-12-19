@@ -68,10 +68,14 @@ def measure_section(split, cur, extra, holdout, seed, log):
             holdout["measure"][name]["graded_kept"] = int(kept_n.sum())
             holdout["measure"][name]["graded_right_and_asked"] = int((fh.right["lenient"] * fh.cand).sum())
             holdout["measure"][name]["graded"] = len(ho)
+            holdout["measure"][name]["graded_right_asked_digital"] = int((fh.right["lenient"] * fh.cand * fh.dig_t).sum())
             lines.append(f"| {name} | {describe(r)} | {m['kept_estimate']:,.0f} | {base} | "
                          + " | ".join(_p(m[k], m.get(k + '_range')) for k in (
                              "lenient_precision", "lenient_recall_asked", "lenient_recall_digital", "strict_precision",
                              "strict_recall_asked", "strict_recall_digital")) + " |")
+        digital_n = int((fh.right["lenient"] * fh.cand * fh.dig_t).sum())
+        lines += ["", f"The lenient recall over right and digital pairs rests on {digital_n} graded pairs (right, asked, "
+                      f"and read as digital by at least two graders)."]
         gate = regions.FIRST_ASKED
         low = numpy.array([r["score_first"] < gate for r in ho], dtype=float)
         est, rng = fh.total(low * fh.right["lenient"])
@@ -81,9 +85,10 @@ def measure_section(split, cur, extra, holdout, seed, log):
         kept = measure_kept(fh, cur)
         ka, kd = kept * fh.aim_known, kept * fh.dig_known      # kept pairs with a truth for each question
         nd = kd * (1 - fh.dig_t)
-        lines += [f"Kept pairs the graders read as only a general aim: {_p(fh.ratio(ka * fh.aim, ka), fh.boot(ka * fh.aim, ka))}; "
-                  f"kept pairs the graders read as not digital: {_p(fh.ratio(nd, kd), fh.boot(nd, kd))} (of the kept "
-                  f"pairs at least two graders answered).", ""]
+        lines += [f"Kept pairs the graders read as only a general aim: {_p(fh.ratio(ka * fh.aim, ka), fh.boot(ka * fh.aim, ka))} "
+                  f"(of {int(ka.sum())} kept graded pairs at least two graders answered it for); "
+                  f"kept pairs the graders read as not digital: {_p(fh.ratio(nd, kd), fh.boot(nd, kd))} "
+                  f"(of {int(kd.sum())} kept graded pairs at least two graders answered it for).", ""]
         holdout["quality"] = quality_rows(fh, ho, cur, seed)
     return lines
 
@@ -103,7 +108,7 @@ def strong_link_section(split, cur, extra, holdout):
         if s == "tuning":
             pts = threshold_sweep(lambda t, f=f: strong_figures(f, t))
             lines += _sweep_table("link.strong_yes", pts, ("lenient_precision", "lenient_recall", "strict_precision",
-                                                           "strict_recall"))
+                                                           "strict_recall"), len(rs))
             pf, bal = operating_points(pts, strong_figures(f, cur["strong_yes"]), rc="lenient_recall", near={"t": cur["strong_yes"]})
             strong_named = [("current", cur["strong_yes"]), ("precision first", pf[0] and pf[0]["t"]),
                             ("balanced", bal[0] and bal[0]["t"])] + ([("given", extra["strong_yes"])] if extra else [])
@@ -178,7 +183,7 @@ def types_section(split, cur, extra, holdout):
         f.w = 1.0 / f.w
         if s == "tuning":
             pts = threshold_sweep(lambda t, f=f: types_figures(f, t))
-            lines += _sweep_table("floor.types", pts, ("lenient_precision", "lenient_recall", "share_no_type"),
+            lines += _sweep_table("floor.types", pts, ("lenient_precision", "lenient_recall", "share_no_type"), len(rs),
                                   ("precision", "coverage", "share with no type"))
             pf, bal = operating_points(pts, types_figures(f, cur["types"]), rc="lenient_recall", near={"t": cur["types"]})
             types_named = [("current", cur["types"]), ("precision first", pf[0] and pf[0]["t"]),
@@ -212,7 +217,7 @@ def assets_section(split, cur, extra, holdout):
         mult = cur["asset_multiple"]
         if s == "tuning":
             pts = threshold_sweep(lambda t, f=f, mult=mult: asset_figures(f, t, mult))
-            lines += _sweep_table("asset.floor", pts, ("lenient_precision", "lenient_recall", "asset_where_none"),
+            lines += _sweep_table("asset.floor", pts, ("lenient_precision", "lenient_recall", "asset_where_none"), len(rs),
                                   ("precision", "coverage", "asset where the graders see none"))
             pf, bal = operating_points(pts, asset_figures(f, cur["asset"], mult), rc="lenient_recall", near={"t": cur["asset"]})
             asset_named = [("current", cur["asset"]), ("precision first", pf[0] and pf[0]["t"]),
@@ -241,16 +246,16 @@ def assets_section(split, cur, extra, holdout):
             holdout["assets"]["graders_unspecified_share"] = f.ratio(g_unspec, g_has)
             holdout["assets"]["second_look_right"] = f.ratio(sl_right, sl)
             lines += ["", f"Published asset type 'unspecified': {_p(f.ratio(unspec, has))} of sentences with an asset "
-                          f"(graders: {_p(f.ratio(g_unspec, g_has))}). Assets from the second look: right "
+                          f"({int(has.sum())} graded; graders: {_p(f.ratio(g_unspec, g_has))} of {int(g_has.sum())}). Assets from the second look: right "
                           f"{_p(f.ratio(sl_right, sl), f.boot(sl_right, sl))}, asset where the graders see none "
                           f"{_p(f.ratio(sl_none, sl))}, other asset {_p(f.ratio(sl - sl_right - sl_none, sl))} "
                           f"({int(sl.sum())} graded).", ""]
     return lines
 
 
-def _sweep_table(setting, pts, keys, heads=None):
+def _sweep_table(setting, pts, keys, n, heads=None):
     heads = heads or tuple(k.replace("_", " ").capitalize() for k in keys)
-    out = [f"Sweep of {setting} on the tuning set:", "", f"| {setting} | " + " | ".join(heads) + " |",
+    out = [f"Sweep of {setting} on the tuning set ({n} graded items):", "", f"| {setting} | " + " | ".join(heads) + " |",
            "|---" * (len(keys) + 1) + "|"]
     for r, m in pts:
         out.append(f"| {r['t']:g} | " + " | ".join(_p(m[k]) for k in keys) + " |")

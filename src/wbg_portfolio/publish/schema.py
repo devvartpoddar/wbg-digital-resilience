@@ -468,7 +468,7 @@ TABLES = {
                  "sheet": "holdout (the evaluation sample's holdout half, graded by three models), "
                           "evaluation (a random draw by the decision, which fits nothing) or "
                           "training (drawn near the floor).",
-                 "graded_units": "Rows graded (scope overall: every holdout pair).",
+                 "graded_units": "Kept graded pairs the precision rests on, on every sheet (scope overall: every measure's kept holdout pairs).",
                  "scope": "measure (the measure's own graded rows) or overall (a holdout sheet's "
                           "figures over every measure, for a measure with too few holdout rows of its own).",
                  "precision": "Of the units the pipeline counts, the weighted share the person "

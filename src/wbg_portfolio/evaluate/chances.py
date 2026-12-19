@@ -9,7 +9,7 @@ over the one rule, inclusion().
 """
 from collections import defaultdict
 
-from wbg_portfolio.evaluate.draws import uniform
+from wbg_portfolio.evaluate.hashing import uniform
 from wbg_portfolio.evaluate.regions import NOT_RAISED
 from wbg_portfolio.shared import control_panel
 
