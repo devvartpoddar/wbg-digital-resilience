@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Embed every search unit (src/wbg_portfolio/search/units.py) once and cache the vectors.
 
-Reads  data/appraisal/{sentences,paragraphs,components}.csv and text/
+Reads  data/appraisal/{sentences,paragraphs,components}.csv and text/ (unit_texts.py cuts each unit's text)
 Writes data/embeddings/cache/{model}.{dim}/{aa}/{sha256}.f32 (one vector per text),
        data/embeddings/sentence_emb.npy, sentence_index.csv,
        sentence_embedding_manifest.json, data/reports/embed_sentences.txt
@@ -13,7 +13,7 @@ nothing and an interrupted one resumes.
 
   PYTHONPATH=src python3 -m wbg_portfolio.search.embed [--dry-run] [--limit 5]
 """
-import argparse, csv, hashlib, os, sys, time
+import argparse, csv, os, sys, time
 
 import numpy
 
@@ -22,7 +22,7 @@ from wbg_portfolio.shared import http  # noqa: E402
 from wbg_portfolio.shared.spend import Spend, call_cost, require_window, tokens  # noqa: E402
 from wbg_portfolio.shared import long_steps  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
-from wbg_portfolio.search import embed_outputs, units  # noqa: E402
+from wbg_portfolio.search import embed_outputs, unit_texts, units  # noqa: E402
 
 DEFAULT_MODEL = control_panel.require("embed.model")
 DEFAULT_DIM = int(control_panel.require("embed.dimensions"))
@@ -50,8 +50,9 @@ CONTEXTS = ("none", "section")
 
 
 # Unpinned routing can serve identical text from a different provider and return a different
-# vector for it. Sent with every request and recorded in the manifest.
-PROVIDER_PIN = {"order": ["openai"], "allow_fallbacks": False}
+# vector for it. Sent with every request and recorded in the manifest. embed.provider must be a
+# provider that serves embed.model: change the two together.
+PROVIDER_PIN = {"order": [control_panel.require("embed.provider")], "allow_fallbacks": False}
 
 # The vector length each model returns when no `dimensions` is sent, and none ever is: the
 # length is the model's own, so embed.dimensions can only agree with it. A model not listed
@@ -228,61 +229,6 @@ def pack(vec, dim):
     return arr.tobytes()
 
 
-# ------------------------------------------------------------------ the corpus
-
-def context_prefix(row, paras):
-    """The 'section' design's prefix for a unit, from its paragraph's row."""
-    p = paras.get(row.get("paragraph_id", row.get("unit_id")), {})
-    parts = []
-    if p.get("section_title"):
-        parts.append(f"Section: {p['section_title'].strip()}.")
-    name = (p.get("subcomponent_name") if row.get("subcomponent_number") else "") or \
-        p.get("component_name") or ""
-    if name:
-        parts.append(f"Component: {name.strip()}.")
-    return " ".join(parts)
-
-
-def resolve(data_dir, rows, id_field="unit_id", context="none", paras=None):
-    """Unit text pulled back out of the clean files by offset, with the
-    hash recorded at cleaning time re-checked against it."""
-    cache, order, unique, empty = {}, [], {}, []
-    for row in rows:
-        did = row["doc_id"]
-        if did not in cache:
-            path = where(data_dir, "text", f"{did}.txt")
-            with open(path, encoding="utf-8") as fh:
-                cache[did] = fh.read()
-        body = cache[did][int(row["char_start"]):int(row["char_end"])]
-        sha = hashlib.sha256(body.encode("utf-8")).hexdigest()
-        if sha != row["text_sha256"]:
-            raise SystemExit(
-                f"embed: {row[id_field]} does not match its recorded hash.\n"
-                f"  paragraphs.csv and data/appraisal/text/ have diverged - re-run "
-                f"src/wbg_portfolio/prepare/paragraphs.py before embedding.")
-        if not body.strip():
-            empty.append(row[id_field])
-            continue
-        # A list item is embedded with the sentence that introduces its list
-        # (units.lead_ins), so '(b) towers;' carries what the towers are for.
-        if row.get("lead_in_start"):
-            lead = cache[did][int(row["lead_in_start"]):int(row["lead_in_end"])]
-            body = lead + "\n" + body
-        if context == "section":
-            prefix = context_prefix(row, paras or {})
-            if prefix:
-                body = prefix + "\n" + body
-        sha = hashlib.sha256(body.encode("utf-8")).hexdigest()   # of the text embedded
-        if len(body) > MAX_TEXT_CHARS:
-            raise SystemExit(
-                f"embed: {row[id_field]} is {len(body):,} characters, over "
-                f"the {MAX_TEXT_CHARS:,} ceiling. Truncating would cache a vector "
-                f"under the hash of text it does not describe; fix the cleaner.")
-        order.append((row[id_field], sha))
-        unique.setdefault(sha, body)
-    return order, unique, empty
-
-
 def chunked(shas, unique):
     """Group unique texts into requests, capped by count and by characters."""
     batch, chars = [], 0
@@ -321,6 +267,9 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
                 stored += 1
         except TransportError as exc:
             # One bad input must not cost the rest of the chunk: retry a text at a time.
+            if requests_ and len(batch) == 1:       # a paid reply for the one text that was unusable: asking again pays again
+                failures.append((batch[0], str(exc)[:200]))
+                return requests_, n_tokens, cost, stored, singly, rate_limit, served, failures
             log(f"  chunk {n}/{total} failed ({exc}); retrying singly")
             singly += 1
             for sha in batch:
@@ -336,7 +285,7 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
                     stored += 1
                 except TransportError as inner:
                     failures.append((sha, str(inner)[:200]))
-    except SystemExit as stop:
+    except (SystemExit, Exception) as stop:      # a refusal, or vectors that cannot be written: what was paid is not lost
         stop.paid = (requests_, n_tokens, cost)
         raise
     return requests_, n_tokens, cost, stored, singly, rate_limit, served, failures
@@ -394,7 +343,7 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log, spe
                     spend.add(c, calls=r, release=estimates[futures[f] - 1])
                 else:
                     spend.release(estimates[futures[f] - 1])
-            except SystemExit as stop:               # the cap, a refused request, a model not served
+            except (SystemExit, Exception) as stop:  # the cap, a refusal, a model not served, vectors that cannot be written
                 pool.shutdown(wait=True, cancel_futures=True)       # nothing more is asked
                 if f.exception() is stop:
                     _record_paid(spend, f, estimates[futures[f] - 1])
@@ -403,7 +352,7 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log, spe
                         if g.exception() is None:
                             r2, _, c2 = g.result()[:3]
                             spend.add(c2, calls=r2, check=False, release=estimates[futures[g] - 1])
-                        elif isinstance(g.exception(), SystemExit):
+                        else:
                             _record_paid(spend, g, estimates[futures[g] - 1])
                 raise
             stats["requests"] += r
@@ -421,21 +370,22 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log, spe
     return stats, failures
 
 
-def rows_to_embed(data, limit, log):
-    """The search units that are neither left out nor a copy of another, each with the units that
-    copy it; the first `limit` with --limit."""
-    every = units.search_units(data)
-    dupes = units.copies(every)
-    rows = [dict(u, copies="|".join(dupes.get(u["unit_id"], [])))
-            for u in every if not u["left_out"] and not u["copy_of"]]
-    why = {}
-    for u in every:
-        if u["left_out"]:
-            why[u["left_out"]] = why.get(u["left_out"], 0) + 1
-    log(f"left out:        {sum(why.values()):,} ("
-        + (", ".join(f"{k} {n:,}" for k, n in sorted(why.items())) or "none")
-        + f"), {sum(1 for u in every if u['copy_of']):,} copies of another unit")
-    return rows[:limit] if limit else rows
+def embed_missing(conn, stage, label_set, unique, root, dim, *, model, api_key, base_url, log, what, basis=""):
+    """THE paid step for texts that are not cached yet (query texts, package descriptions): require a key,
+    check the estimate against --max-spend, embed what is missing under a ledger line (stage, label_set),
+    and stop when a text failed. `unique` is {sha: text}; `what` names the texts in the messages."""
+    todo = [s for s in unique if not is_cached(root, s, dim)]
+    if not todo:
+        return
+    prefix = stage.split(":")[0]
+    if not api_key:
+        raise SystemExit(f"{prefix}: {len(todo)} {what}(s) are not embedded yet and ${openrouter.KEY_VAR} is not set")
+    with Spend(conn, stage, label_set, model) as sp:
+        sp.check(estimate_usd(sum(len(unique[s]) for s in todo)), basis)
+        _stats, failures = fetch_missing(todo, unique, root, dim, model=model, api_key=api_key,
+                                         base_url=base_url, log=log, spend=sp)
+    if failures:
+        raise SystemExit(f"{prefix}: {len(failures)} {what}(s) failed to embed")
 
 
 def _arguments():
@@ -456,13 +406,13 @@ def _arguments():
 
 def _plan(args, log):
     """What there is to embed, logged with its estimate: (rows, order, unique, empty, root, todo, have)."""
-    rows = rows_to_embed(args.data, args.limit, log)
+    rows = unit_texts.rows_to_embed(args.data, args.limit, log)
     paras = {}
     if args.context != "none":
         with open(where(args.data, "appraisal", "paragraphs.csv"), newline="",
                   encoding="utf-8") as fh:
             paras = {r["paragraph_id"]: r for r in csv.DictReader(fh)}
-    order, unique, empty = resolve(args.data, rows, "unit_id", args.context, paras)
+    order, unique, empty = unit_texts.resolve(args.data, rows, MAX_TEXT_CHARS, "unit_id", args.context, paras)
     root = cache_root(args.data, args.model, args.dim)
     have = {sha for sha in unique if is_cached(root, sha, args.dim)}
     todo = [sha for sha in unique if sha not in have]

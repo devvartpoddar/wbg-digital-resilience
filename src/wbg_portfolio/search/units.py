@@ -153,7 +153,13 @@ def _same_text(text):
     return " ".join(WORD.findall(text.lower()))
 
 
-from wbg_portfolio.shared.files import read_csv as _read
+from wbg_portfolio.shared.files import read_csv_required
+
+
+def _required(data, name):
+    """A table of data/appraisal that the units are cut from: missing, it stops the run, since read as
+    empty it would write an empty embedding matrix over a good one."""
+    return read_csv_required(where(data, "appraisal", name), f"search: {name}")
 
 
 def component_keys(data):
@@ -161,7 +167,7 @@ def component_keys(data):
     document that lists a number twice (data sheet and heading) gives the
     data sheet's name, read first."""
     keys = {}
-    rows = _read(where(data, "appraisal", "components.csv"))
+    rows = _required(data, "components.csv")
     rows.sort(key=lambda r: (r["source"] == "heading", r["doc_id"], r["number"]))
     for r in rows:
         if r.get("name_key"):
@@ -238,7 +244,7 @@ def search_units(data):
 
 
 def _search_units(data):
-    every = _read(where(data, "appraisal", "paragraphs.csv"))
+    every = _required(data, "paragraphs.csv")
     paras = {p["paragraph_id"]: p for p in every if p.get("for_model") == "true"}
     keys = component_keys(data)
 
@@ -256,7 +262,7 @@ def _search_units(data):
 
     out = []
     by_para = {}
-    for s in _read(where(data, "appraisal", "sentences.csv")):
+    for s in _required(data, "sentences.csv"):
         if s["paragraph_id"] in paras:
             by_para.setdefault(s["paragraph_id"], []).append(s)
     texts = {}

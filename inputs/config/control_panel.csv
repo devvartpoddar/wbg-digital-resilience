@@ -149,3 +149,4 @@ publish.lock_timeout,2min,publish: src/wbg_portfolio/publish/postgres.py,"How lo
 similar.seed_units,3,publish: sql/views/18_similar_projects.sql,Strongest sentences of a commitment whose nearest sentences wbg.similar_projects() searches from.
 similar.nearest_units,60,publish: sql/views/18_similar_projects.sql,Nearest sentences taken for each seed sentence in wbg.similar_projects().
 similar.projects_shown,6,publish: sql/views/18_similar_projects.sql,Other projects wbg.similar_projects() returns when no count is given.
+embed.provider,openai,"embed, search, link: src/wbg_portfolio/search/embed.py","The one provider embedding requests are pinned to (fallbacks refused), so identical text always gets the same provider's vector. It must be a provider that serves embed.model: change the two together."

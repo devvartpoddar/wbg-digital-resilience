@@ -79,7 +79,7 @@ def store(tmp_path, monkeypatch, pg):
 
 def _score(store):
     data, tax, _ = store
-    return score.search("assets", data, model=MODEL, dim=DIM, api_key="k", taxonomy=tax,
+    return score.search("assets", data, model=MODEL, dim=DIM, api_key="k", folder=tax,
                          log=lambda *_: None)
 
 
@@ -100,38 +100,28 @@ def test_every_unit_is_scored_against_every_query(store):
 
 def test_hits_name_the_query_that_matched(store):
     data, _, _ = store
-    rows = score.hits(_score(store), data, labels=["towers"], top=2)
+    rows = score.hits(_score(store), data, labels=["towers"])[:2]
     assert [(r["unit_id"], r["best_query_id"]) for r in rows] == [
         ("D:p00002:s001", "towers:definition"), ("D:p00003", "towers:cell_site")]
 
 
-def test_filters_combine(store):
-    data, _, _ = store
-    out = _score(store)
-    assert {r["unit_id"] for r in score.hits(out, data, min_score=0.99)} == \
-        {"D:p00001:s001", "D:p00001:s002", "D:p00002:s001", "D:p00003"}
-    assert [r["unit_id"] for r in score.hits(out, data, labels=["fiber"], projects=["P2"],
-                                               min_score=0.5)] == []
-    assert [r["unit_id"] for r in score.hits(out, data, labels=["towers"],
-                                               kinds=["footnote"])] == ["D:p00003"]
-
-
 def test_percentile_is_within_each_query(store):
     data, _, _ = store
-    rows = score.hits(_score(store), data, labels=["fiber"], min_percentile=100.0)
+    rows = score.hits(_score(store), data, labels=["fiber"])
     # Each query's top unit is at its 100th percentile: s001 for the
     # definition, s002 for the 'backbone' phrase.
-    assert [(r["unit_id"], r["best_query_id"], r["percentile"]) for r in rows] == [
+    assert [(r["unit_id"], r["best_query_id"], r["percentile"]) for r in rows
+            if r["percentile"] == "100.000"] == [
         ("D:p00001:s001", "fiber:definition", "100.000"),
         ("D:p00001:s002", "fiber:backbone", "100.000")]
+    assert len(rows) == len(UNITS) and [r["rank"] for r in rows] == list(range(1, len(UNITS) + 1))
 
 
 def test_paragraphs_are_rolled_up_from_their_hits(store):
     data, _, _ = store
-    paras = score.paragraph_rollup(score.hits(_score(store), data, labels=["fiber"],
-                                                min_score=0.9))
-    assert [(p["paragraph_id"], p["best_unit_id"], p["units_hit"]) for p in paras] == \
-        [("D:p00001", "D:p00001:s001", 2)]
+    paras = score.paragraph_rollup(score.hits(_score(store), data, labels=["fiber"]))
+    assert [(p["paragraph_id"], p["best_unit_id"], p["units_hit"]) for p in paras
+            if p["paragraph_id"] == "D:p00001"] == [("D:p00001", "D:p00001:s001", 2)]
 
 
 def test_an_unchanged_set_is_not_scored_again(store):
@@ -161,7 +151,7 @@ def test_the_manifest_says_what_was_run(store):
 def test_a_dry_run_before_any_embedding_says_what_it_would_do(tmp_path, store):
     _, tax, calls = store
     said = []
-    assert score.search("assets", str(tmp_path / "empty"), model=MODEL, dim=DIM, taxonomy=tax,
+    assert score.search("assets", str(tmp_path / "empty"), model=MODEL, dim=DIM, folder=tax,
                          dry_run=True, log=said.append) is None
     assert "2 labels, 4 queries" in said[0] and calls == []
 
@@ -175,16 +165,16 @@ def test_a_run_is_not_read_against_another_sentence_index(store):
     with open(idx, "w") as fh:
         fh.writelines(lines[:-1])                       # one unit fewer
     with pytest.raises(SystemExit):
-        score.hits(out, data, top=1)
+        score.hits(out, data)
 
 
-def test_the_percentile_filter_takes_the_best_percentile_over_the_labels_queries(store):
+def test_a_units_percentile_is_its_best_over_the_labels_queries(store):
     data, _, _ = store
     out = _score(store)
     # The footnote's best raw cosine for towers is the definition's, but it
     # is the top unit of the 'cell site' phrase: it passes at the 100th.
-    got = score.hits(out, data, labels=["towers"], min_percentile=100.0)
-    assert "D:p00003" in [r["unit_id"] for r in got]
+    got = score.hits(out, data, labels=["towers"])
+    assert [r["percentile"] for r in got if r["unit_id"] == "D:p00003"] == ["100.000"]
 
 
 def test_a_label_set_with_no_active_label_is_refused(tmp_path):
@@ -223,14 +213,6 @@ def test_the_query_estimate_counts_four_characters_a_token(store, monkeypatch):
     assert checked[0] == pytest.approx(sum(len(t) for t in texts) / 4 / 1e6 * embed.PRICE_PER_MTOK)
 
 
-def test_a_minimum_percentile_of_zero_is_a_filter_not_a_hundred(store):
-    data, _, _ = store
-    out = _score(store)
-    zero = score.hits(out, data, labels=["fiber"], min_percentile=0)
-    assert len(zero) == len(UNITS)
-    assert all(r["queries_agreeing"] == 2 for r in zero), "every unit is at or above the 0th percentile"
-
-
 def test_query_embedding_is_recorded_in_the_ledger_under_its_label_set(store, pg):
     from wbg_portfolio.shared import db
     _score(store)
@@ -247,5 +229,5 @@ def test_a_dry_run_says_what_the_query_texts_would_cost(store):
     with open(os.path.join(tax, "assets_queries.csv"), "a", newline="") as fh:
         csv.writer(fh).writerow(["towers", "radio", "radio", "true"])
     n = len(calls)
-    score.search("assets", data, model=MODEL, dim=DIM, taxonomy=tax, dry_run=True, log=said.append)
+    score.search("assets", data, model=MODEL, dim=DIM, folder=tax, dry_run=True, log=said.append)
     assert any("1 query text(s) to embed (about US$" in line for line in said) and len(calls) == n
