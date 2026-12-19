@@ -5,9 +5,8 @@ A label set (src/wbg_portfolio/shared/labels.py) is <set>.csv (one row per label
 <set>_queries.csv (search phrases); each label is searched with its definition and
 each phrase. search() writes data/search/<set>-<version>/ (queries.csv, scores.npy
 of every unit x query cosine, manifest.json), versioned on the query texts, model,
-dimensions and sentence index. hits() filters the scores (min_score,
-min_percentile within a query, top, labels, projects, kinds); paragraph_rollup()
-gives one row per label and paragraph. Which filter works is decided against
+dimensions and sentence index. hits() lists each unit's best query and percentile per label;
+paragraph_rollup() gives one row per label and paragraph. Which cut works is decided against
 examples a person checked.
 
   PYTHONPATH=src python -m wbg_portfolio.search.score assets
@@ -19,15 +18,13 @@ import numpy
 
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared import openrouter  # noqa: E402
-from wbg_portfolio.shared.spend import Spend  # noqa: E402
 from wbg_portfolio.search import embed  # noqa: E402
 
 from wbg_portfolio.shared import labels  # noqa: E402
 from wbg_portfolio.shared.dates import utc_stamp  # noqa: E402
 
 # Label sets live in inputs/taxonomy/ (the pipeline's) and analysis/labels/ (analysis sets);
-# `taxonomy=None` finds the set in either (src/wbg_portfolio/shared/labels.py).
-TAXONOMY = None
+# `folder=None` finds the set in either (src/wbg_portfolio/shared/labels.py).
 QUERY_COLS = ["query_id", "label_id", "kind", "text", "text_sha256"]
 # 'copies': the units printing the same text in other documents (an additional financing
 # repeating its appraisal document), searched once.
@@ -44,7 +41,7 @@ from wbg_portfolio.shared.paths import file_sha256 as _sha_file  # noqa: E402
 from wbg_portfolio.shared.files import write_csv as _write
 
 
-def load_queries(name, folder=TAXONOMY):
+def load_queries(name, folder=None):
     """[{query_id, label_id, kind, text, text_sha256, type_ids}] for a label
     set: each active label's definition, then its active phrases. A phrase
     may name the types it is written for (type_id, 'a|b'; optional): that
@@ -94,7 +91,7 @@ def load_queries(name, folder=TAXONOMY):
     return out
 
 
-def type_coverage(name, queries=None, folder=TAXONOMY):
+def type_coverage(name, queries=None, folder=None):
     """The active types of a measure that no active phrase is written for
     (phrases carry type_id): [(label_id, type_id, type_name)]. A type no
     phrase finds has to clear the gate on the definition alone, and is
@@ -118,7 +115,7 @@ def type_coverage(name, queries=None, folder=TAXONOMY):
             if (t["label_id"], t["type_id"]) not in tagged]
 
 
-def coverage_lines(name, queries=None, folder=TAXONOMY):
+def coverage_lines(name, queries=None, folder=None):
     """Log lines for the types no phrase is written for ([] when all are)."""
     gaps = type_coverage(name, queries, folder)
     if not gaps:
@@ -156,22 +153,13 @@ def query_vectors(queries, data, model, dim, base_url, api_key, log=print, label
     now (and cached); what is embedded is recorded in the ledger under `label_set`."""
     root = embed.cache_root(data, model, dim)
     unique = {q["text_sha256"]: q["text"] for q in queries}
-    todo = [s for s in unique if not embed.is_cached(root, s, dim)]
-    if todo:
-        if not api_key:
-            raise SystemExit(f"search: {len(todo)} query text(s) are not embedded yet and "
-                             f"${openrouter.KEY_VAR} is not set")
+    if any(not embed.is_cached(root, s, dim) for s in unique):
         from wbg_portfolio.shared import db
         # Paid like the sentences' vectors: checked against --max-spend and in the ledger.
         with db.connect() as conn:
             db.ensure(conn)
-            with Spend(conn, "search", label_set, model) as sp:
-                sp.check(embed.estimate_usd(sum(len(unique[s]) for s in todo)))
-                _stats, failures = embed.fetch_missing(todo, unique, root, dim, model=model,
-                                                       api_key=api_key, base_url=base_url, log=log,
-                                                       spend=sp)
-        if failures:
-            raise SystemExit(f"search: {len(failures)} query text(s) failed to embed")
+            embed.embed_missing(conn, "search", label_set, unique, root, dim, model=model, api_key=api_key,
+                                base_url=base_url, log=log, what="query text")
     out = numpy.zeros((len(queries), dim), dtype="float32")
     for i, q in enumerate(queries):
         out[i] = numpy.frombuffer(embed.read_cached(root, q["text_sha256"], dim), dtype="<f4")
@@ -193,11 +181,10 @@ def _paths(data):
             where(data, "embeddings", "sentence_index.csv"))
 
 
-def run_folder(name, data, model=embed.DEFAULT_MODEL, dim=None,
-               taxonomy=TAXONOMY):
+def run_folder(name, data, model=embed.DEFAULT_MODEL, dim=None, folder=None):
     """(folder, queries) for the label set as it stands now."""
     dim = dim or embed.DEFAULT_DIM
-    queries = load_queries(name, taxonomy)
+    queries = load_queries(name, folder)
     npy, idx = _paths(data)
     if not (os.path.exists(npy) and os.path.exists(idx)):
         raise SystemExit("search: no sentence embeddings yet - run src/wbg_portfolio/search/embed.py first")
@@ -214,7 +201,7 @@ def _to_embed(queries, data, model, dim):
 
 
 def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
-           base_url=embed.DEFAULT_BASE, api_key="", taxonomy=TAXONOMY, dry_run=False,
+           base_url=embed.DEFAULT_BASE, api_key="", folder=None, dry_run=False,
            log=print):
     """Score every unit against every query of the label set; returns the run
     folder (None on a dry run)."""
@@ -222,16 +209,16 @@ def search(name, data, model=embed.DEFAULT_MODEL, dim=None,
     if dry_run and not all(os.path.exists(p) for p in _paths(data)):
         # Before the first embedding run there is no index to version against: say what the
         # label set holds and what its queries would cost.
-        queries = load_queries(name, taxonomy)
-        for line in coverage_lines(name, queries, taxonomy):
+        queries = load_queries(name, folder)
+        for line in coverage_lines(name, queries, folder):
             log(line)
         log(f"{name}: {len({q['label_id'] for q in queries})} labels, {len(queries)} queries; "
             f"--dry-run: {_to_embed(queries, data, model, dim)} once the search units are embedded")
         return None
-    out, queries = run_folder(name, data, model, dim, taxonomy)
+    out, queries = run_folder(name, data, model, dim, folder)
     n_labels = len({q["label_id"] for q in queries})
     log(f"{name}: {n_labels} labels, {len(queries)} queries -> {out}")
-    for line in coverage_lines(name, queries, taxonomy):
+    for line in coverage_lines(name, queries, folder):
         log(line)
     if os.path.exists(os.path.join(out, "manifest.json")):
         log("  already scored")
@@ -314,15 +301,11 @@ def percentiles(scores):
     return out
 
 
-def hits(folder, data, min_score=None, min_percentile=None, top=None, labels=None,
-         projects=None, kinds=None):
-    """The units that pass every filter given, per label, best first. A unit's
-    score is its best cosine over the label's queries; its percentile is its
-    best percentile over them, which may come from another query: raw cosine
-    is not comparable between queries, a percentile within each is."""
+def hits(folder, data, labels=None):
+    """Per label (all, or those named), every unit with its best cosine over the label's queries and its
+    best percentile over them (it may come from another query: raw cosine is not comparable between
+    queries, a percentile within each is), best first, ties by row."""
     queries, scores, index = load_run(folder, data)
-    scores = numpy.asarray(scores)
-    pct = percentiles(scores)
     by_label = defaultdict(list)
     for j, q in enumerate(queries):
         by_label[q["label_id"]].append(j)
@@ -331,30 +314,16 @@ def hits(folder, data, min_score=None, min_percentile=None, top=None, labels=Non
         if labels and lid not in labels:
             continue
         cols = by_label[lid]
-        sub = scores[:, cols]
+        sub = numpy.asarray(scores[:, cols])
         best_col = sub.argmax(axis=1)
         best = sub[numpy.arange(len(sub)), best_col]
-        best_pct = pct[:, cols].max(axis=1)
-        agree = (pct[:, cols] >= min_percentile).sum(axis=1) \
-            if min_percentile is not None else numpy.zeros(len(sub), dtype=int)
-        keep = numpy.ones(len(sub), dtype=bool)
-        if min_score is not None:
-            keep &= best >= min_score
-        if min_percentile is not None:
-            keep &= best_pct >= min_percentile
-        rows = [i for i in numpy.nonzero(keep)[0].tolist()
-                if (not projects or set(index[i]["project_ids"].split("|")) & set(projects))
-                and (not kinds or index[i]["kind"] in kinds)]
-        # Best first; ties by row, so the same filter gives the same list.
-        rows.sort(key=lambda i: (-float(best[i]), i))
-        if top:
-            rows = rows[:top]
+        best_pct = percentiles(sub).max(axis=1)
+        rows = sorted(range(len(sub)), key=lambda i: (-float(best[i]), i))
         for rank, i in enumerate(rows, 1):
             q = queries[cols[best_col[i]]]
             out.append(dict({c: index[i].get(c, "") for c in CONTEXT}, label_id=lid, rank=rank,
                             score=f"{best[i]:.6f}", percentile=f"{best_pct[i]:.3f}",
-                            best_query_id=q["query_id"], best_query=q["text"],
-                            queries_agreeing=int(agree[i]), queries=len(cols)))
+                            best_query_id=q["query_id"], best_query=q["text"], queries=len(cols)))
     return out
 
 

@@ -24,6 +24,7 @@ def test_the_unit_index_is_computed_once_per_state_of_its_inputs(tmp_path, monke
         w.writeheader()
         w.writerow({"sentence_id": "D:p00001:s001", "paragraph_id": "D:p00001", "doc_id": "D",
                     "char_start": 0, "char_end": 36, "n_tokens": 6, "text_sha256": "a"})
+    (data / "appraisal" / "components.csv").write_text("doc_id,source,number,name_key\n")
     calls = []
     real = units._search_units
     monkeypatch.setattr(units, "_search_units", lambda d: calls.append(d) or real(d))

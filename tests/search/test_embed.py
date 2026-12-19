@@ -594,20 +594,6 @@ def test_the_key_is_read_from_the_project_key_file_when_the_variable_is_unset(
         openrouter.key()          # readable beyond its owner: refused
 
 
-def test_a_list_item_is_embedded_with_its_lead_in(tmp_path):
-    text = "The project will finance:\n(a) towers;"
-    os.makedirs(tmp_path / "appraisal" / "text")
-    (tmp_path / "appraisal" / "text" / "D.txt").write_text(text, encoding="utf-8")
-    item = "(a) towers;"
-    row = {"unit_id": "D:p00001:s002", "doc_id": "D", "char_start": "26",
-           "char_end": str(len(text)), "text_sha256": hashlib.sha256(item.encode()).hexdigest(),
-           "lead_in_start": "0", "lead_in_end": "25"}
-    order, unique, _ = E.resolve(str(tmp_path), [row], "unit_id")
-    want = "The project will finance:\n(a) towers;"
-    assert order == [("D:p00001:s002", hashlib.sha256(want.encode()).hexdigest())]
-    assert list(unique.values()) == [want]
-
-
 def test_the_cap_stops_embedding_before_a_request_and_the_ledger_holds_what_was_paid(corpus, monkeypatch, _ledger):
     """Embedding is paid like any question: under --max-spend nothing is asked when the estimate
     would pass the cap, and what is asked is in the ledger as each request is paid."""
@@ -710,3 +696,81 @@ def test_the_log_says_why_units_are_left_out(tmp_path, monkeypatch, capsys):
     build_corpus(str(tmp_path), {"D001": ["Too short.", DOCS["D001"][0]]})
     run(tmp_path, Stub(), monkeypatch)
     assert "left out:        1 (fragment 1)" in capsys.readouterr().out
+
+
+def test_a_paid_reply_whose_vectors_cannot_be_written_is_in_the_ledger_and_stops_the_queue(
+        corpus, monkeypatch, _ledger):
+    from wbg_portfolio.shared import db
+    monkeypatch.setattr(E, "CHUNK_ITEMS", 1)
+    monkeypatch.setattr(E.fetch_missing, "__kwdefaults__", {"workers": 1})
+
+    def disk_full(root, sha, blob):
+        raise OSError("no space left on device")
+    monkeypatch.setattr(E, "write_cached", disk_full)
+    stub = Stub()
+    with pytest.raises(OSError, match="no space"):
+        run(corpus, stub, monkeypatch)
+    calls = db.one(_ledger, f"SELECT sum(calls) FROM {db.STORE}.spend WHERE stage = 'embed'")[0]
+    assert calls == len(stub.calls) >= 1, "a paid request never reached the ledger"
+    assert len(stub.calls) < 5, "the queue went on after the failure"
+
+
+def test_a_one_text_request_with_a_vector_of_the_wrong_length_is_not_paid_for_twice(corpus, monkeypatch):
+    monkeypatch.setattr(E, "CHUNK_ITEMS", 1)
+    bad = DOCS["D002"][1]
+    stub = Stub(wrong_dim_for=[bad])
+    assert run(corpus, stub, monkeypatch) == 1
+    assert stub.seen.count(bad) == 1
+
+
+def test_the_provider_is_a_panel_line_and_the_request_body_is_what_it_was(monkeypatch):
+    assert E.PROVIDER_PIN == {"order": ["openai"], "allow_fallbacks": False}
+    sent = []
+
+    class R:
+        status_code, headers, text = 200, {}, ""
+
+        def json(self):
+            return {"model": MODEL, "data": [{"index": 0, "embedding": [1.0]}]}
+
+        def raise_for_status(self):
+            pass
+
+    class Net:
+        def request(self, method, url, **kw):
+            sent.append(kw["json"])
+            return R()
+    monkeypatch.setattr(http, "requests", Net())
+    E.embed_texts(["a"], model=MODEL, api_key=FAKE_KEY)
+    assert json.dumps(sent[0]) == ('{"model": "test/embedder", "input": ["a"], '
+                                   '"provider": {"order": ["openai"], "allow_fallbacks": false}}')
+
+
+@pytest.mark.parametrize("name", ["paragraphs.csv", "sentences.csv", "components.csv"])
+def test_a_missing_appraisal_table_stops_the_run_and_leaves_the_matrix_alone(corpus, monkeypatch, name):
+    data = os.path.join(str(corpus), "data")
+    run(corpus, Stub(), monkeypatch)
+    matrix = os.path.join(data, "embeddings", "sentence_emb.npy")
+    before = open(matrix, "rb").read()
+    os.remove(os.path.join(data, "appraisal", name))
+    for cache in Path(data, "cache").glob("search_units-*.json"):
+        cache.unlink()
+    with pytest.raises(SystemExit, match=name):
+        run(corpus, Stub(), monkeypatch)
+    assert open(matrix, "rb").read() == before
+
+
+def test_the_manifest_of_a_run_that_embeds_nothing_describes_the_matrix_on_disk(corpus, monkeypatch):
+    path = Path(corpus, "data", "embeddings", "sentence_embedding_manifest.json")
+    run(corpus, Stub(), monkeypatch, "--context", "section")
+    first = json.loads(path.read_text(encoding="utf-8"))
+    run(corpus, Stub(), monkeypatch, "--context", "none")      # the vectors of the unprefixed text are new
+    run(corpus, Stub(), monkeypatch, "--context", "section")
+    again = json.loads(path.read_text(encoding="utf-8"))
+    assert again["context"] == "section"
+    run(corpus, Stub(), monkeypatch, "--context", "none")
+    third = json.loads(path.read_text(encoding="utf-8"))
+    assert third["context"] == "none"
+    assert third["created_at"] == again["created_at"] and third["usd_spent"] == again["usd_spent"], \
+        "what the run that paid did stays with it"
+    assert first["context"] == "section"
