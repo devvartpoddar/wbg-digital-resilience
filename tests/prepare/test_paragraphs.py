@@ -31,3 +31,13 @@ def test_a_changed_text_under_the_same_parser_stops_the_run():
     with pytest.raises(SystemExit, match="not reproducible"):
         paragraphs.check_reparse(now, {"d:p1": ("old", "v1")})
     assert paragraphs.check_reparse(now, {"d:p1": ("old", "v0"), "d:p2": ("x", "v0")}) == (1, 1)
+
+
+def test_a_footnote_that_is_only_a_reference_and_a_link_is_left_out_of_the_model():
+    assert paragraphs.citation_only("World Bank. 2021. Radio Access Review. [link]", "footnote")
+    assert not paragraphs.citation_only("World Bank. 2021. Radio Access Review. [link]", "narrative")
+    long = ("The towers will be raised above the recorded flood level and fitted "
+            "with backup power for at least seventy two hours, see [link]")
+    assert not paragraphs.citation_only(long, "footnote")
+
+

@@ -11,16 +11,18 @@ not cleaned and is reported. Each read is cached under parser_version(), which
 covers the reader's constants and library versions: changing one re-reads every
 PDF once.
 """
-import argparse, hashlib, os, re, sys
+import argparse, os, re, sys
 from collections import Counter
 
-from wbg_portfolio.shared.paths import data_root, file_sha256, where  # noqa: E402
+from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
 from wbg_portfolio.shared import control_panel, long_steps  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_csv
+from wbg_portfolio.prepare.layout_cache import layout_cached, parser_version
 from wbg_portfolio.prepare.pdf_layout import SECTION_TITLE_MAX_CHARS  # noqa: E402
 from wbg_portfolio.prepare.text_rules import TOKEN, ROMAN, annex_match  # noqa: E402
 from wbg_portfolio.prepare.document_projects import project_parts, project_at
+from wbg_portfolio.prepare import component_tags, sentences
 
 # Which project each stretch of a document belongs to (document_projects.project_parts): one part holding
 # the interface's listing, or a combined document split at its data sheets.
@@ -32,6 +34,7 @@ PARA_COLS = ["paragraph_id", "doc_id", "project_ids", "ordinal", "section_path",
              "for_model", "list_item", "table_id", "raw_start", "raw_end",
              "component_number", "component_name", "subcomponent_number",
              "subcomponent_name", "component_mentions"]
+# unit_id holds a paragraph id; the column keeps its name because rejected.csv is stored on the box.
 REJ_COLS = ["unit_id", "doc_id", "reason", "n_chars"]
 
 
@@ -47,11 +50,6 @@ SENTENCE_BLOCKS = {"narrative", "annex"}
 MODEL_BLOCKS = {"narrative", "annex", "footnote"}
 # A footnote holding a link and fewer words than this is a bibliography entry.
 CITATION_MAX_WORDS = int(control_panel.require("paragraphs.citation_max_words"))
-# The PDF reader's own version: bump it when prepare/pdf_layout.py or prepare/text_rules.py change how a PDF
-# is read in a way their constants do not show.
-PARSER = "pdf-layout-3"
-
-
 def citation_only(text, block):
     """A footnote that is a reference and a link, and nothing else: 'World
     Bank. 2021. Climate Risk Profile. [link]'. It is a bibliography entry, so it
@@ -72,108 +70,6 @@ def write_if_changed(path, text):
 
 SENT_COLS = ["sentence_id", "paragraph_id", "doc_id", "ordinal", "char_start",
              "char_end", "n_tokens", "text_sha256"]
-
-
-def _canon(value):
-    """A constant as a stable string: patterns by text and flags, sets sorted."""
-    if isinstance(value, re.Pattern):
-        return f"re({value.pattern!r},{value.flags})"
-    if isinstance(value, (set, frozenset)):
-        return "{" + ",".join(sorted(_canon(v) for v in value)) + "}"
-    if isinstance(value, dict):
-        return "{" + ",".join(f"{_canon(k)}:{_canon(v)}" for k, v in
-                              sorted(value.items(), key=lambda kv: repr(kv[0]))) + "}"
-    if isinstance(value, (list, tuple)):
-        return "[" + ",".join(_canon(v) for v in value) + "]"
-    return repr(value)
-
-
-def heuristics(*modules):
-    """{module.NAME: canonical value} of the upper-case module constants that
-    shape the PDF read."""
-    out = {}
-    for m in modules:
-        for k, v in vars(m).items():
-            if re.fullmatch(r"[A-Z][A-Z0-9_]*", k) and \
-                    isinstance(v, (int, float, str, tuple, list, dict, set, frozenset, re.Pattern)):
-                # Named by the module's own name under the package, as before the modules were
-                # put in folders: the name is part of the layout cache's key, and moving a file
-                # must not re-read every PDF.
-                out[f"wbg_portfolio.{m.__name__.rsplit('.', 1)[-1]}.{k}"] = _canon(v)
-    return out
-
-
-def parser_version():
-    """The PDF reader's identity: PARSER, a checksum of the constants of
-    prepare/pdf_layout.py and prepare/text_rules.py, and the pdfplumber and pdfminer versions.
-    It keys the layout cache and is recorded on every row, so a changed
-    heuristic or library re-reads every PDF once, and an edit elsewhere does not."""
-    import pdfminer
-    import pdfplumber
-    from wbg_portfolio.prepare import pdf_layout
-    from wbg_portfolio.prepare import text_rules
-    consts = heuristics(pdf_layout, text_rules)
-    h = hashlib.sha256("\n".join(f"{k}={consts[k]}" for k in sorted(consts)).encode())
-    return (f"{PARSER}-{h.hexdigest()[:10]}/pdfplumber-{pdfplumber.__version__}"
-            f"/pdfminer-{pdfminer.__version__}")
-
-
-def _layout_job(path):
-    """Read one PDF by layout (run in a child process, long_steps.limited)."""
-    import pdfplumber
-    from wbg_portfolio.prepare import pdf_layout
-    raw = []
-    with pdfplumber.open(path) as pdf:
-        text, spans, stats = pdf_layout.extract(pdf, raw)
-    return text, [list(s) for s in spans], dict(stats), raw[0]
-
-
-def layout_cached(data, docs, workers):
-    """{doc_id: (text, spans, stats, error, raw)} for every document with a PDF;
-    raw is the PDF's text as read, before cleaning.
-
-    Each PDF is read in a child process with a time limit (long_steps.limited, long_steps.pdf_seconds),
-    up to `workers` at once, and its read is cached as soon as it finishes, so a stop keeps
-    every PDF already read. A PDF that cannot be read or is not read in time is reported with
-    its error and tried again on the next run; a steady "n of total" line is logged."""
-    import json
-    version = parser_version()
-    out, todo = {}, []
-    for doc in docs:
-        pdf = where(data, "pdf", f"{doc['doc_id']}.pdf")
-        if not os.path.exists(pdf):
-            continue
-        sha = doc.get("pdf_sha256") or file_sha256(pdf, remember=False)
-        cache = where(data, "cache", f"{doc['doc_id']}.layout.json")
-        if os.path.exists(cache):
-            try:
-                with open(cache, encoding="utf-8") as fh:
-                    c = json.load(fh)
-            except ValueError:
-                c = {}                             # unreadable: read the PDF again
-            if c.get("pdf_sha256") == sha and c.get("parser") == version:
-                out[doc["doc_id"]] = (c["text"], c["spans"], c["stats"], c.get("error", ""),
-                                      c.get("raw", ""))
-                continue
-        todo.append((doc["doc_id"], pdf, sha, cache))
-    if todo:
-        long_steps.say(f"  reading {len(todo)} PDFs with {workers} workers ({len(out)} cached)")
-        progress = long_steps.Progress("  clean: PDFs read", len(todo))
-        for (did, pdf, sha, cache), got, err in long_steps.limited(
-                lambda t: _layout_job(t[1]), todo, lambda t: long_steps.pdf_seconds(t[1]), workers):
-            if err:
-                # Not cached: a failed read may be the box, not the PDF (memory, a half-
-                # written file), and is tried again.
-                out[did] = ("", [], {}, err, "")
-                progress.skip(did, err[:120])
-                continue
-            text, spans, stats, raw = got
-            out[did] = (text, spans, stats, "", raw)
-            files.write_atomic(cache, json.dumps({"pdf_sha256": sha, "parser": version, "text": text,
-                                                   "spans": spans, "stats": stats, "raw": raw}))
-            progress.step(did)
-        progress.end()
-    return out
 
 
 def previous_hashes(path):
@@ -280,9 +176,68 @@ def print_warnings(per_doc, not_cleaned):
         print("  clean: not read: " + "; ".join(f"{n} {why}" for why, n in by_reason.most_common()))
 
 
+def _unread_reason(doc, twins, layouts):
+    """Why this document is not cleaned, or '' when it is."""
+    did = doc["doc_id"]
+    if did in twins:
+        return f"translation ({doc.get('lang') or 'language not recorded'}) of English document {twins[did]}"
+    lay = layouts.get(did)
+    if lay is None:
+        return "no PDF"
+    if lay[3]:
+        return f"unreadable: {lay[3]}"
+    if len(re.sub(r"\s", "", lay[4])) < PDF_MIN_CHARS:
+        return "no text layer (a scan)"
+    return ""
+
+
+def _paragraph_row(did, ordinal, span, clean, parts, tagger, version):
+    """The paragraph row of one span of the cleaned text, and its text."""
+    a, b, path, title, block, p0, p1, meta = span
+    body = clean[a:b]
+    comp, sub = tagger.see(body, block, path)
+    src = meta.get("src") or ["", ""]
+    return body, {
+        "paragraph_id": f"{did}:p{ordinal:05d}", "doc_id": did,
+        "project_ids": project_at(parts, a), "ordinal": ordinal,
+        "section_path": path, "section_title": title[:SECTION_TITLE_MAX_CHARS], "block": block,
+        "char_start": a, "char_end": b, "n_tokens": len(TOKEN.findall(body)),
+        "text_sha256": sha_text(body),
+        "page_from": p0, "page_to": p1, "parser": version,
+        "for_model": str(block in MODEL_BLOCKS and not citation_only(body, block)).lower(),
+        "list_item": str(bool(meta.get("list_item"))).lower(),
+        "table_id": f"{did}:t{meta['table']:03d}" if "table" in meta else "",
+        "raw_start": src[0], "raw_end": src[1],
+        "component_number": comp,
+        "component_name": tagger.comp_name if comp else "",
+        "subcomponent_number": sub,
+        "subcomponent_name": tagger.sub_name if sub else "",
+        "component_mentions": "|".join(component_tags.mentions(body)),
+    }
+
+
+def _sentence_rows(row, body):
+    """The sentence rows of one paragraph's text."""
+    out = []
+    for k, (sa, sb) in enumerate(sentences.split(body), 1):
+        st = body[sa:sb]
+        out.append({
+            "sentence_id": f"{row['paragraph_id']}:s{k:03d}", "paragraph_id": row["paragraph_id"],
+            "doc_id": row["doc_id"], "ordinal": k,
+            "char_start": row["char_start"] + sa, "char_end": row["char_start"] + sb,
+            "n_tokens": len(TOKEN.findall(st)),
+            "text_sha256": sha_text(st),
+        })
+    return out
+
+
+def _document_parts(did, doc, parts):
+    return [{"doc_id": did, "part": k, "char_start": start, "char_end": end, "project_ids": owners,
+             "assigned_by": how, "listed_project_ids": doc["project_ids"]}
+            for k, (start, end, owners, how) in enumerate(parts, 1)]
+
+
 def main():
-    from wbg_portfolio.prepare import sentences
-    from wbg_portfolio.prepare import component_tags
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=data_root())
     ap.add_argument("--workers", type=int, default=3,
@@ -314,78 +269,36 @@ def main():
 
     for n, doc in enumerate(docs, 1):
         did = doc["doc_id"]
-        if did in twins:
-            not_cleaned.append((did, f"translation ({doc.get('lang') or 'language not recorded'}) of English document {twins[did]}"))
+        why = _unread_reason(doc, twins, layouts)
+        if why:
+            not_cleaned.append((did, why))
             continue
-        lay = layouts.get(did)
-        if lay is None:
-            not_cleaned.append((did, "no PDF"))
-            continue
-        text, spans, lstats, err, raw = lay
-        if err:
-            not_cleaned.append((did, f"unreadable: {err}"))
-            continue
-        if len(re.sub(r"\s", "", raw)) < PDF_MIN_CHARS:
-            not_cleaned.append((did, "no text layer (a scan)"))
-            continue
+        clean, spans, lstats, _err, raw = layouts[did]
         for k, v in lstats.items():
             stats[k] += v
-        clean = text
         staged.append((where(args.data, "pdf_text", f"{did}.txt"), raw))
         staged.append((os.path.join(clean_dir, f"{did}.txt"), clean))
 
         # Which project each stretch of the document belongs to: a combined appraisal
         # document is split at its data sheets (prepare/document_projects.py).
         parts = project_parts(clean, doc["project_ids"], doc.get("doc_kind"))
-        for k, (start, end, owners, how) in enumerate(parts, 1):
-            doc_parts.append({"doc_id": did, "part": k, "char_start": start,
-                              "char_end": end, "project_ids": owners, "assigned_by": how,
-                              "listed_project_ids": doc["project_ids"]})
-        kept, doc_paras = 0, []
+        doc_parts.extend(_document_parts(did, doc, parts))
+        kept = 0
         tagger = component_tags.Tagger(letters=component_tags.document_letters(
             (clean[a:b], block) for a, b, _p, _t, block, *_ in spans))
-        for ordinal, (a, b, path, title, block, p0, p1, meta) in enumerate(spans, 1):
-            body = clean[a:b]
-            pid = f"{did}:p{ordinal:05d}"
-            comp, sub = tagger.see(body, block, path)
-            ntok = len(TOKEN.findall(body))
-            if ntok < MIN_TOKENS and block != "heading" \
+        for ordinal, span in enumerate(spans, 1):
+            body, row = _paragraph_row(did, ordinal, span, clean, parts, tagger, version)
+            block = row["block"]
+            if row["n_tokens"] < MIN_TOKENS and block != "heading" \
                     and not (ROMAN.match(body) or annex_match(body)):
-                rejected.append({"unit_id": pid, "doc_id": did,
+                rejected.append({"unit_id": row["paragraph_id"], "doc_id": did,
                                  "reason": "too_short", "n_chars": len(body)})
                 stats["too_short"] += 1
                 continue
-            src = meta.get("src") or ["", ""]
-            doc_paras.append({
-                "paragraph_id": pid, "doc_id": did,
-                "project_ids": project_at(parts, a), "ordinal": ordinal,
-                "section_path": path, "section_title": title[:SECTION_TITLE_MAX_CHARS], "block": block,
-                "char_start": a, "char_end": b, "n_tokens": ntok,
-                "text_sha256": sha_text(body),
-                "page_from": p0, "page_to": p1, "parser": version,
-                "for_model": str(block in MODEL_BLOCKS
-                                 and not citation_only(body, block)).lower(),
-                "list_item": str(bool(meta.get("list_item"))).lower(),
-                "table_id": f"{did}:t{meta['table']:03d}" if "table" in meta else "",
-                "raw_start": src[0], "raw_end": src[1],
-                "component_number": comp,
-                "component_name": tagger.comp_name if comp else "",
-                "subcomponent_number": sub,
-                "subcomponent_name": tagger.sub_name if sub else "",
-                "component_mentions": "|".join(component_tags.mentions(body)),
-            })
+            paras.append(row)
             kept += 1
             if block in SENTENCE_BLOCKS:
-                for k, (sa, sb) in enumerate(sentences.split(body), 1):
-                    st = body[sa:sb]
-                    sents.append({
-                        "sentence_id": f"{pid}:s{k:03d}", "paragraph_id": pid,
-                        "doc_id": did, "ordinal": k,
-                        "char_start": a + sa, "char_end": a + sb,
-                        "n_tokens": len(TOKEN.findall(st)),
-                        "text_sha256": sha_text(st),
-                    })
-        paras.extend(doc_paras)
+                sents.extend(_sentence_rows(row, body))
         # Retention: how much of the PDF's text survives cleaning.
         rn = len(re.sub(r"\s", "", raw))
         cn = len(re.sub(r"\s", "", clean))

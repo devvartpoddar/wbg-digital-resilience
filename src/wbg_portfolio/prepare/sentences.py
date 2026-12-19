@@ -51,6 +51,7 @@ SEQ_BOUNDARY = re.compile(rf"[,.](?:\s+(?:and|or))?\s+(?=(?:{PAREN_MARKER}|{CLOS
 OPEN_MARKER = re.compile(rf"(?<!\S){PAREN_MARKER}\s")
 MARKER_VALUE = re.compile(rf"\(?({MARK})[.)]")
 FIRST_MARKERS = {"a", "i", "1"}
+# A list of more than twenty items is not printed in the documents, so markers stop at xx.
 ROMAN_SEQ = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii",
              "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "xix", "xx"]
 WORD_BEFORE = re.compile(r"([A-Za-z][A-Za-z.]*)$")

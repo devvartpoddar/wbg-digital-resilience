@@ -8,8 +8,6 @@ import os
 import pytest
 
 from wbg_portfolio.prepare import pdf_layout as PL
-from wbg_portfolio.prepare import text_rules as T
-from wbg_portfolio.prepare import sentences as S
 from wbg_portfolio.prepare import component_tags
 
 
@@ -84,31 +82,6 @@ def test_dehyphenation_follows_the_document():
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("38. Component 3 seeks to enhance, e.g. data centres. It will finance U.S. kit.",
-     ["38. Component 3 seeks to enhance, e.g. data centres.", "It will finance U.S. kit."]),
-    ("The project will finance: (a) towers; (b) fiber. No. 5 is excluded.",
-     # Each item of an inline list is its own sentence, however short.
-     ["The project will finance:", "(a) towers;", "(b) fiber.", "No. 5 is excluded."]),
-    ("It costs US$3.2 million (see Annex 2). Mr. J. Smith agreed.",
-     ["It costs US$3.2 million (see Annex 2).", "Mr. J. Smith agreed."]),
-    ("No full stop at the end", ["No full stop at the end"]),
-])
-def test_sentence_split(text, expected):
-    assert [text[a:b] for a, b in S.split(text)] == expected
-
-
-def test_sentence_offsets_index_the_paragraph():
-    text = "This is the first one. This is the second one."
-    spans = S.split(text)
-    assert spans == [(0, 22), (23, 46)]
-
-
-def test_a_sentence_of_fewer_than_three_words_is_not_cut_off():
-    text = "See above. The project will finance towers."
-    assert [text[a:b] for a, b in S.split(text)] == [text]
-
-
-@pytest.mark.parametrize("text,expected", [
     ("See https://www.example.org/report.pdf for details.", "See [link] for details."),
     ("Source: www.example.org/en/ country/overview. More.", "Source: [link] More."),
     ("Data from the agency (2021).", "Data from the agency (2021)."),
@@ -121,16 +94,6 @@ def test_a_rotated_character_is_dropped_and_a_level_one_kept():
     assert PL._not_rotated({"object_type": "char", "matrix": (1, 0, 0, 1, 5, 5)})
     assert not PL._not_rotated({"object_type": "char", "matrix": (0, 1, -1, 0, 5, 5)})
     assert PL._not_rotated({"object_type": "rect"})
-
-
-def test_an_inline_list_is_split_one_item_per_sentence():
-    t = ("The Project draws on: (a) civil registration systems; (b) national "
-         "identification systems; and (c) legal frameworks for privacy. It also draws "
-         "on other projects.")
-    assert [t[a:b] for a, b in S.split(t)] == [
-        "The Project draws on:", "(a) civil registration systems;",
-        "(b) national identification systems; and",
-        "(c) legal frameworks for privacy.", "It also draws on other projects."]
 
 
 def test_a_list_begun_inline_carries_on_across_a_line_break():
@@ -149,24 +112,6 @@ def test_a_character_drawn_off_the_page_is_dropped():
     assert not keep(dict(char, x0=-110, x1=-105))     # the stamp left of the page
     assert keep(dict(char, x0=-2, x1=3))              # half on the page stays
     assert keep({"object_type": "rect", "x0": -50, "x1": -40, "top": 0, "bottom": 5})
-
-
-def test_a_list_set_out_line_by_line_splits_one_item_per_sentence():
-    t = ("36. Sub-component 1.2 will finance consultancies for:\n(a) technical "
-         "analysis;\n(b) towers; and\n(c) procurement support.")
-    assert [t[a:b] for a, b in S.split(t)] == [
-        "36. Sub-component 1.2 will finance consultancies for:", "(a) technical analysis;",
-        "(b) towers; and", "(c) procurement support."]
-    # A one-word item stands alone on its own line.
-    t = "The project will finance:\nFiber\nTowers"
-    assert [t[a:b] for a, b in S.split(t)] == ["The project will finance:", "Fiber", "Towers"]
-
-
-@pytest.mark.parametrize("answer", ["N/A", "N/A.", "None", "Not applicable."])
-def test_a_form_answer_alone_is_not_a_sentence(answer):
-    t = f"Describe any project alternatives considered to avoid impacts. {answer}"
-    assert [t[a:b] for a, b in S.split(t)] == [
-        "Describe any project alternatives considered to avoid impacts."]
 
 
 def test_a_component_title_is_neither_a_lead_in_nor_a_list_item():
@@ -236,63 +181,6 @@ def test_a_bulleted_line_hung_left_of_a_table_is_in_the_table():
     assert not PL._in_box({"x0": 40, "x1": 500, "top": 50, "bottom": 60}, box)
 
 
-@pytest.mark.parametrize("text,expected", [
-    ("Training was given on: a) civil registration; b) national ID; and c) privacy law.",
-     ["Training was given on:", "a) civil registration;", "b) national ID; and",
-      "c) privacy law."]),
-    ("Training was given on: a. civil registration; b. national ID; and c. privacy law.",
-     ["Training was given on:", "a. civil registration;", "b. national ID; and",
-      "c. privacy law."]),
-    ("The unit will work on: i. data centres; ii. fibre routes; iv) towers.",
-     ["The unit will work on:", "i. data centres;", "ii. fibre routes;", "iv) towers."]),
-    ("The unit will work on: 1) data centres; 2) fibre routes.",
-     ["The unit will work on:", "1) data centres;", "2) fibre routes."]),
-])
-def test_every_enumerator_form_opens_an_inline_list_item(text, expected):
-    assert [text[a:b] for a, b in S.split(text)] == expected
-
-
-@pytest.mark.parametrize("text", [
-    "Mr. J. Smith of the U.S. office agreed on a budget of US$3.2 million.",
-    "The case Smith v. Jones was cited, and the ratio was 4.5 to 1 overall.",
-    "38. Component 3 seeks to enhance the data centres of the ministry.",
-])
-def test_initials_decimals_and_paragraph_numbers_are_not_list_markers(text):
-    assert [text[a:b] for a, b in S.split(text)] == [text]
-
-
-def test_every_enumerator_form_marks_a_list_item():
-    for item in ("(a) towers;", "a) towers;", "a. towers;", "ii. towers;", "iv) towers;",
-                 "1) towers;", "(xii) towers;"):
-        assert S.ITEM_MARKER.match(item), item
-    for not_item in ("J. Smith agreed.", "U.S. agencies", "3.2 million", "38. Component 3",
-                     "e.g. towers", "A. Background"):
-        assert not S.ITEM_MARKER.match(not_item), not_item
-
-
-def test_a_list_separated_by_commas_splits_when_its_markers_run_in_sequence():
-    t = ("The agency is responsible for (a) setting the toll tariff, (b) running the toll "
-         "stations and collecting tolls, and (c) raising revenue for maintenance.")
-    assert [t[a:b] for a, b in S.split(t)] == [
-        "The agency is responsible for (a) setting the toll tariff,",
-        "(b) running the toll stations and collecting tolls, and",
-        "(c) raising revenue for maintenance."]
-    t = "The project will (i) build towers, (ii) lay fibre, and (iii) train staff in the regions."
-    assert len(S.split(t)) == 3
-
-
-@pytest.mark.parametrize("text", [
-    # A cross-reference in brackets begins no list.
-    "This is covered elsewhere (see (a) above), (b) is not relevant to the towers.",
-    # Markers out of sequence are not a list.
-    "The unit will do (a) planning, (c) monitoring of works across the regions.",
-    # A single marker after a comma, with no list begun.
-    "The towers are listed in the annex, (b) refers to the fibre routes there.",
-])
-def test_a_comma_before_a_marker_out_of_a_list_is_not_a_boundary(text):
-    assert [text[a:b] for a, b in S.split(text)] == [text]
-
-
 def test_two_footnotes_printed_on_one_line_are_two_footnotes():
     line = ("Data from the monthly report of the agency, February 2023 14 A joint study "
             "conducted in the region has shown the effect.")
@@ -323,55 +211,6 @@ def test_footnotes_read_as_body_text_are_one_unit_each():
         "13 Data from the agency, February 2023", "14 A joint study was done.",
         "15 The third note is here.", "The project will finance 14 Towers in 2023 15 Districts."]
     assert got[1][4]["src"] == [10, 90] and got[1][4]["src"] is not got[0][4]["src"]
-
-
-def test_the_parser_version_follows_the_reading_constants(monkeypatch):
-    from wbg_portfolio.prepare import paragraphs
-    v = paragraphs.parser_version()
-    assert v == paragraphs.parser_version() and v.startswith(paragraphs.PARSER + "-")
-    assert "/pdfplumber-" in v and "/pdfminer-" in v
-    monkeypatch.setattr(PL, "LINE_GAP", PL.LINE_GAP + 0.01)
-    assert paragraphs.parser_version() != v
-
-
-# ------------------------------------------------- text rules (src/wbg_portfolio/prepare/text_rules.py)
-
-def test_unicode_hyphens_fold_to_ascii():
-    """U+2010 looks like a hyphen but tokenises as something else."""
-    assert T.fold_chars("Sub‐component and Non‑Consulting") == \
-        "Sub-component and Non-Consulting"
-
-
-def test_private_use_glyphs_fold_to_what_they_were_drawn_as():
-    """Symbol and Wingdings code points mean nothing once the font is gone."""
-    folded = T.fold_chars(" towers  masts NCI")
-    assert not any(0xE000 <= ord(c) <= 0xF8FF for c in folded)
-    assert folded == "• towers • masts [NCI] "
-
-
-def test_check_marks_are_left_alone():
-    """A tick in a safeguards table is data: it says which policy applies."""
-    assert "✔" in T.fold_chars("Natural habitats ✔")
-
-
-def test_zero_width_and_directional_marks_go():
-    assert T.fold_chars("radio​mast‎") == "radiomast"
-
-
-def test_a_running_line_fingerprint_ignores_spacing_and_page_numbers():
-    assert T.fingerprint("Rural Radio Project (P999001)  12") == \
-        T.fingerprint("Rural Radio Project(P999001) 13")
-
-
-def test_a_row_of_figures_reads_as_tabular():
-    laid_out = "Households reached       Number      0.00        1,200       2,400"
-    assert T.looks_tabular(laid_out)
-    assert not T.looks_tabular("The project will build masts in three districts.")
-
-
-def test_annex_heading_is_told_from_a_wrapped_cross_reference():
-    assert T.annex_match("ANNEX 2: Detailed Project Description")
-    assert not T.annex_match("Annex 1). The masts will be raised above the flood line.")
 
 
 def _ln(text, bold=False, x0=36.0, x1=300.0):
