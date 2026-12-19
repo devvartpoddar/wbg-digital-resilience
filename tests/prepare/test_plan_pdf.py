@@ -7,7 +7,9 @@ import os
 from collections import Counter
 import pytest
 
-from wbg_portfolio.prepare import packages as P
+from wbg_portfolio.prepare import component_match
+from wbg_portfolio.prepare import description_text
+from wbg_portfolio.prepare import plan_pdf_merge
 from wbg_portfolio.prepare import state
 from wbg_portfolio.fetch import plan_files as FP
 from wbg_portfolio.shared import control_panel
@@ -69,7 +71,7 @@ def test_a_reference_is_read_through_a_clipped_cell_and_bled_text():
 
 
 def test_the_reference_key_ignores_where_a_clipped_cell_put_its_hyphens():
-    assert plan_pdf.ref_key("MD-STATEUNI-410921-GO-RFQ") == plan_pdf.ref_key(P.norm_ref("MD-STATEUNI-410921-GO-R FQ"))
+    assert plan_pdf.ref_key("MD-STATEUNI-410921-GO-RFQ") == plan_pdf.ref_key(description_text.norm_ref("MD-STATEUNI-410921-GO-R FQ"))
 
 
 def test_amounts_are_plain_numbers_in_the_form_the_text_reading_stores():
@@ -122,7 +124,7 @@ def pdf_of(*cells, unread=0):
 
 def merge(packages, pdf, share=0.5):
     counters = Counter()
-    P.merge_plan_pdf(packages, pdf, P.Components(COMPONENTS), share, counters)
+    plan_pdf_merge.merge_plan_pdf(packages, pdf, component_match.Components(COMPONENTS), share, counters)
     return counters
 
 
@@ -336,7 +338,7 @@ def test_reading_is_restricted_to_the_referenced_plan_documents(tmp_path, monkey
 
     def fake_read_pdf(p):
         return ([{"ref_key": "AAX1", "component_cell": "", "amount": "",
-                  "ref_printed": "AA-X-1", "page": 1, "has_amount_column": ""}], 0)
+                  "ref_printed": "AA-X-1", "page": 1}], 0)
 
     # The read runs in a child process; what was read is told by the lines it logs.
     monkeypatch.setattr(plan_pdf, "read_pdf", fake_read_pdf)
@@ -364,7 +366,7 @@ def test_the_cache_holds_each_plan_before_the_next_one_is_read(tmp_path, monkeyp
 
     def fake_read_pdf(p):
         return ([{"ref_key": "AAX1", "component_cell": "Comp 1", "amount": "1.00",
-                  "ref_printed": "AA-X-1", "page": 1, "has_amount_column": "true"}], 0)
+                  "ref_printed": "AA-X-1", "page": 1}], 0)
 
     real_cache_rows = plan_pdf.cache_rows
 
@@ -413,3 +415,55 @@ def test_a_dotted_thousand_in_a_plan_cell_is_thousands_not_cents():
     assert plan_pdf.parse_amount("1.500") == "1500.00"
     assert plan_pdf.parse_amount("1.500.000") == "1500000.00"
     assert plan_pdf.parse_amount("12.50") == "12.50"
+
+
+def _one_pdf(tmp_path, monkeypatch, read):
+    pdf_dir = tmp_path / "raw" / "plan_pdf"
+    pdf_dir.mkdir(parents=True)
+    (pdf_dir / "D1.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+    monkeypatch.setattr(plan_pdf, "read_pdf", read)
+    return tmp_path / "procurement" / "plan_pdf_rows.csv"
+
+
+def _read_with_one_row(path):
+    return ([{"ref_key": "AAX1", "component_cell": "", "amount": "", "ref_printed": "AA-X-1", "page": 1}], 3)
+
+
+def test_a_cached_plan_is_read_again_when_the_reader_version_changes(tmp_path, monkeypatch):
+    _one_pdf(tmp_path, monkeypatch, _read_with_one_row)
+    lines = []
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert any("D1 read" in x for x in lines)
+    lines.clear()
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert not any("D1 read" in x for x in lines)
+    monkeypatch.setattr(plan_pdf, "READER_VERSION", "plan-pdf-next")
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert any("D1 read" in x for x in lines)
+
+
+def test_a_plan_cached_with_no_version_is_current_and_is_stamped_so_a_later_bump_reads_it(tmp_path, monkeypatch):
+    cache = _one_pdf(tmp_path, monkeypatch, _read_with_one_row)
+    sha = plan_pdf.file_sha256(str(tmp_path / "raw" / "plan_pdf" / "D1.pdf"), remember=False)
+    cache.parent.mkdir(parents=True)
+    # the cache as it was before versions: the unread count rode in ref_printed
+    cache.write_text("doc_id,pdf_sha256,row_index,page,ref_printed,ref_key,component_cell,amount,"
+                     "has_amount_column\n"
+                     f"D1,{sha},-1,,3,,,,\n"
+                     f"D1,{sha},0,1,AA-X-1,AAX1,,,false\n", encoding="utf-8")
+    lines = []
+    got = plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert not any("D1 read" in x for x in lines) and got["D1"]["unread"] == 3
+    with open(cache, newline="", encoding="utf-8") as fh:
+        assert {r["reader_version"] for r in csv.DictReader(fh)} == {plan_pdf.READER_VERSION}
+    monkeypatch.setattr(plan_pdf, "READER_VERSION", "plan-pdf-next")
+    plan_pdf.read_all(str(tmp_path), log=lines.append)
+    assert any("D1 read" in x for x in lines)
+
+
+def test_the_unread_count_has_its_own_column(tmp_path, monkeypatch):
+    cache = _one_pdf(tmp_path, monkeypatch, _read_with_one_row)
+    plan_pdf.read_all(str(tmp_path), log=lambda *_: None)
+    with open(cache, newline="", encoding="utf-8") as fh:
+        summary = next(r for r in csv.DictReader(fh) if r["row_index"] == "-1")
+    assert summary["unread"] == "3" and summary["ref_printed"] == ""

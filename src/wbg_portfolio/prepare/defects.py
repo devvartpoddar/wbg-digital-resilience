@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.shared.files import read_csv
-from wbg_portfolio.prepare.packages import norm_ref, REF_INLINE
+from wbg_portfolio.prepare.description_text import norm_ref, REF_INLINE
 from wbg_portfolio.prepare import spacing  # noqa: E402
 
 # Blocks meant to read as prose; tables and front matter are not, so the prose checks run on
@@ -27,7 +27,8 @@ PROSE_BLOCKS = ("narrative", "annex")
 PROCUREMENT_TABLES = ("packages", "notices", "awards")
 
 # Model tokens per word for openai/text-embedding-3-large on this corpus, as billed
-# (3,027,632 tokens for 2,287,945 words); used for an estimate column.
+# (3,027,632 tokens for 2,287,945 words); used for an estimate column only. A measured ratio,
+# kept as the division so its value is exact, not a setting a person tunes.
 TOKENS_PER_WORD = 3_027_632 / 2_287_945
 
 # {"appraisal": [(name, scope, severity, fn)], "procurement": [...]}.
@@ -89,10 +90,10 @@ APPRAISAL_PATTERNS = (
     ("smart quote, ligature or hyphen left unfolded", "defect",
      "[‘’“”–‐‑­ﬁﬂ ]"),
 )
-ALL_BLOCKS = {"smart quote, ligature or hyphen left unfolded"}
+UNFOLDED_ANYWHERE = {"smart quote, ligature or hyphen left unfolded"}
 
 for _name, _sev, _rx in APPRAISAL_PATTERNS:
-    check(_name, scope=() if _name in ALL_BLOCKS else PROSE_BLOCKS, severity=_sev)(
+    check(_name, scope=() if _name in UNFOLDED_ANYWHERE else PROSE_BLOCKS, severity=_sev)(
         lambda t, rx=re.compile(_rx): rx.findall(t))
 
 
@@ -285,7 +286,7 @@ def _supplier_over(row):
         total = float(row.get("total_amount") or 0)
         supp = float(row.get("supplier_amount") or 0)
     except ValueError:
-        return []
+        return ["amount is not a number"]
     return ["over"] if supp > total + 0.01 else []
 
 
@@ -419,11 +420,8 @@ def load(data, table):
 def load_vocab(data):
     """Build the run's vocabulary exactly as clean_procurement does."""
     global VOCAB, NAMES
-    raw = []
-    for name in ("packages_raw", "notices_raw", "awards_raw"):
-        rows = load(data, name) or []
-        raw += [r.get("description") or "" for r in rows]
-    VOCAB, NAMES = spacing.corpus_vocab(raw, data)
+    VOCAB, NAMES = spacing.procurement_vocab(
+        [load(data, name) or [] for name in ("packages_raw", "notices_raw", "awards_raw")], data)
 
 
 def procurement(data, examples=5):

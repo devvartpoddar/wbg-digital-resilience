@@ -3,7 +3,8 @@
 A stage runs again when its code, the files it reads or the files it wrote differ from when
 it last ran; a project is fetched once, and its record again when it is old enough.
 The pipeline (src/wbg_portfolio/pipeline.py) runs the stages; this file only says which."""
-import ast, datetime, glob, hashlib, json, os, re
+import ast, datetime, functools, glob, hashlib, json, os, re
+from importlib.metadata import PackageNotFoundError, version
 
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.files import read_csv
@@ -69,10 +70,10 @@ def _library_versions():
     """The PDF reader's version: an upgrade changes how text is read, so
     every stage after it must run again (AGENTS.md rule 7)."""
     try:
-        from importlib.metadata import version
         return f"pdfplumber={version('pdfplumber')}"
-    except Exception:
-        return "pdfplumber=unknown"
+    except PackageNotFoundError:
+        raise SystemExit("state: pdfplumber is not installed, so the stages cannot be told "
+                         "from an upgrade of it; install it (pyproject.toml lists it)")
 
 
 SETTING_READ = re.compile(rb"""control_panel\.(?:require|flag)\(\s*["']([a-z_]+\.[a-z_.]+)["']""")
@@ -151,8 +152,11 @@ def load(data):
     try:
         with open(state_file(data), encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         pass
+    except ValueError:
+        raise SystemExit(f"state: {state_file(data)} is not valid JSON; repair it, or delete it "
+                         f"to run every stage again")
     seen = {"appraisal": set(), "procurement": set(), "projects": set()}
     for r in read_csv(where(data, "documents")):
         seen["appraisal"].update(p for p in r["project_ids"].split("|") if p)
@@ -166,13 +170,15 @@ def load(data):
 
 
 def fetch_status(data, kind, asked):
-    """(ok, failed) from the fetch's status file; everything asked counts as
-    ok when the fetcher wrote none."""
+    """(ok, failed) from the fetch's status file, which every fetch writes: a missing or
+    unreadable one stops the run, since counting what was asked as fetched would hide a failure."""
+    path = where(data, "fetch_status", f"{kind}.json")
     try:
-        with open(where(data, "fetch_status", f"{kind}.json"), encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             s = json.load(fh)
-    except (OSError, ValueError):
-        return list(asked), []
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"state: the {kind} fetch left no readable {path} ({exc}); "
+                         f"run the fetch again")
     ok = set(s.get("ok", []))
     return [p for p in asked if p in ok], [p for p in asked if p not in ok]
 
@@ -205,14 +211,17 @@ def stale_stages(data=None):
 PROJECT_REFRESH_DAYS = control_panel.require("fetch.project_refresh_days")
 
 
-def record_due(pid, fetched_on, today, data, _status={}):
+@functools.lru_cache(maxsize=None)
+def _status_by_project(data):
+    """{project id: status} from projects.csv, read once per data folder in a run."""
+    return {r["project_id"]: r.get("status", "") for r in read_csv(where(data, "projects"))}
+
+
+def record_due(pid, fetched_on, today, data):
     """Whether a project's record is old enough to fetch again: fetched
     PROJECT_REFRESH_DAYS ago or more (or before dates were recorded), and the
     project not Closed."""
-    if not _status.get(data):
-        _status[data] = {r["project_id"]: r.get("status", "")
-                         for r in read_csv(where(data, "projects"))}
-    if _status[data].get(pid) == "Closed":
+    if _status_by_project(data).get(pid) == "Closed":
         return False
     try:
         age = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(fetched_on)).days

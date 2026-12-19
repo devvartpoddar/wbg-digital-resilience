@@ -7,7 +7,7 @@ import pytest
 from wbg_portfolio import corpus_update, stage_processes
 from wbg_portfolio.prepare import state
 from wbg_portfolio.shared import selection
-from wbg_portfolio.shared.paths import where
+from wbg_portfolio.shared.paths import where, write_fetch_status
 
 
 COHORT = [
@@ -93,6 +93,15 @@ def store(tmp_path, cohort):
 
 
 
+KINDS = {"fetch/documents.py": "appraisal", "fetch/procurement.py": "procurement", "fetch/projects.py": "projects"}
+
+
+def _fetch_says_all_fetched(script, args, data):
+    """What the real fetches always leave: the status file naming the projects they read."""
+    if script in KINDS:
+        write_fetch_status(data, KINDS[script], args[1].split(","), [])
+
+
 def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
         store, cohort, monkeypatch):
     calls = []
@@ -100,6 +109,7 @@ def test_prepare_fetches_only_what_is_new_and_skips_what_did_not_change(
 
     def run(script, *a, data, tail=0):
         calls.append((script, a))
+        _fetch_says_all_fetched(script, a, data)
         for spec in outputs.get(script, []):          # a stage writes its outputs
             path = where(data, *spec)
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -133,6 +143,8 @@ def test_a_project_whose_fetch_failed_is_tried_again(store, cohort, monkeypatch,
 
     def fake_run(script, *a, data, tail=0):
         calls.append(script)
+        if script != "fetch/procurement.py":
+            _fetch_says_all_fetched(script, a, data)
         if script == "fetch/procurement.py":
             path = os.path.join(data, "reports", "fetch_status", "procurement.json")
             os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -12,6 +12,8 @@ the appraisal prose; only spaces are ever changed.
 import re
 from collections import Counter
 
+# The repair thresholds below are the algorithm's definition, not settings a person tunes: they
+# stay in code.
 MIN_SEEN = 3
 # Without English prose to arbitrate, frequency does: a joined or split form wins only when
 # it is this many times more common than the alternative.
@@ -88,6 +90,12 @@ def corpus_vocab(descriptions, data=None):
                 if re.search(r"[a-z][A-Z]", w):
                     names[w.lower()] += 1
     return vocab, names
+
+
+def procurement_vocab(raw_tables, data=None):
+    """corpus_vocab over the description of every row of the raw packages, notices and awards
+    tables: the one place the procurement vocabulary is built, for the cleaning and its checks."""
+    return corpus_vocab([r.get("description") or "" for rows in raw_tables for r in rows], data)
 
 
 def _prose_word(word, vocab):

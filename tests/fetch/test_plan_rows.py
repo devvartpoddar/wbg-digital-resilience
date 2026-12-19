@@ -5,7 +5,8 @@ import os
 import pytest
 
 from wbg_portfolio.fetch import plan_rows
-from wbg_portfolio.prepare import packages as C
+from wbg_portfolio.prepare import description_text as C
+from wbg_portfolio.prepare import value_sets as V
 from wbg_portfolio.fetch import plan_table as PT
 
 
@@ -110,23 +111,23 @@ class TestNormalisationOfForeignValues:
         ("Cancelado", "Canceled"),
     ])
     def test_a_foreign_status_becomes_the_step_label(self, raw, expected):
-        assert C.norm_status(raw) == expected
+        assert V.norm_status(raw) == expected
 
     @pytest.mark.parametrize("raw", ["Terminated", "Résilié", "Rescindido"])
     def test_termination_has_its_own_value(self, raw):
         """A contract signed and then ended early is neither signed nor
         canceled: STEP has its own value for it, and so does this."""
-        assert C.norm_status(raw) == "Terminated"
+        assert V.norm_status(raw) == "Terminated"
 
     @pytest.mark.parametrize("raw,expected", [
         ("Firmado", "Signed"), ("En ejecución", "Under Implementation"),
         ("Anulado", "Canceled"), ("Pendiente", "Pending")])
     def test_a_spanish_status_becomes_the_step_label(self, raw, expected):
-        assert C.norm_status(raw) == expected
+        assert V.norm_status(raw) == expected
 
     def test_a_french_method_becomes_the_bank_code(self):
-        assert C.norm_method("Demande de prix") == "RFQ"
-        assert C.norm_method(
+        assert V.norm_method("Demande de prix") == "RFQ"
+        assert V.norm_method(
             "Sélection fondée sur les qualifications des consultants") == "CQS"
 
     def test_enum_folding_does_not_touch_the_stored_description(self):

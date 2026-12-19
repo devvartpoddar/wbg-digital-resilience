@@ -78,3 +78,24 @@ The band rule changed: no first-pass score commits a pair on its own. From `band
 - **Projects interface** (2026-10-20): version 3 held records version 2 lacked for 81 of 251 projects; the two forms disagreed on the commitment for 30 of 131 projects with both. Several restructurings cut component costs sharply (US$56.5 million to 8.1; 200 to 100) before the interface showed it.
 - **Links, first full run**: 13,713 packages, 4,530 with an asset at 0.5 (3,218 of them digital systems); 98,539 commitment-package pairs asked, about one in sixteen linking at 0.5, one unit linking to 49 packages. Pairing on a shared asset group rather than a shared asset made the pairs many; the link now pairs on the asset.
 - **Sentence length** (327 graded sentences, six measures): precision at 0.5 flat by length (0.83 to 0.88); recall fell only above 50 words (0.86).
+
+## Plan PDF trial
+
+Measured 2026-11-21 on 12 plans of 12 projects, run on a throwaway data folder with the real fetch and clean (no model). Counted per plan document, over the packages of that plan version; "disagreements" are packages where the text reading had a component and the PDF's cell names another (the text reading was kept). No value the text reading had was changed (checked by comparing the two packages tables).
+
+| Plan | Packages | PDF rows read (matched) | Components filled | Amounts filled | Disagreements | Note |
+|---|---|---|---|---|---|---|
+| 40107975 | 283 | 378 (0) | 0 | 0 | | rejected by the guard: cell text scrambled |
+| 40110606 | 243 | 243 (243) | 209 | 243 | 1 | |
+| 40115160 | 264 | 264 (236) | 194 | 234 | 7 | |
+| 40134071 | 140 | 140 (140) | 0 | 5 | 0 | Component column empty in the PDF |
+| 40137886 | 122 | 124 (124) | 0 | 4 | 0 | Component column empty in the PDF |
+| 40136923 | 191 | 192 (187) | 0 | 8 | 0 | components already read |
+| 40032248 | 63 | 63 (63) | 51 | 0 | 0 | |
+| 40121625 | 89 | 90 (90) | 0 | 2 | 0 | Component column empty in the PDF |
+| 40134888 | 61 | 62 (61) | 0 | 0 | 0 | no Estimated Amount column; no component printed |
+| 40112011 | 67 | 67 (67) | 43 | 0 | 0 | |
+| 40130555 | 60 | 15 (15) | 0 | 0 | 0 | the extraction found 15 rows of 60 |
+| 40108771 | 165 | 168 (168) | 90 | 127 | 3 | |
+
+The first six are the plans of the trial that chose the method; the last six (different regions, approval years 2020 to 2024, chosen for many packages without a component) were not seen before. Across the 12 plans, 575 packages gained a component and 599 an estimated amount. Reading takes about one second a page, once per PDF (the rows are cached by checksum); a re-run with nothing new gave a byte-identical `packages.csv`.

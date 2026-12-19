@@ -175,7 +175,7 @@ def test_name_keys_and_names_drop_a_lettered_prefix():
 
 
 def test_a_plan_matches_a_lettered_component_by_name_or_letter():
-    from wbg_portfolio.prepare import packages as P
+    from wbg_portfolio.prepare import component_match as P
     rows = [{"project_ids": "P1", "doc_id": "D1", "disclosure_date": "2020-01-01",
              "number": "A", "name": "Rules and Institutions for Rural Radio"},
             {"project_ids": "P1", "doc_id": "D1", "disclosure_date": "2020-01-01",
@@ -224,7 +224,7 @@ def test_a_lettered_document_still_tags_its_components_and_a_stray_letter_is_ign
 
 
 def _plan_components(*numbers):
-    from wbg_portfolio.prepare import packages as P
+    from wbg_portfolio.prepare import component_match as P
     return P.Components([{"project_ids": "P1", "doc_id": "D1", "disclosure_date": "2020-01-01",
                           "number": n, "name": f"Invented component number {n} name"} for n in numbers])
 

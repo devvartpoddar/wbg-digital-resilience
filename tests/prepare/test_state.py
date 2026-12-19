@@ -1,5 +1,10 @@
 """Which prepare stages are out of date: a changed panel line a stage's code reads runs it again."""
+from importlib.metadata import PackageNotFoundError
+
+import pytest
+
 from wbg_portfolio.prepare import state
+from wbg_portfolio.shared.paths import write_fetch_status
 from wbg_portfolio.shared import control_panel
 
 
@@ -29,3 +34,26 @@ def test_a_stage_depends_on_every_file_its_script_imports_directly_or_not():
             "fetch/plan_table.py", "fetch/procurement_vocab.json"} <= set(code)
     # prepare/paragraphs.py reaches the text rules through the files it imports
     assert "prepare/text_rules.py" in _stage("clean")[2] and "shared/paths.py" in _stage("projects")[2]
+
+
+def test_a_missing_fetch_status_file_stops_the_run_instead_of_counting_all_as_fetched(tmp_path):
+    with pytest.raises(SystemExit, match="fetch left no readable"):
+        state.fetch_status(str(tmp_path), "appraisal", ["P1"])
+    write_fetch_status(str(tmp_path), "appraisal", ["P1"], ["P2"])
+    assert state.fetch_status(str(tmp_path), "appraisal", ["P1", "P2"]) == (["P1"], ["P2"])
+
+
+def test_a_corrupt_state_file_stops_the_run_and_a_missing_one_starts_afresh(tmp_path):
+    path = tmp_path / "reports" / "stages.json"
+    path.parent.mkdir()
+    path.write_text("{not json")
+    with pytest.raises(SystemExit, match="not valid JSON"):
+        state.load(str(tmp_path))
+
+
+def test_a_missing_pdf_reader_stops_the_fingerprint(monkeypatch):
+    def absent(_name):
+        raise PackageNotFoundError
+    monkeypatch.setattr(state, "version", absent)
+    with pytest.raises(SystemExit, match="pdfplumber is not installed"):
+        state.fingerprint("/nowhere", [], [])

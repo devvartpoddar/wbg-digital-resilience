@@ -9,7 +9,11 @@ import pytest
 
 from wbg_portfolio.shared.paths import data_root
 from wbg_portfolio.prepare import packages as P
-from wbg_portfolio.shared import dates
+from wbg_portfolio.prepare import component_match
+from wbg_portfolio.prepare import description_text
+from wbg_portfolio.prepare import package_status
+from wbg_portfolio.prepare import value_sets
+from wbg_portfolio.shared import dates, files
 from wbg_portfolio.prepare import defects as AP
 from wbg_portfolio.fetch import plan_rows
 from wbg_portfolio.prepare import spacing
@@ -19,37 +23,34 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DATA = data_root()
 
 
-# ------------------------------------------------------- step 1: characters
 
-def test_step1_folds_the_same_glyphs_clean_py_folds():
+def test_folds_the_same_glyphs_the_appraisal_side_folds():
     """CHAR_MAP is imported, not copied. Symbol and Wingdings put the same code
     points in both corpora, and the fix on the appraisal side cost two rounds."""
-    assert P.collapse("Supply\u00a0of  fibre\u2010optic \uf0b7 cable") == \
+    assert description_text.collapse("Supply\u00a0of  fibre\u2010optic \uf0b7 cable") == \
         "Supply of fibre-optic \u2022 cable"
 
 
-def test_step1_collapses_whitespace_and_trims():
-    assert P.collapse("  Supply\n\t of   cable  ") == "Supply of cable"
+def test_collapses_whitespace_and_trims():
+    assert description_text.collapse("  Supply\n\t of   cable  ") == "Supply of cable"
 
 
-def test_step1_does_not_nfkc_normalise():
+def test_does_not_nfkc_normalise():
     """A comparison operator is not two characters."""
-    assert P.collapse("a\u2264b") == "a\u2264b"
+    assert description_text.collapse("a\u2264b") == "a\u2264b"
 
 
-# ------------------------------------------------------- step 2: case folding
 
-def test_step2_folds_a_matching_copy_and_keeps_the_original():
-    marks = P.split_markers("Supply of ICT Equipment")
+def test_folds_a_matching_copy_and_keeps_the_original():
+    marks = description_text.split_markers("Supply of ICT Equipment")
     assert marks["description"] == "Supply of ICT Equipment"
 
 
-# --------------------------------------------- steps 3 and 4: markers, lot
 
-def test_step4_splits_lot_phase_and_rebid_into_columns():
+def test_splits_lot_phase_and_rebid_into_columns():
     """The card's worked example. One string in, a description, a lot and a
     rebid flag out - which linking a plan package to its award depends on."""
-    marks = P.split_markers("FIBER OPTIC CABLE SUPPLY - LOT 2 (REBID)")
+    marks = description_text.split_markers("FIBER OPTIC CABLE SUPPLY - LOT 2 (REBID)")
     assert marks["lot_or_phase"] == "Lot 2"
     assert marks["is_rebid"] is True
     assert marks["description"] == "FIBER OPTIC CABLE SUPPLY"
@@ -57,46 +58,45 @@ def test_step4_splits_lot_phase_and_rebid_into_columns():
     assert "REBID" not in marks["description"].upper()
 
 
-def test_step4_keeps_the_digits_it_has_to():
+def test_keeps_the_digits_it_has_to():
     """Digits are kept: in this corpus 'Lot 2' distinguishes a package, where in
     an appraisal paragraph a digit is usually a footnote marker. prepare/paragraphs.py strips
     them; this must not."""
-    marks = P.split_markers("Supply of 3 Desktop Computers")
+    marks = description_text.split_markers("Supply of 3 Desktop Computers")
     assert marks["description"] == "Supply of 3 Desktop Computers"
     assert marks["lot_or_phase"] == ""
 
 
-def test_step4_reads_phase_and_the_french_lot_forms():
-    assert P.split_markers("Fourniture de materiel - Lote 3")["lot_or_phase"] == "Lot 3"
-    assert P.split_markers("Works - Phase II")["lot_or_phase"] == "Phase II"
-    assert P.split_markers("Lot No. 4: Laptops")["lot_or_phase"] == "Lot 4"
+def test_reads_phase_and_the_french_lot_forms():
+    assert description_text.split_markers("Fourniture de materiel - Lote 3")["lot_or_phase"] == "Lot 3"
+    assert description_text.split_markers("Works - Phase II")["lot_or_phase"] == "Phase II"
+    assert description_text.split_markers("Lot No. 4: Laptops")["lot_or_phase"] == "Lot 4"
 
 
-def test_step4_takes_a_marker_out_only_at_the_edges():
+def test_takes_a_marker_out_only_at_the_edges():
     """Taken from the middle, the words left would not read."""
-    marks = P.split_markers("Phase 1 and Phase 2 works")
+    marks = description_text.split_markers("Phase 1 and Phase 2 works")
     assert marks["description"] == "Phase 1 and Phase 2 works"
     assert marks["lot_or_phase"] == "Phase 1; Phase 2"
-    assert P.split_markers("Supply of laptops (Lot 2)")["description"] == "Supply of laptops"
+    assert description_text.split_markers("Supply of laptops (Lot 2)")["description"] == "Supply of laptops"
 
 
-def test_step4_does_not_read_a_broken_word_as_a_phase():
-    assert P.split_markers("Phase s of works")["lot_or_phase"] == ""
-    assert P.split_markers("Travaux de rehabilitation (Re-bidding)")["is_rebid"] is True
+def test_does_not_read_a_broken_word_as_a_phase():
+    assert description_text.split_markers("Phase s of works")["lot_or_phase"] == ""
+    assert description_text.split_markers("Travaux de rehabilitation (Re-bidding)")["is_rebid"] is True
 
 
-def test_step3_removes_the_reference_that_is_embedded_in_the_description():
-    marks = P.split_markers("AA-AGENCY-123456-CS-QCBS - Provision of consulting services")
+def test_removes_the_reference_that_is_embedded_in_the_description():
+    marks = description_text.split_markers("AA-AGENCY-123456-CS-QCBS - Provision of consulting services")
     assert marks["ref_in_text"] == "AA-AGENCY-123456-CS-QCBS"
     assert marks["description"] == "Provision of consulting services"
 
 
-def test_step3_leaves_a_leading_code_that_is_not_a_reference():
-    marks = P.split_markers("LOT 3 Supply of cables")
+def test_leaves_a_leading_code_that_is_not_a_reference():
+    marks = description_text.split_markers("LOT 3 Supply of cables")
     assert "Supply of cables" in marks["description"]
 
 
-# ------------------------------------------------ step 5: borrower reference
 
 @pytest.mark.parametrize("raw,want", [
     ("aa agency 555555 cw rfb", "AA-AGENCY-555555-CW-RFB"),
@@ -108,17 +108,16 @@ def test_step3_leaves_a_leading_code_that_is_not_a_reference():
     ("", ""),
     (None, ""),
 ])
-def test_step5_normalises_case_whitespace_and_separators(raw, want):
-    assert P.norm_ref(raw) == want
+def test_normalises_case_whitespace_and_separators(raw, want):
+    assert description_text.norm_ref(raw) == want
 
 
-def test_step5_does_not_fuse_a_lot_number_into_a_contract_number():
+def test_does_not_fuse_a_lot_number_into_a_contract_number():
     """Dropping the separators entirely would make 'A-12-3' and 'A-123'
     the same key, and they are different packages."""
-    assert P.norm_ref("A-12-3") != P.norm_ref("A-123")
+    assert description_text.norm_ref("A-12-3") != description_text.norm_ref("A-123")
 
 
-# ------------------------------------------------------------- step 6: language
 
 @pytest.mark.parametrize("text,want", [
     ("Provision of consulting services for the project", "en"),
@@ -128,33 +127,31 @@ def test_step5_does_not_fuse_a_lot_number_into_a_contract_number():
     ("", "en"),
     ("XYZ 1234", "en"),
 ])
-def test_step6_detects_the_language_and_never_translates(text, want):
-    lang = P.detect_lang(text)
+def test_detects_the_language_and_never_translates(text, want):
+    lang = description_text.detect_lang(text)
     assert lang == want
-    assert text == text  # not translated, not rewritten
 
 
-def test_step6_falls_back_rather_than_guessing_on_a_tie():
-    assert P.detect_lang("de de de de") == "en"
+def test_falls_back_rather_than_guessing_on_a_tie():
+    assert description_text.detect_lang("de de de de") == "en"
 
 
-# ------------------------------------------------------------ step 7: placeholder
 
 @pytest.mark.parametrize("text", ["TBD", "Goods", "N/A", "", "AA-AGENCY-123456-CS-QCBS",
                                   "To be determined", "Services"])
-def test_step7_flags_a_placeholder(text):
-    assert P.is_placeholder(text) is True
+def test_flags_a_placeholder(text):
+    assert description_text.is_placeholder(text) is True
 
 
 @pytest.mark.parametrize("text", [
     "Supply, installation and commissioning of network equipment",
     "Rehabilitation of the e-commerce innovation centre",
 ])
-def test_step7_does_not_flag_a_real_description(text):
-    assert P.is_placeholder(text) is False
+def test_does_not_flag_a_real_description(text):
+    assert description_text.is_placeholder(text) is False
 
 
-def test_step7_flags_rather_than_drops():
+def test_flags_rather_than_drops():
     """The row still evidences that a package exists and moves through the plan,
     so the flag never removes it. Nothing in this module drops a row for being
     short or non-descriptive."""
@@ -169,7 +166,6 @@ def test_step7_flags_rather_than_drops():
     assert len(out) == 1 and out[0]["is_placeholder"] == "true"
 
 
-# --------------------------------------------------------------- step 9: enums
 
 @pytest.mark.parametrize("raw,want", [
     ("Signed", "Signed"), ("Canceled", "Canceled"), ("Cancelled", "Canceled"),
@@ -180,8 +176,8 @@ def test_step7_flags_rather_than_drops():
     ("En attente d'", "Pending Implementation"), ("Planned", "Planned"),
     ("", "unknown"), ("Whatever", "unknown"),
 ])
-def test_step9_normalises_status_and_counts_the_rest(raw, want):
-    assert P.norm_status(raw) == want
+def test_normalises_status_and_counts_the_rest(raw, want):
+    assert value_sets.norm_status(raw) == want
 
 
 @pytest.mark.parametrize("method,category,want", [
@@ -199,24 +195,24 @@ def test_step9_normalises_status_and_counts_the_rest(raw, want):
     ("Something else", "", "unknown"),
     ("", "", "unknown"),
 ])
-def test_step9_maps_the_method_to_the_bank_code(method, category, want):
-    assert P.norm_method(method, category) == want
+def test_maps_the_method_to_the_bank_code(method, category, want):
+    assert value_sets.norm_method(method, category) == want
 
 
-def test_step9_reads_the_method_out_of_a_step_reference_code():
+def test_reads_the_method_out_of_a_step_reference_code():
     """STEP writes the method code into the reference, which covers rows whose
     method cell was not read."""
-    assert P.norm_method("AA-AGENCY-555555-CW-RFB") == "RFB"
-    assert P.norm_method("AA-AGENCY-555556-CS-INDV") == "INDV"
-    assert P.norm_method("AA-AGENCY-123456-GO-RFQ2") == "RFQ"
-    assert P.norm_method("AA-AGENCY-12345-CS-SFQC") == "QCBS"
-    assert P.norm_method("XX-ABC-123-GO-RF") == "unknown"
+    assert value_sets.norm_method("AA-AGENCY-555555-CW-RFB") == "RFB"
+    assert value_sets.norm_method("AA-AGENCY-555556-CS-INDV") == "INDV"
+    assert value_sets.norm_method("AA-AGENCY-123456-GO-RFQ2") == "RFQ"
+    assert value_sets.norm_method("AA-AGENCY-12345-CS-SFQC") == "QCBS"
+    assert value_sets.norm_method("XX-ABC-123-GO-RF") == "unknown"
 
 
 def test_a_clipped_method_cell_is_read_from_the_other_cells():
-    assert P.method_in_cells("Component 2: Rural Radio Request for Propo Open") == "RFP"
-    assert P.method_in_cells("Post Individual Consult ant Selection Open") == "INDV"
-    assert P.method_in_cells("Post Open - National") == "unknown"
+    assert value_sets.method_in_cells("Component 2: Rural Radio Request for Propo Open") == "RFP"
+    assert value_sets.method_in_cells("Post Individual Consult ant Selection Open") == "INDV"
+    assert value_sets.method_in_cells("Post Open - National") == "unknown"
 
 
 @pytest.mark.parametrize("raw,want", [
@@ -225,11 +221,10 @@ def test_a_clipped_method_cell_is_read_from_the_other_cells():
     ("Non Consulting Services", "non_consulting_services"),
     ("NC", "non_consulting_services"), ("", "unknown"),
 ])
-def test_step9_normalises_category(raw, want):
-    assert P.norm_category(raw) == want
+def test_normalises_category(raw, want):
+    assert value_sets.norm_category(raw) == want
 
 
-# --------------------------------------------------------- steps 3-4 / final note
 
 def test_a_date_inside_a_description_is_read():
     assert dates.date_in_text("Supply of equipment (US$ 12,500.00) - delivery by 2025-03-31") == "2025-03-31"
@@ -246,18 +241,16 @@ def test_clean_packages_prefers_the_parsed_amount_over_one_found_in_the_text():
     assert out[0]["estimated_amount"] == "1234.00"
 
 
-# ---------------------------------------------------------------- step 10
 
-def test_step10_hashes_raw_and_cleaned_separately():
+def test_hashes_raw_and_cleaned_separately():
     raw = "Supply of cable - LOT 2"
-    clean = P.split_markers(raw)["description"]
-    assert P.files.sha_text(raw) != P.files.sha_text(clean)
-    assert P.files.sha_text(raw) == P.files.sha_text("Supply of cable - LOT 2")
+    clean = description_text.split_markers(raw)["description"]
+    assert files.sha_text(raw) != files.sha_text(clean)
+    assert files.sha_text(raw) == files.sha_text("Supply of cable - LOT 2")
 
 
-# ---------------------------------------------------------------- step 8
 
-def test_step8_keeps_the_latest_version_and_records_the_supersession():
+def test_keeps_the_latest_version_and_records_the_supersession():
     def mk(version, date, status, amount):
         return {"package_id": "A-1", "project_id": "P1", "borrower_ref": "A-1",
                 "borrower_ref_norm": "A-1", "description": "Supply of cable",
@@ -366,29 +359,29 @@ class TestMatchKey:
     def test_glued_term_is_found_after_despacing(self):
         """'Data Center' lost its space when the cell was clipped at the column
         edge. Despacing both sides puts them back in step."""
-        assert "data center" not in P.collapse(self.GLUED).casefold(), \
+        assert "data center" not in description_text.collapse(self.GLUED).casefold(), \
             "fixture is wrong - it should carry the glue"
-        assert P.match_key("data center") in P.match_key(self.GLUED)
+        assert description_text.match_key("data center") in description_text.match_key(self.GLUED)
 
     def test_terms_that_were_never_glued_still_match(self):
         for term in ("storage equipment", "network equipment", "infrastructure"):
-            assert P.match_key(term) in P.match_key(self.GLUED), term
+            assert description_text.match_key(term) in description_text.match_key(self.GLUED), term
 
     def test_match_key_is_case_and_whitespace_free(self):
-        assert P.match_key("  Data   CENTER\tinfrastructure ") == "datacenterinfrastructure"
+        assert description_text.match_key("  Data   CENTER\tinfrastructure ") == "datacenterinfrastructure"
 
     def test_match_key_changes_no_character(self):
         """The whole argument rests on the glue only ever DELETING a space. If
         match_key altered a character, two strings could match that do not
         share their letters, and the reasoning would not hold."""
         for text in (self.GLUED, "Réhabilitation du réseau", "LOT 2 (REBID)"):
-            assert P.match_key(text) == "".join(
-                c for c in P.collapse(text).casefold() if not c.isspace())
+            assert description_text.match_key(text) == "".join(
+                c for c in description_text.collapse(text).casefold() if not c.isspace())
 
     def test_published_text_is_untouched(self):
         """match_key is for matching. The published string keeps its spaces,
         its case and its punctuation, because a person reads it."""
-        assert P.collapse(self.GLUED) == self.GLUED
+        assert description_text.collapse(self.GLUED) == self.GLUED
         assert "DataCenter" in self.GLUED
 
 
@@ -396,9 +389,9 @@ class TestMatchKey:
 
 def _pkg_row(project, ref, version, date, description, status="planned"):
     return {"package_id": ref, "project_id": project, "borrower_ref": ref,
-            "borrower_ref_norm": P.norm_ref(ref), "description": description,
-            "description_clean": description, "description_match": P.match_key(description),
-            "description_sha256": P.files.sha_text(description), "description_lang": "en",
+            "borrower_ref_norm": description_text.norm_ref(ref), "description": description,
+            "description_clean": description, "description_match": description_text.match_key(description),
+            "description_sha256": files.sha_text(description), "description_lang": "en",
             "lot": "", "phase": "", "is_rebid": "false", "is_placeholder": "false",
             "superseded_by": "", "clean_version": P.CLEAN_VERSION, "category": "goods",
             "method": "open_national", "status": status, "status_raw": status,
@@ -408,7 +401,7 @@ def _pkg_row(project, ref, version, date, description, status="planned"):
             "_plan_disclosure_date": date}
 
 
-def test_step8_keeps_two_projects_apart_when_they_share_a_reference():
+def test_keeps_two_projects_apart_when_they_share_a_reference():
     """The borrower reference is unique within a project, not across them.
     'CS-INDV' and 'GO-RFB' are printed by three of the 70 projects each; keyed on
     the reference alone the second project's package is folded into the first
@@ -421,7 +414,7 @@ def test_step8_keeps_two_projects_apart_when_they_share_a_reference():
     assert superseded == []
 
 
-def test_step8_still_folds_two_versions_of_one_project_package():
+def test_still_folds_two_versions_of_one_project_package():
     rows = [_pkg_row("P1", "CS-INDV", "d1", "2024-01-01", "Supply of cable",
                      status="planned"),
             _pkg_row("P1", "CS-INDV", "d2", "2024-06-01", "Supply of cable",
@@ -581,14 +574,14 @@ def _pkg(status, disclosed, ref="R-1"):
 
 def test_status_from_a_later_signed_award_beats_an_older_plan():
     rows = [_pkg("Pending Implementation", "2023-01-01")]
-    P.resolve_status(rows, [{"package_id": "P1:R-1", "signed_date": "2024-05-01"}], Counter())
+    package_status.resolve_status(rows, [{"package_id": "P1:R-1", "signed_date": "2024-05-01"}], Counter())
     assert (rows[0]["status"], rows[0]["status_source"], rows[0]["status_as_of"]) == \
         ("Signed", "award", "2024-05-01")
 
 
 def test_an_award_does_not_turn_completed_back_into_signed():
     rows = [_pkg("Completed", "2023-01-01")]
-    P.resolve_status(rows, [{"package_id": "P1:R-1", "signed_date": "2024-05-01"}], Counter())
+    package_status.resolve_status(rows, [{"package_id": "P1:R-1", "signed_date": "2024-05-01"}], Counter())
     assert (rows[0]["status"], rows[0]["status_source"]) == ("Completed", "plan")
 
 
@@ -602,26 +595,26 @@ def test_an_older_plan_status_is_never_carried_to_the_newest_version():
             dict(base, plan_version="v2", status="unknown",
                  _plan_disclosure_date="2024-01-01")]
     kept, _ = P.dedupe_packages(rows, Counter())
-    P.resolve_status(kept, [], Counter())
+    package_status.resolve_status(kept, [], Counter())
     assert (kept[0]["status"], kept[0]["status_source"]) == ("unknown", "none")
 
 
 def test_no_evidence_stays_unknown_and_says_so():
     rows = [_pkg("unknown", "2024-01-01")]
-    P.resolve_status(rows, [], Counter())
+    package_status.resolve_status(rows, [], Counter())
     assert (rows[0]["status"], rows[0]["status_source"]) == ("unknown", "none")
 
 
 # ------------------------------------------- other cells, and the component
 
 def test_a_loan_number_between_wrapped_lines_is_taken_out():
-    desc, cells = P.split_cells("Study of solar mini-gr IDA / 12345 ids for clinics")
+    desc, cells = description_text.split_cells("Study of solar mini-gr IDA / 12345 ids for clinics")
     assert desc == "Study of solar mini-gr ids for clinics"
     assert cells == ""
 
 
 def test_the_cells_after_a_loan_number_are_cut_off():
-    desc, cells = P.split_cells(
+    desc, cells = description_text.split_cells(
         "Revue annuelle IDA / X1234 1. Cadre favorable A posteriori "
         "Sélection fondée sur la qualité et le coût Open - National")
     assert desc == "Revue annuelle"
@@ -629,9 +622,9 @@ def test_the_cells_after_a_loan_number_are_cut_off():
 
 
 def test_review_method_and_approach_are_cut_off():
-    desc, cells = P.split_cells("Supply of laptops Post Request for Bids Open - National")
+    desc, cells = description_text.split_cells("Supply of laptops Post Request for Bids Open - National")
     assert desc == "Supply of laptops"
-    desc, _ = P.split_cells("Post-disaster needs assessment")
+    desc, _ = description_text.split_cells("Post-disaster needs assessment")
     assert desc == "Post-disaster needs assessment"
 
 
@@ -647,7 +640,7 @@ COMPONENT_ROWS = [
 
 
 def test_a_component_is_found_by_the_stretch_of_its_name_the_cells_carry():
-    c = P.Components(COMPONENT_ROWS)
+    c = component_match.Components(COMPONENT_ROWS)
     got = c.in_cells("P1", "Shared Weather Stati Quality And Cost- Open - "
                            "Internationa IDA / 12345 ons, Masts and Rela Post")
     # The number and the document it comes from, so the package joins
@@ -656,13 +649,13 @@ def test_a_component_is_found_by_the_stretch_of_its_name_the_cells_carry():
 
 
 def test_a_numbered_cell_with_no_name_match_keeps_only_the_plans_number():
-    c = P.Components(COMPONENT_ROWS)
+    c = component_match.Components(COMPONENT_ROWS)
     assert c.in_cells("P1", "Component 4: Something Else Entirely Post") == ("4", "", "number_only", "")
     assert c.in_cells("P1", "Post Request for Bids Open - National") is None
 
 
 def test_a_component_name_at_the_end_of_a_description_is_cut_off():
-    c = P.Components(COMPONENT_ROWS)
+    c = component_match.Components(COMPONENT_ROWS)
     desc, comp = c.strip_tail("P1", "Repair of rooftop gauges Shared Weather Stati")
     assert desc == "Repair of rooftop gauges"
     assert comp[0] == "3" and comp[2] == "name_match"
@@ -705,12 +698,12 @@ def test_a_date_in_the_text_is_stored_as_iso_or_not_at_all():
 
 
 def test_a_lone_review_word_at_the_end_is_part_of_the_description():
-    desc, cells = P.split_cells("Rehabilitation of Mbeya Post")
+    desc, cells = description_text.split_cells("Rehabilitation of Mbeya Post")
     assert desc == "Rehabilitation of Mbeya Post" and cells == ""
-    desc, cells = P.split_cells("Training of staff on Prior")
+    desc, cells = description_text.split_cells("Training of staff on Prior")
     assert desc == "Training of staff on Prior"
     # With a method or approach after it, the review word is a cell.
-    desc, cells = P.split_cells("Supply of laptops Post Request for Bids Open - National")
+    desc, cells = description_text.split_cells("Supply of laptops Post Request for Bids Open - National")
     assert desc == "Supply of laptops"
 
 
@@ -795,13 +788,13 @@ def test_of_two_possible_joins_the_more_common_word_wins():
 
 def test_the_component_name_floor_is_the_shared_constant(monkeypatch):
     cells = "Shared Weather Stati Quality And Cost- Open - Internationa IDA / 12345 ons, Masts and Rela Post"
-    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
-    monkeypatch.setattr(P, "SAME_COMPONENT_MIN_CHARS", 60)
-    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells) is None
+    assert component_match.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
+    monkeypatch.setattr(component_match, "SAME_COMPONENT_MIN_CHARS", 60)
+    assert component_match.Components(COMPONENT_ROWS).in_cells("P1", cells) is None
 
 
 def test_a_partial_name_needs_the_partial_floor(monkeypatch):
     cells = "Shared Weather Stati Quality And Cost- Open - Internationa IDA / 12345 ons, Masts and Rela Post"
-    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
-    monkeypatch.setattr(P, "SAME_COMPONENT_PARTIAL_MIN_CHARS", 60)
-    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells) is None
+    assert component_match.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
+    monkeypatch.setattr(component_match, "SAME_COMPONENT_PARTIAL_MIN_CHARS", 60)
+    assert component_match.Components(COMPONENT_ROWS).in_cells("P1", cells) is None
