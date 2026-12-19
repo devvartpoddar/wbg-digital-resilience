@@ -11,7 +11,8 @@ def sha_text(s):
 
 
 def read_csv(path):
-    """The rows of a CSV table as dicts; an absent file is an empty table."""
+    """The rows of a CSV table as dicts. A missing file reads as an empty table (a first run has none yet);
+    a caller that needs the file to exist must check for it first, or a mistyped path reads as no rows."""
     if not os.path.exists(path):
         return []
     with open(path, newline="", encoding="utf-8") as fh:

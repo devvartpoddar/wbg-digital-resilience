@@ -13,7 +13,7 @@ A label set is two or three CSV files, kept by people and only read here:
                       regard to case; write whole words with \b
                       (r"\bunderground\b"), or "ducts?" also matches
                       "conducted"; an acronym that must keep its case goes in
-                      (?-i:...), or "UPS" also matches "start-ups". The candidates stage takes every unit a
+                      (?-i:...), or "UPS" also matches "start-ups". The funnel's first round takes every unit a
                       pattern matches, whatever its embedding score.
   flags.csv           the two flags of a sentence: digital (graded 0-3 by the decision
                       model) and policy (investment or policy, by the chat model):
@@ -148,6 +148,10 @@ def load_set(name, dirs=None, taxonomy=None):
                     "folder": os.path.relpath(d, ROOT)})
     if not out:
         raise SystemExit(f"labels: {path} has no rows")
+    ids = [x["id"] for x in out]
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        raise SystemExit(f"labels: {path} has the id {dup[0]!r} on more than one row; ids are unique")
     return out
 
 
@@ -159,6 +163,8 @@ def load_flags(dirs=None):
     found = [d for d in dirs if os.path.exists(os.path.join(d, "flags.csv"))]
     if not found:
         raise SystemExit("labels: flags.csv is missing from " + " or ".join(os.path.relpath(d, ROOT) for d in dirs))
+    if len(found) > 1:
+        raise SystemExit(f"labels: flags.csv is in more than one folder: {', '.join(found)}; keep one")
     out = {}
     for r in rows(os.path.join(found[0], "flags.csv")):
         out[r["flag_id"].strip()] = {"id": r["flag_id"].strip(), "name": " ".join(r["flag_name"].split()),
@@ -180,7 +186,7 @@ def load_subtypes(name="assets", dirs=None, taxonomy=None):
     known = {x["id"] for x in load_set(name, taxonomy=d)}
     out = {}
     for r in rows(path):
-        parent = (r.get("asset_id") or r.get("label_id") or "").strip()
+        parent = r[_id_col(r, path)].strip()
         if parent not in known:
             raise SystemExit(f"labels: {path}: subtype {r.get('subtype_id')!r} belongs to {parent!r}, "
                              f"which is not an asset of {name}.csv")
@@ -235,7 +241,7 @@ def _optional(name, suffix, dirs, taxonomy):
 
 
 def _id_col(r, path):
-    col = next((c for c in r if c.endswith("_id") and c not in ("pattern_id", "type_id")), None)
+    col = next((c for c in r if c.endswith("_id") and c not in ("pattern_id", "type_id", "subtype_id")), None)
     if not col:
         raise SystemExit(f"labels: {path} needs the label's *_id column")
     return col
@@ -269,7 +275,7 @@ def load_patterns(name, dirs=None, taxonomy=None):
 def load_types(name, dirs=None, taxonomy=None):
     """Active types: [{label_id, type_id, type_name, definition, pattern,
     regex}]. A proposed type (the chat model's list, used when no person wrote one: types.propose)
-    has a definition and usually no pattern; its regex is then None and the candidates stage does
+    has a definition and usually no pattern; its regex is then None and the funnel does
     not tag by it."""
     path, found = _optional(name, "_types", dirs, taxonomy)
     out = []

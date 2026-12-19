@@ -4,13 +4,16 @@ date passed through as printed.
   iso_date("14-Sep-2026") -> "2026-09-14";  iso_date("10/31/2028", "mdy") -> "2028-10-31"
   iso_date("14-Sep-2026 00:00:00") -> "2026-09-14" (a time after the date is ignored)
   iso_date("30/06/2024")  -> "2024-06-30";  iso_date("03/06/2024") -> "" (ambiguous)
+
+Assumptions (docs/method/storage.md, "Assumptions the shared code makes"): a two-digit year is 20xx, and
+an ISO date may be followed by a time (a space or a T) but by nothing else.
 """
 import datetime
 import re
 
 _MONTHS = {m: i + 1 for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"])}
-_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
+_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}[\d:.+\-Z]*)?$")
 _DMON = re.compile(r"^(\d{1,2})[- ]([A-Za-z]{3})[a-z]*[- ,]+(\d{4})(?:[ T]+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$")
 _NUMERIC = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$")
 # A date as running text writes it: '2025-03-31', '30/06/2024', '14-Sep-2026'.

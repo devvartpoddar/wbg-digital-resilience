@@ -35,3 +35,12 @@ def test_every_named_place_has_a_caller():
                 code += open(os.path.join(folder, n), encoding="utf-8").read()
     unused = [n for n in paths.LAYOUT if not re.search(rf"""["']{n}["']""", code)]
     assert not unused, f"layout names with no caller: {unused}"
+
+
+def test_a_fetch_status_is_written_whole_with_no_part_file_left(tmp_path):
+    import json
+    from wbg_portfolio.shared import paths
+    paths.write_fetch_status(str(tmp_path), "documents", {"P2", "P1"}, {"P3"})
+    folder = tmp_path / paths.LAYOUT["fetch_status"]
+    assert json.loads((folder / "documents.json").read_text(encoding="utf-8")) == {"ok": ["P1", "P2"], "failed": ["P3"]}
+    assert os.listdir(folder) == ["documents.json"]

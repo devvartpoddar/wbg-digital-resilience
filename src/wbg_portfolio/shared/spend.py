@@ -1,6 +1,6 @@
 """The spend ledger: the one place that counts money.
 
-  spend.Spend(conn, stage, set)   records calls and cost in the store, enforces --max-spend
+  spend.Spend(conn, stage, label_set, model)   records calls and cost in the store, enforces --max-spend
   spend.call_cost(usage, ...)     what one call cost, from the provider's usage
   spend.tokens(chars)             the tokens a text is counted as (four characters a token)
 
@@ -14,6 +14,7 @@ ledger records since $WBG_SPEND_SINCE (both set by ./wbg_portfolio run
 --max-spend, the window kept across restarts by open_window)."""
 import datetime, json, os, threading, time
 
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared.dates import utc_stamp
 
 
@@ -21,7 +22,7 @@ class CapReached(SystemExit):
     """--max-spend would be passed; what was asked so far is stored."""
 
 
-CHARS_PER_TOKEN = 4            # what an estimate counts as one token, where the provider reports none
+CHARS_PER_TOKEN = 4            # the definition of an estimate's token (a rule of thumb), not a setting
 
 
 def tokens(chars):
@@ -53,7 +54,7 @@ def cap_left(conn):
     cap = os.environ.get("WBG_SPEND_CAP_USD")
     if not cap:
         return None
-    since = os.environ.get("WBG_SPEND_SINCE") or "1970-01-01"
+    since = os.environ.get("WBG_SPEND_SINCE") or "1970-01-01"      # no window start: count the whole ledger, the stricter reading
     from wbg_portfolio.shared import db
     spent = db.one(conn, f"SELECT coalesce(sum(cost_usd), 0) FROM {db.STORE}.spend WHERE at >= %s",
                    (since,))[0]
@@ -68,7 +69,7 @@ def require_window(what):
                          f"./wbg_portfolio run (or try, check grade) with --max-spend <US$>")
 
 
-MEASURED_MIN_CALLS = 20        # paid requests the ledger needs before their average is the estimate
+MEASURED_MIN_CALLS = int(control_panel.require("spend.measured_min_calls"))
 
 
 def measured_cost(conn, stage, model):

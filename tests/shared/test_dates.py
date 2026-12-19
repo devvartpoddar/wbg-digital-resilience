@@ -31,3 +31,10 @@ def test_the_first_date_inside_a_line_of_text_is_read_or_left_blank():
     assert dates.date_in_text("delivery by 14-Sep-2026") == "2026-09-14"
     assert dates.date_in_text("delivery by 03/06/2024") == ""     # reads both ways: no guess
     assert dates.date_in_text("no date here") == "" and dates.date_in_text(None) == ""
+
+
+def test_an_iso_date_may_carry_a_time_but_not_trailing_digits():
+    assert iso_date("2026-09-14") == "2026-09-14"
+    assert iso_date("2026-09-14T08:30:00Z") == "2026-09-14"
+    assert iso_date("2026-09-14 08:30:00") == "2026-09-14"
+    assert iso_date("2026-09-145") == ""

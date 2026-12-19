@@ -29,7 +29,7 @@ def exit_status(code=0):
 
 # How often a long step says where it is, at most and at least while items finish: often
 # enough that a watcher can tell a step that works from one that is stuck.
-PROGRESS_SECONDS = 60
+PROGRESS_SECONDS = int(control_panel.require("progress.seconds"))
 
 
 class Progress:

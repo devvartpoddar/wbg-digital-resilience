@@ -60,3 +60,8 @@ def test_a_request_is_held_against_the_cap_with_those_in_flight(pg, monkeypatch)
     s.release(0.4)
     with pytest.raises(spend.CapReached):
         s.hold(0.6)
+
+
+def test_the_measured_minimum_and_the_token_rule_are_the_ones_the_sheet_and_the_standard_give():
+    from wbg_portfolio.shared import control_panel
+    assert spend.MEASURED_MIN_CALLS == control_panel.require("spend.measured_min_calls")

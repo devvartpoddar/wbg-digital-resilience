@@ -8,6 +8,8 @@ home, named in LAYOUT; scripts ask where(data, name).
 import os
 import subprocess
 
+from wbg_portfolio.shared import files
+
 # The package folder (src/wbg_portfolio) and the checkout that holds it.
 PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(PACKAGE))
@@ -95,9 +97,7 @@ def file_sha256(path, remember=True):
     if not remember:
         return sha
     try:
-        with open(side + ".part", "w", encoding="utf-8") as fh:
-            fh.write(f"{st.st_size} {st.st_mtime_ns} {sha}\n")
-        os.replace(side + ".part", side)
+        files.write_atomic(side, f"{st.st_size} {st.st_mtime_ns} {sha}\n")
     except OSError:
         pass          # a read-only copy still hashes, it just does not remember
     return sha
@@ -110,11 +110,8 @@ def where(data, name, *parts):
 
 def write_fetch_status(data, kind, ok, failed):
     """Record which projects a fetch fully read (ok) and which it did not, in
-    reports/fetch_status/<kind>.json. src/wbg_portfolio/pipeline.py counts a project as fetched
+    reports/fetch_status/<kind>.json. src/wbg_portfolio/prepare/state.py (fetch_status) counts a project as fetched
     only when it is in ok, so a failed one is tried again on the next run."""
     import json
     path = where(data, "fetch_status", f"{kind}.json")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".part", "w", encoding="utf-8") as fh:
-        json.dump({"ok": sorted(ok), "failed": sorted(failed)}, fh, indent=1)
-    os.replace(path + ".part", path)
+    files.write_atomic(path, json.dumps({"ok": sorted(ok), "failed": sorted(failed)}, indent=1))

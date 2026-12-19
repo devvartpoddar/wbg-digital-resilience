@@ -19,11 +19,13 @@ STORE = os.environ.get("WBG_STORE") or SCHEMA + "_store"
 
 
 def refuse_store_as_schema(schema, store):
-    """Stop (SystemExit) when the presentation schema is a store: a publish drops and rebuilds the
-    presentation schema's tables, so pointed at the record of paid answers it would destroy it."""
-    if schema == store or schema.endswith("_store"):
-        raise SystemExit(f"WBG_SCHEMA={schema} names a store (the record of paid answers; store is {store}). "
-                         f"A publish drops tables in the schema it writes to, so it is refused. "
+    """Stop (SystemExit) when the presentation schema is a store, or the store is the presentation schema's
+    default name: a publish drops and rebuilds the presentation schema's tables, so pointed at the record of
+    paid answers it would destroy it. Names are compared as Postgres reads them (unquoted, folded to lower case)."""
+    s, st = schema.strip().lower(), store.strip().lower()
+    if s == st or s.endswith("_store") or st == "wbg":
+        raise SystemExit(f"WBG_SCHEMA={schema} WBG_STORE={store}: the presentation schema names a store (the record "
+                         f"of paid answers), or the store is named as a presentation schema. A publish drops tables in the schema it writes to, so it is refused. "
                          f"Choose another name, for example WBG_SCHEMA=wbg_v2 WBG_STORE=wbg_store.")
 
 

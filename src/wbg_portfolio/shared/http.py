@@ -24,6 +24,10 @@ FETCH_TRIES = int(control_panel.require("fetch.tries"))
 FETCH_HEADERS = {"User-Agent": f"wbg_portfolio/0.1 (research; +{PROJECT_URL})"}
 
 
+# The longest a server's Retry-After is obeyed.
+RETRY_AFTER_CAP_SECONDS = int(control_panel.require("http.retry_after_cap_seconds"))
+
+
 class Transport(RuntimeError):
     """A failure retrying may cure (throttling, a provider hiccup)."""
 
@@ -58,6 +62,9 @@ def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
     """One request, retried with backoff and jitter on connection errors and
     the status codes in `retry` (Retry-After honoured). Any other 4xx is
     Refused at once; the response is returned otherwise."""
+    if tries < 1:
+        raise SystemExit(f"http: {method} {url} was given tries={tries}; a request needs at least one try "
+                         f"(the control panel's fetch.tries and provider.tries)")
     last = None
     for attempt in range(tries):
         try:
@@ -70,7 +77,7 @@ def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
                 last = Transport(f"HTTP {r.status_code}: {r.text[:200]}")
                 wait = r.headers.get("Retry-After")
                 if wait and wait.isdigit() and attempt < tries - 1:
-                    time.sleep(min(int(wait), 120))
+                    time.sleep(min(int(wait), RETRY_AFTER_CAP_SECONDS))
                     continue
             elif 400 <= r.status_code < 500:
                 raise Refused(f"HTTP {r.status_code} from {url}: {r.text[:500]}", status=r.status_code)
@@ -78,5 +85,5 @@ def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
                 r.raise_for_status()
                 return r
         if attempt < tries - 1:
-            time.sleep(2 ** attempt + random.random())
+            time.sleep(2 ** attempt + random.random())      # doubling backoff with jitter: the rule, not a setting
     raise last
