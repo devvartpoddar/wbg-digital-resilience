@@ -83,6 +83,8 @@ def settings_read(code):
     the stage again as a changed line of its code would."""
     names = set()
     for name in code:
+        if name == "shared/control_panel.py":       # the reader itself: its docstring's example is not a read
+            continue
         with open(os.path.join(PACKAGE, name), "rb") as fh:
             names |= {m.decode() for m in SETTING_READ.findall(fh.read())}
     return [f"{k}={control_panel.require(k)}" for k in sorted(names)]
