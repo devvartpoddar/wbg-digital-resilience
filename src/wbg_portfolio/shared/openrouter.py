@@ -33,9 +33,11 @@ def key(required=False):
     return k
 
 
-def post(path, body, api_key, timeout):
-    """One OpenRouter POST, as parsed JSON, tried provider.tries times."""
+def post(path, body, api_key, timeout, before_retry=None):
+    """One OpenRouter POST, as parsed JSON, tried provider.tries times. before_retry: http.request's,
+    where the caller holds a repeated try against the spend cap."""
     r = http.request("POST", BASE + path, json=body, timeout=timeout, tries=control_panel.require("provider.tries"),
+                before_retry=before_retry,
                 headers={**OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
                          "Content-Type": "application/json"})
     try:

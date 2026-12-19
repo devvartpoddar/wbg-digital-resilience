@@ -505,7 +505,8 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
             extra: a request beyond the one the job was held for, so held against the cap first."""
             if extra:
                 hold_again(request_estimate(b))
-            response = openrouter.post("/alpha/decisions", b, api_key, timeout=control_panel.require("first.timeout_seconds"))
+            response = openrouter.post("/alpha/decisions", b, api_key, timeout=control_panel.require("first.timeout_seconds"),
+                                       before_retry=lambda: hold_again(request_estimate(b)))
             answers, bad = split(response, b)
             zeros = [p for p in plan if p[3] in bad and all_zero((response.get("answers") or {}).get(p[3]), p[1])]
             bad = [bq for bq in bad if bq not in {p[3] for p in zeros}]

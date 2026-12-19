@@ -308,7 +308,9 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
                     if attempt:                      # an empty reply asked again is a request of its own
                         asker.hold_again(price if price is not None else estimate(sent[key], request))
                     try:
-                        r = openrouter.post(PATH, body, api_key, timeout=control_panel.require("second.timeout_seconds"))
+                        r = openrouter.post(PATH, body, api_key, timeout=control_panel.require("second.timeout_seconds"),
+                                            before_retry=lambda: asker.hold_again(
+                                                price if price is not None else estimate(sent[key], request)))
                     except http.Refused as exc:
                         exc.items = [key]
                         raise

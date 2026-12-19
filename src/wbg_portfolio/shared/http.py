@@ -59,15 +59,19 @@ class Refused(RuntimeError):
 FATAL_STATUS = frozenset({401, 402})
 
 
-def request(method, url, *, timeout, tries, retry=RETRY, headers=None, **kw):
+def request(method, url, *, timeout, tries, retry=RETRY, headers=None, before_retry=None, **kw):
     """One request, retried with backoff and jitter on connection errors and
     the status codes in `retry` (Retry-After honoured). Any other 4xx is
-    Refused at once; the response is returned otherwise."""
+    Refused at once; the response is returned otherwise. before_retry is called before every try
+    after the first: a paid request whose reply was lost may have been charged, so its caller holds
+    the next try against the spend cap there (and may stop the request by raising)."""
     if tries < 1:
         raise SystemExit(f"http: {method} {url} was given tries={tries}; a request needs at least one try "
                          f"(the control panel's fetch.tries and provider.tries)")
     last = None
     for attempt in range(tries):
+        if attempt and before_retry:
+            before_retry()
         try:
             r = requests.request(method, url, timeout=timeout, headers={**HEADERS, **(headers or {})},
                                  **kw)

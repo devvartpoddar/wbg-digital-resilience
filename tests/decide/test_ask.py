@@ -246,6 +246,35 @@ def test_each_request_is_held_against_the_cap_before_it_is_sent(pg, monkeypatch)
     assert float(db.one(pg, f"SELECT sum(cost_usd) FROM {db.STORE}.spend")[0]) == pytest.approx(0.1)
 
 
+def test_a_try_the_transport_repeats_is_held_against_the_cap_before_it_is_sent(pg, monkeypatch):
+    """A request whose reply was lost may have been charged, so its second try is a request of its own:
+    with room for one estimate, the busy reply is not followed by a second send."""
+    import requests
+    from wbg_portfolio.shared import http, openrouter
+    from wbg_portfolio.shared.spend import CapReached
+    monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01")
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.15")
+    monkeypatch.setattr(http.time, "sleep", lambda *_: None)
+    sent = []
+
+    class Busy:
+        status_code, text, headers = 503, "busy", {}
+
+    def fake(method, url, **kw):
+        sent.append(url)
+        return Busy()
+    monkeypatch.setattr(requests, "request", fake)
+
+    def one(i):
+        openrouter.post("/x", {}, "k", timeout=1, before_retry=lambda: ask.hold_again(0.1))
+        return 0.1
+    stats = {"estimate_usd": 0.1, "failures": []}
+    with pytest.raises(CapReached):
+        ask.run_requests(pg, "m", [(0,)], one, stats, stage="t", label_set="", api_key="k", workers=1,
+                         log=lambda *_: None, estimates=[0.1])
+    assert len(sent) == 1
+
+
 def test_a_job_that_failed_unpaid_when_the_run_stops_is_not_booked_as_a_call(pg, monkeypatch):
     import time
     from wbg_portfolio.shared import http

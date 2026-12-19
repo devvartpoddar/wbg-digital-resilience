@@ -109,7 +109,7 @@ def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
     try:
         stamp = utc_stamp()
         blob = get(doc["pdfurl"], timeout=control_panel.require("fetch.file_timeout_seconds")).content
-    except Exception as exc:
+    except Exception as exc:        # noqa: BLE001  one file that fails is noted and the rest go on
         counts["pdf_missing"] += 1
         notes.append(f"{pid}\t{doc['doc_id']}\tPDF FETCH FAILED\t{exc}")
         return None, ""
@@ -211,7 +211,7 @@ def main():
             for dt in DOC_TYPES:
                 docs += list_docs(pid, dt)
                 time.sleep(args.delay)
-        except Exception as exc:
+        except Exception as exc:    # noqa: BLE001  one project that fails is noted and the rest go on
             c["error"] += 1
             nts.append(f"{pid}\tLISTING FAILED\t{exc}")
             return pid, False, got, c, nts

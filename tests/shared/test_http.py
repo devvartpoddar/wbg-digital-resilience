@@ -68,3 +68,20 @@ def test_a_refusal_about_one_item_is_not_fatal_unless_it_is_a_key_or_payment_fai
     assert not http.Refused("bad", status=400, items=["a"]).fatal
     assert http.Refused("bad", status=400).fatal
     assert http.Refused("pay", status=402, items=["a"]).fatal
+
+
+def test_before_retry_runs_before_each_try_after_the_first(transport):
+    sent, _ = transport(_Reply(503), requests.ConnectionError("down"), _Reply(200, "ok"))
+    calls = []
+    http.request("POST", "http://x", timeout=1, tries=3, before_retry=lambda: calls.append(len(sent)))
+    assert calls == [1, 2]                     # after the first and the second send, never before the first
+
+
+def test_a_stop_from_before_retry_sends_nothing_more(transport):
+    sent, _ = transport(_Reply(503), _Reply(200, "ok"))
+
+    def stop():
+        raise RuntimeError("the cap")
+    with pytest.raises(RuntimeError, match="the cap"):
+        http.request("POST", "http://x", timeout=1, tries=3, before_retry=stop)
+    assert len(sent) == 1

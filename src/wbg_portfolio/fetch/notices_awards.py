@@ -57,8 +57,8 @@ def _collect(projects, data, folder, refresh, delay, fetch, to_row):
         pid = proj["project_id"]
         try:
             records = _stored_records(os.path.join(raw_dir, f"{pid}.json"), refresh, delay,
-                                      lambda: fetch(pid))
-        except Exception as exc:                       # noqa: BLE001
+                                      lambda pid=pid: fetch(pid))
+        except Exception as exc:        # noqa: BLE001  one project that fails is noted and the rest go on
             failures.append((pid, str(exc)))
             progress.skip(pid, str(exc)[:100])
             continue

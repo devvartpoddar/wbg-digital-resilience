@@ -268,7 +268,7 @@ def run(conn, data, name, *, corpus=None, model=Q.MODEL, api_key="", dry_run=Fal
         new = {}
         in_scope = set(scope)
         for lid, (order, sims) in zip(lids, feedback.ranked(corpus.matrix, queries)):
-            picked = feedback.next_rows(order, lambda i: corpus.index[i]["unit_id"] in in_scope and
+            picked = feedback.next_rows(order, lambda i, lid=lid, in_scope=in_scope: corpus.index[i]["unit_id"] in in_scope and
                                         lid not in asked.get(corpus.index[i]["unit_id"], ()), s["batch"])
             for i in picked:
                 u = corpus.index[i]["unit_id"]

@@ -101,7 +101,7 @@ def strong_link_section(split, cur, extra, holdout):
         f.score = f.col(lambda r: r["score"])
         f.right = {h: f.col(lambda r, h=h: r["truth"][h]) for h in ("lenient", "strict")}
         if s == "tuning":
-            pts = threshold_sweep(lambda t: strong_figures(f, t))
+            pts = threshold_sweep(lambda t, f=f: strong_figures(f, t))
             lines += _sweep_table("link.strong_yes", pts, ("lenient_precision", "lenient_recall", "strict_precision",
                                                            "strict_recall"))
             pf, bal = operating_points(pts, strong_figures(f, cur["strong_yes"]), rc="lenient_recall", near={"t": cur["strong_yes"]})
@@ -177,7 +177,7 @@ def types_section(split, cur, extra, holdout):
         f = Frame(rs, weight="types_pi")
         f.w = 1.0 / f.w
         if s == "tuning":
-            pts = threshold_sweep(lambda t: types_figures(f, t))
+            pts = threshold_sweep(lambda t, f=f: types_figures(f, t))
             lines += _sweep_table("floor.types", pts, ("lenient_precision", "lenient_recall", "share_no_type"),
                                   ("precision", "coverage", "share with no type"))
             pf, bal = operating_points(pts, types_figures(f, cur["types"]), rc="lenient_recall", near={"t": cur["types"]})
@@ -211,7 +211,7 @@ def assets_section(split, cur, extra, holdout):
         f = Frame(rs)
         mult = cur["asset_multiple"]
         if s == "tuning":
-            pts = threshold_sweep(lambda t: asset_figures(f, t, mult))
+            pts = threshold_sweep(lambda t, f=f, mult=mult: asset_figures(f, t, mult))
             lines += _sweep_table("asset.floor", pts, ("lenient_precision", "lenient_recall", "asset_where_none"),
                                   ("precision", "coverage", "asset where the graders see none"))
             pf, bal = operating_points(pts, asset_figures(f, cur["asset"], mult), rc="lenient_recall", near={"t": cur["asset"]})

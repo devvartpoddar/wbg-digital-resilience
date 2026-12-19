@@ -134,7 +134,7 @@ def rows_from_tables(tables):
                 unread += 1
                 continue
 
-            def cell(k):
+            def cell(k, row=row, hm=hm):
                 return cell_text(row[hm[k]]) if k in hm and hm[k] < len(row) else ""
             rows.append({"ref_printed": ref, "ref_key": ref_key(ref), "page": page,
                          "component_cell": cell("component"),

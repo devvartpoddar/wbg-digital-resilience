@@ -84,7 +84,7 @@ def fetch(project_ids, data, delay):
     for pid in project_ids:
         try:
             rec = fetch_record(pid)
-        except Exception as exc:
+        except Exception as exc:    # noqa: BLE001  one project that fails is noted and the rest go on
             failed.append((pid, str(exc)))
             continue
         # An empty record is stored too: "the interface has no such project" is an answer,

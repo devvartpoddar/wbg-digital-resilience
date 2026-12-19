@@ -88,8 +88,8 @@ class TransportError(RuntimeError):
 # Everything below this line and everything above the caller is deliberately
 # ignorant of how vectors arrive.
 
-def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE):
-    """Return (vectors, meta) for texts, in input order. THE transport seam."""
+def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, before_retry=None):
+    """Return (vectors, meta) for texts, in input order. THE transport seam. before_retry: http.request's."""
     url = base_url.rstrip("/") + "/embeddings"
     payload = {
         "model": model,
@@ -99,7 +99,7 @@ def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE):
     try:
         r = http.request("POST", url, json=payload,
                          timeout=control_panel.require("embed.timeout_seconds"),
-                         tries=control_panel.require("provider.tries"),
+                         tries=control_panel.require("provider.tries"), before_retry=before_retry,
                         headers={**openrouter.OPENROUTER_HEADERS, "Authorization": f"Bearer {api_key}",
                                  "Content-Type": "application/json"})
     except http.Refused as exc:
@@ -300,7 +300,7 @@ def chunked(shas, unique):
 EMBED_WORKERS = int(control_panel.require("embed.workers"))   # requests in flight at once
 
 
-def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url, log):
+def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url, log, before_retry=None):
     """One request, with the per-text retry. Returns (requests, tokens, cost,
     stored, retried_singly, rate_limit, served, failures). A request that stops the run (a refusal,
     a model not served, a dimension that does not agree) carries what was paid before it as `.paid`."""
@@ -308,7 +308,8 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
     requests_, n_tokens, cost, stored, singly, failures, rate_limit, served = 0, 0, 0.0, 0, 0, [], {}, ""
     try:
         try:
-            vectors, meta = embed_texts(texts, model=model, api_key=api_key, base_url=base_url)
+            vectors, meta = embed_texts(texts, model=model, api_key=api_key, base_url=base_url,
+                                        before_retry=before_retry)
             requests_ += 1
             n_tokens += meta["tokens"]
             cost += meta["cost"]
@@ -327,7 +328,7 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
                     continue
                 try:
                     vectors, meta = embed_texts([unique[sha]], model=model, api_key=api_key,
-                                                base_url=base_url)
+                                                base_url=base_url, before_retry=before_retry)
                     requests_ += 1
                     n_tokens += meta["tokens"]
                     cost += meta["cost"]
@@ -373,9 +374,14 @@ def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log, spe
     estimates = [hold_usd(unique[s] for s in batch) for batch in batches]
 
     def sent(n, batch):
-        spend.hold(estimates[n - 1])
+        first = estimates[n - 1]
+        spend.hold(first)
+
+        def hold_retry():                  # a try whose reply was lost may have been charged: hold the next one too
+            spend.hold(first)
+            estimates[n - 1] += first
         return _embed_batch(n, len(batches), batch, unique, root, dim,
-                            model=model, api_key=api_key, base_url=base_url, log=log)
+                            model=model, api_key=api_key, base_url=base_url, log=log, before_retry=hold_retry)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(sent, n, batch): n for n, batch in enumerate(batches, 1)}
         progress = long_steps.Progress("  embed: requests", len(batches), log)

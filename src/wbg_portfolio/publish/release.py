@@ -86,10 +86,10 @@ def code_state():
 
 
 def _library():
+    from importlib.metadata import PackageNotFoundError, version
     try:
-        from importlib.metadata import version
         return {"pdfplumber": version("pdfplumber")}
-    except Exception:
+    except PackageNotFoundError:           # a release recorded where the PDF reader is not installed
         return {"pdfplumber": "unknown"}
 
 
