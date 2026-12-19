@@ -81,8 +81,8 @@ def corpus_vocab(descriptions, data=None):
     if data:
         paths = sorted(glob.glob(where(data, "text", "*.txt")))
         if not paths:
-            sys.exit(f"no cleaned appraisal text in {where(data, 'text')}: it is made by the "
-                     "appraisal clean stage (`./wbg_portfolio run --only clean`); run that stage first.")
+            sys.exit(f"the cleaned appraisal text is missing: {where(data, 'text')} holds no file; "
+                     "run `./wbg_portfolio prepare` to make it")
         names, vocab.prose = Counter(), Counter()
         for path in paths:
             with open(path, encoding="utf-8") as fh:
