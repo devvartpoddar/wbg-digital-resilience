@@ -12,6 +12,7 @@ from wbg_portfolio import cli
 from wbg_portfolio.shared import control_panel, db, files
 from wbg_portfolio.shared import openrouter
 from wbg_portfolio.search import score
+from wbg_portfolio.decide import ask
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.decide import links
 from wbg_portfolio.decide import questions as Q
@@ -134,6 +135,38 @@ Actual Amount
 (US$)
 Process St atus
 Planned Actual Planned Actual"""
+
+
+def graded_sentences(n=40, seed=0):
+    """Graded yes sentences near (1, 0, 0), no sentences near (0, 1, 0); the
+    model's score is uninformative (0.5 for all)."""
+    rng = numpy.random.default_rng(seed)
+    vecs, graded = {}, []
+    for i in range(n):
+        y = i % 2
+        base = numpy.array([1.0, 0.0, 0.0]) if y else numpy.array([0.0, 1.0, 0.0])
+        vecs[f"u{i}"] = base + 0.1 * rng.normal(size=3)
+        graded.append((f"u{i}", y))
+    return graded, {u: 0.5 for u, _ in graded}, vecs
+
+
+def heading_rows(text, block="heading"):
+    rows, pos = [], 0
+    for line in text.splitlines(keepends=True):
+        rows.append({"char_start": pos, "char_end": pos + len(line.rstrip("\n")),
+                     "block": block, "page_from": 1})
+        pos += len(line)
+    return rows
+
+
+def open_gate_when_run_stops(monkeypatch, gate):
+    """Sets `gate` (a threading.Event) the moment ask.run_requests stops sending and waits for the requests in
+    flight: a test's slow requests wait on it, so they are in flight when the run stops, however slow the machine."""
+    class Pool(ask.ThreadPoolExecutor):
+        def shutdown(self, *a, **k):
+            gate.set()
+            super().shutdown(*a, **k)
+    monkeypatch.setattr(ask, "ThreadPoolExecutor", Pool)
 
 
 def write_table(path, rows):

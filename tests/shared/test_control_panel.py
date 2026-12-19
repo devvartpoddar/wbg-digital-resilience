@@ -9,7 +9,7 @@ CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.ab
 SRC = os.path.join(os.path.dirname(CONFIG), "..", "src", "wbg_portfolio")
 
 
-def sources():
+def source_paths():
     """Every source file of the package, in every folder."""
     found = sorted(os.path.join(d, f) for d, _, files in os.walk(SRC) for f in files if f.endswith(".py"))
     assert len(found) > 40, "the walk found too few source files to mean anything"
@@ -44,7 +44,7 @@ def test_no_description_speaks_of_a_before_and_after():
 def test_a_setting_the_code_needs_is_read_loudly_with_no_hidden_default():
     """control_panel.require everywhere; control_panel.get only for an optional override (feedback's
     asset_feedback.<k>). No file is exempt."""
-    for path in sources():
+    for path in source_paths():
         name = os.path.basename(path)
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
@@ -67,7 +67,7 @@ def read_in_code():
     out = {f"feedback.{k}": "require" for k in ("batch", "min_yield", "max_rounds", "negative_weight")}
     out.update({"asset_feedback.max_rounds": "get", "read.grades": "require"})
     numbers = set()
-    for path in sources():
+    for path in source_paths():
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
         found = READ.findall(text) + [(how, k) for how, a, b in EITHER.findall(text) for k in (a, b)]

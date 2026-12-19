@@ -230,7 +230,6 @@ def test_the_cohort_sets_are_written_once_and_the_about_counts_and_the_column_co
 def test_the_summary_re_picks_a_package_s_notice_and_award_as_the_published_view_does(plain):
     """project_summary reads the cleaned tables (any selection, any day, before a publish), so it picks a
     package's latest notice and award itself; on the same rows and the same day it gives the view's status."""
-    import datetime
     from wbg_portfolio.publish import project_summary
     s = db.SCHEMA
     text = lambda v: "" if v is None else str(v)                                    # noqa: E731
@@ -242,7 +241,7 @@ def test_the_summary_re_picks_a_package_s_notice_and_award_as_the_published_view
                for r in db.rows(plain, f"SELECT package_id, notice_id, publication_date, deadline_date FROM {s}.notices")]
     awards = [{"package_id": r[0], "contract_id": r[1], "signed_date": text(r[2])}
               for r in db.rows(plain, f"SELECT package_id, award_id, signed_date FROM {s}.awards")]
-    today = datetime.date.today().isoformat()
+    today = db.one(plain, "SELECT current_date")[0].isoformat()        # the day the view itself reads
     mine = project_summary.package_stages(packages, notices, awards, today, conn=plain)
     view = {r[0]: (r[1], text(r[2])) for r in db.rows(plain, f"SELECT package_id, package_status, next_date "
                                                               f"FROM {s}.package_status")}

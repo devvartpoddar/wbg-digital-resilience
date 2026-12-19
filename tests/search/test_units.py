@@ -67,7 +67,7 @@ def test_a_list_item_carries_its_lead_in():
 
 def test_references_and_fragments_are_left_out_but_commitments_never():
     assert units.left_out("footnote", "World Bank. 2021. Climate Risk Country Profile: Rwanda. [link]", False) == "reference"
-    assert units.left_out("footnote", "Caribbean Digital Transformation Project (P171528)", False) == "reference"
+    assert units.left_out("footnote", "Example Digital Transformation Project (P000001)", False) == "reference"
     # A footnote saying what the project will do is searched, however short.
     assert units.left_out("footnote", "Survey work will take account of climate-related risks.", False) == ""
     assert units.left_out("footnote", "Tier 3 data centres are designed for 99.98 percent availability "

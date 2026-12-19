@@ -286,7 +286,14 @@ def test_a_project_counts_only_with_a_document_read_wherever_it_is_read(demo_pg)
 def test_the_stage_map_is_the_views_and_still_ahead_is_read_from_them(demo_pg):
     from wbg_portfolio.publish import views
     assert lists.STAGE_OF_STATUS is views.STAGE_OF_STATUS and lists.STAGES is views.STAGES
+    s = db.SCHEMA                       # the views read the day it is: one linked package is planned 90 days on from it
+    ahead = lists.packages_detail(query(demo_pg))["package_id"].iloc[0]
+    demo_pg.execute(f"DELETE FROM {s}.notices WHERE package_id = %s", (ahead,))
+    demo_pg.execute(f"DELETE FROM {s}.awards WHERE package_id = %s", (ahead,))
+    demo_pg.execute(f"UPDATE {s}.packages SET status = 'Pending', in_latest_plan = true, revised_date = NULL, "
+                    "planned_date = current_date + 90 WHERE package_id = %s", (ahead,))
     p = lists.packages_detail(query(demo_pg))
+    assert p.loc[p["package_id"] == ahead, "is_still_ahead"].all()
     want = p["package_status"].isin(views.STILL_AHEAD) & p["next_date"].notna()
     assert want.any() and (p["is_still_ahead"] == want).all()
     assert set(p.loc[p["is_still_ahead"], "stage"]) == {"Coming up"}

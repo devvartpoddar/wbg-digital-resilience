@@ -120,7 +120,8 @@ NO_MIRROR = {
     "web/display.py": "constants only (row limits, widths, colours): nothing to run; every page that reads one shows it",
     "web/look.py": "the dashboard's CSS and script as text: checked by the pages' own run in a browser, not by a unit",
     "web/pages.py": "pure layout, a Shiny Express file that renders at top level: checked by the pages' own run; "
-                    "what is not layout is in packages.py, charts.py, side_panel.py, downloads.py, filters.py (tested)",
+                    "what is not layout is in packages.py, charts.py, side_panel.py, downloads.py, filters.py (tested); "
+                    "its module-level functions only read an input and call filters.py",
 }
 
 

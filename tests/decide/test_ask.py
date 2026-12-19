@@ -2,6 +2,8 @@
 what is not is asked in batches and stored under the exact text and
 question sent."""
 import json
+import threading
+
 import pytest
 
 from wbg_portfolio.decide import ask
@@ -9,7 +11,7 @@ from wbg_portfolio.shared import db
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
 
-from fixtures import GQ, items
+from fixtures import GQ, items, open_gate_when_run_stops
 
 
 FQ = Q.fit_question({"id": "site", "name": "Site assessment", "definition": "at sites"},
@@ -276,15 +278,19 @@ def test_a_try_the_transport_repeats_is_held_against_the_cap_before_it_is_sent(p
 
 
 def test_a_job_that_failed_unpaid_when_the_run_stops_is_not_booked_as_a_call(pg, monkeypatch):
-    import time
     from wbg_portfolio.shared import http
     monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01")
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "10")
 
+    gate = threading.Event()
+    sent = threading.Barrier(3, timeout=5)                      # all three are in flight before the first is refused
+    open_gate_when_run_stops(monkeypatch, gate)
+
     def one(i):
+        sent.wait()
         if i == 0:
             raise http.Refused("HTTP 401", status=401)
-        time.sleep(0.3)
+        gate.wait(5)
         if i == 1:
             raise http.Transport("no answer")
         return 0.05

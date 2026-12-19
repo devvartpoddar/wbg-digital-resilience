@@ -306,6 +306,7 @@ def test_a_plan_that_never_finishes_is_skipped_and_the_rest_are_read(tmp_path, m
     lines = []
     started = _time.time()
     out = plan_pdf.read_all(str(tmp_path), log=lines.append)
+    # the hung item sleeps 60 s against a limit of 1 s: a run that ends in under 20 s did not wait for it (a time bound, as a stuck child has no event to wait on)
     assert _time.time() - started < 20
     assert sorted(out) == ["1", "3"]
     assert any("2 of 3: 2 skipped: could not be read: not finished within 1 seconds" in x for x in lines)

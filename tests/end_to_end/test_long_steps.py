@@ -13,9 +13,7 @@ from wbg_portfolio.shared import files
 from wbg_portfolio.shared import long_steps
 
 
-@pytest.fixture(autouse=True)
-def no_skips_left(monkeypatch):
-    monkeypatch.setattr(long_steps, "SKIPPED", [])
+pytestmark = pytest.mark.usefixtures("no_skips_left")
 
 
 # ------------------------------------------------------------ the prepare stages

@@ -13,6 +13,8 @@ from wbg_portfolio.decide import chat
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import questions as Q
 
+from fixtures import open_gate_when_run_stops
+
 
 QUIET = dict(log=lambda *_: None)
 CQ = Q.chat_question("Is it?", "yesno")
@@ -64,8 +66,7 @@ def test_requests_in_flight_when_the_cap_is_reached_reach_the_ledger(pg, monkeyp
         gate.wait(5)
         return 0.25
     stats = {"estimate_usd": 0.0, "failures": []}
-    timer = threading.Timer(0.3, gate.set)
-    timer.start()
+    open_gate_when_run_stops(monkeypatch, gate)
     with pytest.raises(CapReached):
         ask.run_requests(pg, "m", [(i,) for i in range(4)], one, stats, stage="t", label_set="", api_key="k",
                          workers=4, **QUIET)
@@ -92,15 +93,16 @@ def test_what_a_split_batch_paid_before_it_failed_reaches_the_ledger(pg, monkeyp
 def test_an_unexpected_error_stops_the_run_and_what_was_in_flight_reaches_the_ledger(pg, monkeypatch):
     monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     gate = threading.Event()
+    sent = threading.Barrier(4, timeout=5)                      # all four are in flight before the first fails
 
     def one(i):
+        sent.wait()
         if i == 0:
             raise ValueError("a response the code cannot read")
         gate.wait(5)
         return 0.25
     stats = {"estimate_usd": 0.0, "failures": []}
-    timer = threading.Timer(0.3, gate.set)
-    timer.start()
+    open_gate_when_run_stops(monkeypatch, gate)
     with pytest.raises(ValueError):
         ask.run_requests(pg, "m", [(i,) for i in range(4)], one, stats, stage="t", label_set="", api_key="k",
                          workers=4, **QUIET)
