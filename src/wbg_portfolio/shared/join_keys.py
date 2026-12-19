@@ -104,7 +104,8 @@ def number_key(number, roman=False):
 def name_key(name):
     """The key two printings of one component name share: its "Component N:"
     prefix dropped, accents, case and everything but letters and digits removed.
-    'Sub-component 2.1: Data Centre' and 'Data centre' give 'datacentre'.
+    'Sub-component 2.1: Data Centre' and 'Data centre' give 'datacentre'. The prefix is English:
+    a French or Spanish heading keeps its prefix (storage.md, "Assumptions the shared code makes").
     components.csv carries it, and procurement matches component names on it."""
     text = COMPONENT_PREFIX.sub("", " ".join((name or "").split()))
     text = "".join(c for c in unicodedata.normalize("NFKD", text)

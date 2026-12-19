@@ -38,3 +38,14 @@ def test_an_iso_date_may_carry_a_time_but_not_trailing_digits():
     assert iso_date("2026-09-14T08:30:00Z") == "2026-09-14"
     assert iso_date("2026-09-14 08:30:00") == "2026-09-14"
     assert iso_date("2026-09-145") == ""
+
+
+def test_a_three_digit_year_is_no_date_and_a_two_digit_year_is_20xx():
+    assert iso_date("30/06/202") == ""
+    assert iso_date("30/06/24") == "2024-06-30"
+    assert dates.date_in_text("due 30/06/202 at noon") == ""
+
+
+def test_text_after_a_space_following_a_numeric_date_is_ignored():
+    assert iso_date("2026-09-14 garbage") == "2026-09-14"
+    assert iso_date("30/06/2024 to 15/07/2024") == "2024-06-30"

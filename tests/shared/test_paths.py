@@ -44,3 +44,20 @@ def test_a_fetch_status_is_written_whole_with_no_part_file_left(tmp_path):
     folder = tmp_path / paths.LAYOUT["fetch_status"]
     assert json.loads((folder / "documents.json").read_text(encoding="utf-8")) == {"ok": ["P1", "P2"], "failed": ["P3"]}
     assert os.listdir(folder) == ["documents.json"]
+
+
+def test_a_worktree_whose_git_fails_stops_and_a_plain_checkout_returns_itself(tmp_path, monkeypatch):
+    import subprocess
+    import pytest
+
+    def broken(*a, **k):
+        raise subprocess.CalledProcessError(128, "git")
+    monkeypatch.setattr(paths.subprocess, "run", broken)
+    plain = tmp_path / "plain"
+    (plain / ".git").mkdir(parents=True)
+    assert paths.main_checkout(str(plain)) == str(plain)
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / ".git").write_text("gitdir: /elsewhere\n")
+    with pytest.raises(SystemExit, match="WBG_DATA"):
+        paths.main_checkout(str(tree))

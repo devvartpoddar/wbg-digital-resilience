@@ -1,6 +1,6 @@
 """Reading and writing the tables every stage shares: CSV files read whole or row by row, a
 checksum of a text, and a file written whole or not at all (write_atomic)."""
-import csv, hashlib, os, threading
+import csv, hashlib, io, os, threading
 
 
 def sha_text(s):
@@ -61,15 +61,8 @@ def write_atomic(path, data):
 def write_csv(path, cols, rows):
     """Write rows under cols, atomically; columns a row lacks are blank,
     columns it has beyond cols are left out."""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = _part(path)
-    try:
-        with open(tmp, "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n", extrasaction="ignore")
-            w.writeheader()
-            w.writerows(rows)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
+    out = io.StringIO(newline="")
+    w = csv.DictWriter(out, fieldnames=cols, lineterminator="\n", extrasaction="ignore")
+    w.writeheader()
+    w.writerows(rows)
+    write_atomic(path, out.getvalue())

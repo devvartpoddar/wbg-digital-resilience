@@ -86,8 +86,9 @@ def request(method, url, *, timeout, tries, retry=RETRY, headers=None, before_re
                     continue
             elif 400 <= r.status_code < 500:
                 raise Refused(f"HTTP {r.status_code} from {url}: {r.text[:500]}", status=r.status_code)
+            elif r.status_code >= 500:     # a server error outside `retry`: not tried again, but a failed request like the others
+                raise Transport(f"HTTP {r.status_code} from {url}: {r.text[:200]}")
             else:
-                r.raise_for_status()
                 return r
         if attempt < tries - 1:
             time.sleep(2 ** attempt + random.random())      # doubling backoff with jitter: the rule, not a setting

@@ -85,3 +85,10 @@ def test_a_stop_from_before_retry_sends_nothing_more(transport):
     with pytest.raises(RuntimeError, match="the cap"):
         http.request("POST", "http://x", timeout=1, tries=3, before_retry=stop)
     assert len(sent) == 1
+
+
+def test_a_server_error_outside_the_retry_list_is_a_transport_failure_sent_once(transport):
+    sent, _ = transport(_Reply(501, "no"))
+    with pytest.raises(http.Transport, match="HTTP 501") as e:
+        http.request("POST", "http://x", timeout=1, tries=5)
+    assert len(sent) == 1 and not isinstance(e.value, requests.HTTPError)
