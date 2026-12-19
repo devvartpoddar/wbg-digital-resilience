@@ -10,7 +10,7 @@ from wbg_portfolio.decide import links
 from wbg_portfolio.decide import scores
 from wbg_portfolio.decide.kept import is_kept
 from wbg_portfolio.decide.links import STRONG
-from wbg_portfolio.evaluate.draws import uniform
+from wbg_portfolio.evaluate.hashing import uniform
 from wbg_portfolio.evaluate.regions import asset_band, link_region, measure_region, score_region
 from wbg_portfolio.shared import db, files, labels
 from wbg_portfolio.shared.cohort import included_projects

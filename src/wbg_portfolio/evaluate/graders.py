@@ -29,7 +29,7 @@ from wbg_portfolio.shared import labels
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.evaluate import sample
 from wbg_portfolio.evaluate import draws
-from wbg_portfolio.evaluate.draws import uniform
+from wbg_portfolio.evaluate.hashing import uniform
 
 GRADERS = tuple(g for g in str(control_panel.require("evaluation.graders")).split("|") if g)
 GRADER_REQUEST = {"max_tokens": int(control_panel.require("evaluation.grader_max_tokens")),
@@ -93,6 +93,7 @@ class _Questions:
 def items(data, seed):
     """{item kind: [(item_id, state, question, row)]} of a drawn sample, as the graders are asked them;
     an item whose measure is no longer in the label files is left out (counted under None)."""
+    sample.require_whole(data, seed)
     qs, out, gone = _Questions(), defaultdict(list), 0
     for kind in sample.KINDS:
         for r in sample.read(data, seed, kind):
@@ -139,7 +140,7 @@ def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, worke
     by_kind = items(data, seed)
     its = _flat(by_kind)
     if not its:
-        raise SystemExit(f"check grade: no sample drawn for seed {seed}; run check sample first")
+        raise SystemExit(f"check grade: the sample of seed {seed} holds no item; run check sample with another --seed")
     log(f"check grade: {len(its):,} item(s): " + ", ".join(f"{k} {len(by_kind.get(k, [])):,}" for k in ITEM_KINDS)
         + (f"; {by_kind[None]:,} left out (their measure is not in the label files)" if by_kind[None] else ""))
     quiet = lambda *_: None
@@ -151,7 +152,8 @@ def grade(conn, data, seed, graders=GRADERS, *, api_key="", dry_run=False, worke
         total += st["estimate_usd"]
         log(f"  {g}: {st['stored']:,} stored, {st['to_ask']:,} to ask, "
             + (f"measured US${price:.5f} an item" if price is not None else
-               f"no measured price yet (first {PILOT} asked to measure it; upper bound used)")
+               f"no measured price yet (first {PILOT} asked to measure it; the estimate uses the chat model's "
+               f"prices, second.price_in_per_mtok and second.price_out_per_mtok, not this model's own, so it may be low)")
             + f": about US${st['estimate_usd']:.2f}" + (f"; gave up on {st['gave_up']:,}" if st["gave_up"] else ""))
     log(f"  estimate: about US${total:.2f} in all")
     if dry_run:
@@ -276,6 +278,7 @@ def export_agreement_sheet(data, seed, n=100, log=print):
     path = agreement_sheet_path(data, seed)
     if os.path.exists(path):
         raise SystemExit(f"check grade: {path} exists and may hold grades; read it back with --read-person")
+    sample.require_whole(data, seed)
     rows = sample.read(data, seed, "measure")
     by = defaultdict(list)
     for r in sorted(rows, key=lambda r: uniform(seed, "person\t" + r["key"])):

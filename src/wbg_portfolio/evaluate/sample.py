@@ -36,7 +36,7 @@ from wbg_portfolio.decide import asset_map
 from wbg_portfolio.decide import types
 from wbg_portfolio.decide.corpus import Corpus, window
 from wbg_portfolio.evaluate import chances, populations, regions
-from wbg_portfolio.evaluate.draws import uniform
+from wbg_portfolio.evaluate.hashing import uniform
 from wbg_portfolio.shared import control_panel, db, files
 from wbg_portfolio.shared.paths import where
 
@@ -60,6 +60,17 @@ def read(data, seed, kind):
         return []
     with open(p, encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]
+
+
+def require_whole(data, seed):
+    """Stop unless the seed's sample is whole: the manifest (written last) and every kind's file exist, so
+    a draw killed part way is never graded or tuned as if it were the sample."""
+    missing = [n for n, p in [("sample.json", os.path.join(folder(data, seed), "sample.json"))]
+               + [(f"{k}.jsonl", path_of(data, seed, k)) for k in KINDS] if not os.path.exists(p)]
+    if missing:
+        raise SystemExit(f"check: the sample of seed {seed} is not whole ({', '.join(missing)} missing in "
+                         f"{folder(data, seed)}); run check sample first (a part-drawn seed is never used: "
+                         f"remove its folder and draw again, or use another --seed)")
 
 
 # ------------------------------------------------------------------ text
@@ -112,7 +123,8 @@ def shown(kind, u, corpus, packages, seed, q_types):
 
 def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
     """Draw the sample for a seed (refuses a seed already drawn) or, with dry_run, print the expected counts
-    per region only. Returns {kind: drawn rows}."""
+    per region only. Returns {kind: drawn rows}. (Over 60 lines on purpose: one run of steps, each reading what the
+    one before it made; the steps share the corpus, the populations and the chances.)"""
     out_dir = folder(data, seed)
     if os.path.exists(os.path.join(out_dir, "sample.json")) and not dry_run:
         raise SystemExit(f"check sample: {out_dir} is drawn and may be graded; use another --seed")
