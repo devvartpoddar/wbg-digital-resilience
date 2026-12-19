@@ -54,9 +54,10 @@ def slug_of(text):
     return s[:40]
 
 
-def expand(conn, ask, api_key, dry_run=False):
+def expand(conn, ask, api_key, dry_run=False, log=print):
     """{name, definition, phrases, patterns} from one generative call, stored
-    like any answer (the same ask gives the same files)."""
+    like any answer (the same ask gives the same files). A pattern that does not
+    compile is left out, and the log says which."""
     from wbg_portfolio.decide import types
     text = types.generate(conn, EXPAND_PROMPT.format(ask=ask), api_key, dry_run, stage="try:expand")
     if text is None:
@@ -73,8 +74,8 @@ def expand(conn, ask, api_key, dry_run=False):
         try:
             re.compile(pt)
             pats.append(pt)
-        except re.error:
-            pass
+        except re.error as exc:
+            log(f"try: the expansion's pattern {pt!r} does not compile ({exc}); left out")
     return {"name": " ".join(str(d["name"]).split()), "definition": " ".join(str(d["definition"]).split()),
             "phrases": [" ".join(str(x).split()) for x in d["phrases"] if str(x).strip()], "patterns": pats}
 

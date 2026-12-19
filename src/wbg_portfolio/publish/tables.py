@@ -334,7 +334,15 @@ def package_asset_rows(conn, packages):
 
 def publish(conn, data, *, corpus=None, log=print, with_views=True):
     """Rewrite every decision table from the scores as the panel reads them
-    now, then the views. Returns {table: rows}."""
+    now, then the views. Returns {table: rows}. with_views=False (a test's
+    shortcut) is refused on a schema that holds views: replacing a table drops
+    every view over it, and the app's pages would fail until the next publish."""
+    if not with_views:
+        held = conn.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            "WHERE n.nspname = %s AND c.relkind IN ('v', 'm')", (db.SCHEMA,)).fetchone()[0]
+        if held:
+            raise SystemExit(f"publish: schema {db.SCHEMA} holds {held} view(s), which a publish without "
+                             "the views would drop; publish with the views")
     t0 = time.time()
     corpus = corpus or Corpus(data)
     names = scores.measure_sets()

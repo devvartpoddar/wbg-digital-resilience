@@ -29,9 +29,24 @@ SELECT
   {{panel:link.strong_yes}}::numeric AS link_strong_yes,
   {{panel:link.asset_band_low}}::numeric AS link_asset_band_low,
   {{panel:link.asset_yes}}::numeric AS link_asset_yes,
-  {{panel:second.model}} AS second_model;
+  {{panel:second.model}} AS second_model,
+  -- The floors the publish read the decisions at, kept here so a page quotes the copy the published
+  -- data was made with, not the panel as it is now: the first-pass cut the evaluation reads
+  -- (floor.default), the types' floor (floor.types) and the asset floor (asset.floor).
+  {{panel:floor.default}}::numeric AS floor_default,
+  {{panel:floor.types}}::numeric AS floor_types,
+  {{panel:asset.floor}}::numeric AS asset_floor;
 COMMENT ON VIEW wbg.dashboard_settings IS
-  'The readings the dashboard views apply (one row): whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability, the same as link_strong_yes), the share of six-word runs that makes another project''s wording a near copy, the band rule''s thresholds, the digital rule and its floor, the package-link settings and the chat model of the second looks.';
+  'The readings the dashboard views apply (one row), as the control panel held them at the last publish: whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability, the same as link_strong_yes), the share of six-word runs that makes another project''s wording a near copy, the band rule''s thresholds, the digital rule and its floor, the package-link settings, the chat model of the second looks, and the floors the decisions were read at (floor_default, floor_types, asset_floor).';
+
+-- The levels of a package link, best first (decide/links.py LINK_LEVELS, put in here at publish, so
+-- the published level_rank and every view and reader that names a level read one list): 1 strong, 2 same
+-- asset type and component, 3 same asset type, 4 same asset and component, 5 same asset only.
+DROP FUNCTION IF EXISTS wbg.link_level(integer) CASCADE;
+CREATE FUNCTION wbg.link_level(level_rank integer) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT (ARRAY[{{link_levels}}]::text[])[level_rank] $$;
+COMMENT ON FUNCTION wbg.link_level(integer) IS
+  'The name of a package link''s level from its rank: 1 strong, 2 type_and_component, 3 type, 4 component, 5 asset (decide/links.py LINK_LEVELS).';
 
 -- Country codes for a map: the projects interface gives regional
 -- operations a region code (3E, 3W, 6R, 7C, 3T: a digit first) and the

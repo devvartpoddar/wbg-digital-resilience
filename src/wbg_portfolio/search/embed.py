@@ -19,7 +19,7 @@ import numpy
 from wbg_portfolio.shared.paths import REPO as ROOT
 from wbg_portfolio.shared import openrouter  # noqa: E402
 from wbg_portfolio.shared import http  # noqa: E402
-from wbg_portfolio.shared.spend import CapReached, Spend  # noqa: E402
+from wbg_portfolio.shared.spend import CapReached, Spend, call_cost, require_window, tokens  # noqa: E402
 from wbg_portfolio.shared import files  # noqa: E402
 from wbg_portfolio.shared import long_steps  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
@@ -29,7 +29,7 @@ DEFAULT_MODEL = "openai/text-embedding-3-large"
 DEFAULT_DIM = 3072
 DEFAULT_BASE = "https://openrouter.ai/api/v1"
 
-# For the report only.
+# US$ a million tokens: the estimate, and the cost of a response that reports none.
 PRICE_PER_MTOK = 0.13
 
 # A request carries an ARRAY of texts, so the corpus is a few hundred requests rather than
@@ -91,7 +91,12 @@ def embed_texts(texts, *, model, api_key, base_url=DEFAULT_BASE, dimensions=None
         raise SystemExit(f"embed: {exc}") from None
     except (http.Transport, OSError) as exc:
         raise TransportError(str(exc)[:500]) from None
-    return _parse(r, len(texts), model)
+    return _parse(r, len(texts), model, sum(len(t) for t in texts))
+
+
+def estimate_usd(chars):
+    """US$ embedding `chars` characters may cost (spend.tokens at PRICE_PER_MTOK): the one estimate."""
+    return tokens(chars) / 1e6 * PRICE_PER_MTOK
 
 
 def _model_tail(name):
@@ -100,7 +105,7 @@ def _model_tail(name):
     return (name or "").split("/")[-1].split(":")[0].strip().lower()
 
 
-def _parse(response, n_expected, model):
+def _parse(response, n_expected, model, chars=0):
     try:
         data = response.json()
     except ValueError:
@@ -136,6 +141,7 @@ def _parse(response, n_expected, model):
     usage = data.get("usage") or {}
     return ordered, {
         "tokens": int(usage.get("total_tokens") or usage.get("prompt_tokens") or 0),
+        "cost": call_cost(usage, PRICE_PER_MTOK, upper_bound=estimate_usd(chars)),
         "model": served or model,
         # Provider rate limits, not price, decide whether a synchronous run scales.
         "rate_limit": {k.lower(): v for k, v in response.headers.items()
@@ -272,14 +278,15 @@ EMBED_WORKERS = 4   # requests in flight at once
 
 
 def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url, log):
-    """One request, with the per-text retry. Returns (requests, tokens,
+    """One request, with the per-text retry. Returns (requests, tokens, cost,
     stored, retried_singly, rate_limit, served, failures)."""
     texts = [unique[s] for s in batch]
-    requests_, tokens, stored, singly, failures, rate_limit, served = 0, 0, 0, 0, [], {}, ""
+    requests_, n_tokens, cost, stored, singly, failures, rate_limit, served = 0, 0, 0.0, 0, 0, [], {}, ""
     try:
         vectors, meta = embed_texts(texts, model=model, api_key=api_key, base_url=base_url)
         requests_ += 1
-        tokens += meta["tokens"]
+        n_tokens += meta["tokens"]
+        cost += meta["cost"]
         rate_limit = meta["rate_limit"] or rate_limit
         served = meta["model"] or served
         for sha, vec in zip(batch, vectors):
@@ -296,46 +303,55 @@ def _embed_batch(n, total, batch, unique, root, dim, *, model, api_key, base_url
                 vectors, meta = embed_texts([unique[sha]], model=model, api_key=api_key,
                                             base_url=base_url)
                 requests_ += 1
-                tokens += meta["tokens"]
+                n_tokens += meta["tokens"]
+                cost += meta["cost"]
                 write_cached(root, sha, pack(vectors[0], dim))
                 stored += 1
             except TransportError as inner:
                 failures.append((sha, str(inner)[:200]))
-    return requests_, tokens, stored, singly, rate_limit, served, failures
+    return requests_, n_tokens, cost, stored, singly, rate_limit, served, failures
 
 
-def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log,
-                  workers=EMBED_WORKERS, spend=None):
+def fetch_missing(todo, unique, root, dim, *, model, api_key, base_url, log, spend,
+                  workers=EMBED_WORKERS):
     """Embed and cache every text in todo, several requests in flight at
-    once; each request's cost goes into `spend` (an spend.Spend) as it is paid.
+    once. `spend` (a spend.Spend) holds each request's estimate against the cap before it
+    is sent and takes its cost as it is paid; with no cap set nothing is asked (require_window).
     Returns (stats, failures)."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    stats = {"requests": 0, "tokens": 0, "stored": 0, "retried_singly": 0}
+    require_window("embed")
+    stats = {"requests": 0, "tokens": 0, "cost": 0.0, "stored": 0, "retried_singly": 0}
     rate_limit, served = {}, ""
     failures = []
     batches = list(chunked(todo, unique))
+    estimates = [estimate_usd(sum(len(unique[s]) for s in batch)) for batch in batches]
+
+    def sent(n, batch):
+        spend.hold(estimates[n - 1])
+        return _embed_batch(n, len(batches), batch, unique, root, dim,
+                            model=model, api_key=api_key, base_url=base_url, log=log)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        futures = [pool.submit(_embed_batch, n, len(batches), batch, unique, root, dim,
-                               model=model, api_key=api_key, base_url=base_url, log=log)
-                   for n, batch in enumerate(batches, 1)]
+        futures = {pool.submit(sent, n, batch): n for n, batch in enumerate(batches, 1)}
         progress = long_steps.Progress("  embed: requests", len(batches), log)
         counted = set()
         for f in as_completed(futures):
             counted.add(f)
-            r, t, st, sg, rl, sv, fl = f.result()
-            if spend is not None and r:
-                try:
-                    spend.add(t / 1e6 * PRICE_PER_MTOK, calls=r)
-                except CapReached:
-                    pool.shutdown(wait=True, cancel_futures=True)       # nothing more is asked
-                    for g in futures:                                   # what was in flight is paid: record it
-                        if g not in counted and g.done() and not g.cancelled() and g.exception() is None:
-                            r2, t2 = g.result()[:2]
-                            if r2:
-                                spend.add(t2 / 1e6 * PRICE_PER_MTOK, calls=r2, check=False)
-                    raise
+            try:
+                r, t, c, st, sg, rl, sv, fl = f.result()
+                if r or c:
+                    spend.add(c, calls=r, release=estimates[futures[f] - 1])
+                else:
+                    spend.release(estimates[futures[f] - 1])
+            except CapReached:
+                pool.shutdown(wait=True, cancel_futures=True)       # nothing more is asked
+                for g in futures:                                   # what was in flight is paid: record it
+                    if g not in counted and g.done() and not g.cancelled() and g.exception() is None:
+                        r2, _, c2 = g.result()[:3]
+                        spend.add(c2, calls=r2, check=False, release=estimates[futures[g] - 1])
+                raise
             stats["requests"] += r
             stats["tokens"] += t
+            stats["cost"] += c
             stats["stored"] += st
             stats["retried_singly"] += sg
             rate_limit = rl or rate_limit
@@ -385,7 +401,7 @@ def fmt_range(lo, hi, unit=""):
 def token_range(words, chars):
     """(low, high) token estimates from the per-word and per-character rules of
     thumb, which disagree on this corpus; the manifest records the tokens billed."""
-    return int(words * 1.3), int(chars / 4)
+    return int(words * 1.3), int(tokens(chars))
 
 
 def main():
@@ -446,7 +462,7 @@ def main():
     log(f"already cached:  {len(have):,}")
     log(f"to embed:        {len(todo):,}  ({chars:,} characters)")
     log(f"estimated:       {fmt_range(lo, hi)} tokens  ->  "
-        f"${lo / 1e6 * PRICE_PER_MTOK:.2f} - ${hi / 1e6 * PRICE_PER_MTOK:.2f}")
+        f"${lo / 1e6 * PRICE_PER_MTOK:.2f} - ${estimate_usd(chars):.2f}")
     if empty:
         log(f"resolved empty:  {len(empty)} (excluded: {', '.join(empty[:5])})")
 
@@ -454,9 +470,11 @@ def main():
         log("\n--dry-run: no request made, nothing written")
         return 0
 
+    if todo:
+        require_window("embed")
     api_key = openrouter.key(required=bool(todo))
 
-    stats, failures = ({"requests": 0, "tokens": 0, "stored": 0,
+    stats, failures = ({"requests": 0, "tokens": 0, "cost": 0.0, "stored": 0,
                         "retried_singly": 0, "rate_limit": {}, "served_model": ""}, [])
     started = time.time()
     if todo:
@@ -467,7 +485,7 @@ def main():
         with db.connect() as conn:
             db.ensure(conn)
             with Spend(conn, "embed", args.unit, args.model) as sp:
-                sp.check(hi / 1e6 * PRICE_PER_MTOK)
+                sp.check(estimate_usd(chars))
                 stats, failures = fetch_missing(todo, unique, root, args.dim,
                                                 model=args.model, api_key=api_key,
                                                 base_url=args.base_url, log=log, spend=sp)
@@ -513,7 +531,7 @@ def main():
         assemble(npy_path, index, root, args.dim, log)
         os.replace(idx_path + ".part", idx_path)
 
-    spend = stats["tokens"] / 1e6 * PRICE_PER_MTOK
+    spend = stats["cost"]
     manifest = {
         "model_requested": args.model,
         "model_served": stats["served_model"] or None,
@@ -552,7 +570,7 @@ def main():
         f"   (chunks retried singly: {stats['retried_singly']})",
         f"vectors stored this run:    {stats['stored']:,}",
         f"tokens reported by the API: {stats['tokens']:,}",
-        f"spend this run:             ${spend:.4f} at ${PRICE_PER_MTOK}/Mtok",
+        f"spend this run:             ${spend:.4f} (as the provider reported it, else ${PRICE_PER_MTOK}/Mtok)",
         f"wall clock:                 {elapsed / 60:.1f} min",
         "",
         f"rows in {os.path.basename(npy_path)}: {len(index):,} x {args.dim}"

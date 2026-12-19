@@ -49,3 +49,9 @@ def test_sentence_variants_are_counted_against_the_default(tmp_path):
     assert default == (3, 0)
     # Without the abbreviation list, "Fig." ends a sentence.
     assert res["no abbreviation list"] == (4, 1)
+
+
+def test_defaults_are_read_from_the_code_they_describe(monkeypatch):
+    from wbg_portfolio.prepare import pdf_layout, sentences
+    assert sensitivity.GAPS[0] == (pdf_layout.LINE_GAP, pdf_layout.LOOSE_GAP)
+    assert sensitivity.WORD_MINIMUMS[0] == sentences.MIN_WORDS

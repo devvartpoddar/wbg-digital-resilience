@@ -17,7 +17,7 @@ from wbg_portfolio.fetch import plan_table
 from wbg_portfolio.prepare import amounts, notice_links, plan_pdf, spacing
 from wbg_portfolio.prepare.text_rules import fold_chars
 from wbg_portfolio.shared import control_panel, files, long_steps
-from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, name_key, normal_number
+from wbg_portfolio.shared.join_keys import COMPONENT_PREFIX, SAME_COMPONENT_MIN_CHARS, name_key, normal_number
 from wbg_portfolio.shared.paths import data_root, where
 
 
@@ -212,12 +212,12 @@ class Components:
         for num, name, f, doc in self.by_project.get(pid, ()):
             if partial_ok:
                 n = len(f)
-                while n >= 12 and f[:n] not in flat:
+                while n >= SAME_COMPONENT_MIN_CHARS and f[:n] not in flat:
                     n -= 1
-                if n < 12 or (n < len(f) and n < 15):
+                if n < SAME_COMPONENT_MIN_CHARS or (n < len(f) and n < 15):
                     continue
             else:
-                n = len(f) if f.startswith(flat) and len(flat) >= 12 else 0
+                n = len(f) if f.startswith(flat) and len(flat) >= SAME_COMPONENT_MIN_CHARS else 0
                 if not n:
                     continue
             if n > best:
@@ -255,7 +255,7 @@ class Components:
             m = self.plan_number(pid, seg)
             rest = seg[m.end():] if m else seg
             flat = _flat(rest)
-            if len(flat) < 12:
+            if len(flat) < SAME_COMPONENT_MIN_CHARS:
                 continue
             hit = self._by_name(pid, flat, partial_ok=False)
             if hit:

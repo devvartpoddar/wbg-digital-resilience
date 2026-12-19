@@ -173,9 +173,8 @@ def _project_frame(q, family, filters, cohort=None):
                  h.commitment_usd_m AS commitment_usd_millions, i.practice, h.documents_read
           FROM wbg.project_header h
           JOIN wbg.project_info i ON i.project_id = h.project_id
-          CROSS JOIN wbg.dashboard_settings st
-          WHERE h.documents_read > 0 AND (i.is_ipf OR NOT st.ipf_only)
-            AND (%(cohort)s::text IS NULL OR i.cohort_set = %(cohort)s::text)
+          JOIN wbg.counted_projects cp ON cp.project_id = h.project_id
+          WHERE (%(cohort)s::text IS NULL OR i.cohort_set = %(cohort)s::text)
             AND (%(project)s::text[] IS NULL OR h.project_id = ANY (%(project)s::text[]))
             AND (%(country)s::text[] IS NULL OR h.country_name = ANY (%(country)s::text[])
                  OR h.country_code = ANY (%(country)s::text[]))

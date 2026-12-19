@@ -104,14 +104,14 @@ def test_evaluate_reports_and_writes_fits_from_training_grades_only(pg, corpus, 
     out = fit.evaluate(pg, corpus, c, log=lambda *_: None)
     text = open(out).read()
     assert "## measure" in text and "Raw score:" in text and "Skip rule:" in text
-    assert db.one(pg, f"SELECT count(*) FROM {db.STORE}.fits WHERE kind = 'gate'")[0] >= 0
+    assert "layer fitted for 1 labels" in text                  # the training grades fit the asset layer
     q = db.rows(pg, f"SELECT label_set, sheet, graded_units FROM {db.SCHEMA}.measure_quality")
     assert q and q[0][0] == "cra" and q[0][1] == "training"
     # evaluation grades never fit: mark every grade eval, refit, no layer
     pg.execute(f"UPDATE {db.STORE}.grades SET design = 'eval'")
     pg.commit()
-    fit.evaluate(pg, corpus, c, log=lambda *_: None)
-    assert db.one(pg, f"SELECT count(*) FROM {db.STORE}.fits WHERE kind = 'layer'")[0] == 0
+    again = open(fit.evaluate(pg, corpus, c, log=lambda *_: None)).read()
+    assert "layer fitted" not in again and "layer not fitted (too few grades)" in again
 
 
 def test_legacy_file_grades_are_imported_once(pg, corpus, tmp_path):

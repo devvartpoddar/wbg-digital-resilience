@@ -4,7 +4,13 @@ The note prints one row per pipeline stage and sums only those rows, so a ledger
 left under its own name (`asset_second`, `second:cra:chat`, `policy`) is dropped from
 the table and the run's cost is understated. Found on the wbg_v2 full run of
 2026-11-20: US$5.998 of spend printed as US$1.70."""
+import pytest
+
+from wbg_portfolio.publish import run_note
 from wbg_portfolio.publish.run_note import fold_spend
+from wbg_portfolio.shared import db
+
+import demo_seed
 
 
 # the step names the wbg_v2 full run wrote to wbg_store.spend
@@ -49,3 +55,25 @@ def test_an_unknown_step_keeps_its_own_name_and_is_not_charged_to_a_stage():
 def test_no_rows_is_no_table():
     assert fold_spend([]) == []
     assert fold_spend(None) == []
+
+
+def test_a_database_that_cannot_be_read_stops_the_note(monkeypatch):
+    """It used to say "No evaluation has been run" and US$0.00."""
+    monkeypatch.setattr(db, "DSN", "postgresql://nobody@127.0.0.1:1/none?connect_timeout=1")
+    with pytest.raises(SystemExit, match="could not read Postgres"):
+        run_note.quality()
+
+
+def test_the_note_quotes_the_sheet_the_measure_page_quotes(pg):
+    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
+    s = db.SCHEMA
+    sets = [r[0] for r in db.rows(pg, f"SELECT DISTINCT label_set FROM {s}.measure_summary ORDER BY 1")][:2]
+    for sheet, p in (("evaluation", 0.7), ("holdout", 0.9)):
+        pg.execute(f"INSERT INTO {s}.measure_quality (label_set, question_sha256, sheet, graded_units, precision, "
+                   f"recall, scope, evaluated_at) SELECT x, 'q', %s, 40, %s, 0.3, 'measure', '2026-12-01' "
+                   f"FROM unnest(%s::text[]) x", (sheet, p, sets))
+    pg.commit()
+    got = {r[0]: (r[1], float(r[3])) for r in run_note.quality()}
+    page = {r[0]: (r[1], float(r[2])) for r in db.rows(
+        pg, f"SELECT label_set, graded_sheet, precision FROM {s}.measure_summary WHERE graded_sheet IS NOT NULL")}
+    assert got == page and {x: got[x] for x in sets} == {x: ("holdout", 0.9) for x in sets}

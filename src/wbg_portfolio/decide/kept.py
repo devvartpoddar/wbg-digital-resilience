@@ -152,12 +152,3 @@ def instruments(conn):
         if labs:
             out[uid] = labs[0]
     return out
-
-
-# ---------------------------------------------------------------- shared
-
-def committed_at_ask(conn, corpus, name):
-    """[unit_id] a measure commits that the digital question says are digital: the units the
-    types are asked about."""
-    return sorted(only_digital(conn, [u for u, r in measure_units(conn, corpus, name).items()
-                                             if r["committed"]]))

@@ -28,7 +28,7 @@ from threading import Lock
 
 from wbg_portfolio.shared import openrouter
 from wbg_portfolio.shared import http
-from wbg_portfolio.shared.spend import CapReached, Spend
+from wbg_portfolio.shared.spend import CapReached, Spend, call_cost, tokens
 from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import control_panel
@@ -106,14 +106,23 @@ def _insert_context(conn, states, qs):
                      (q_sha, json.dumps(q, ensure_ascii=False)))
 
 
-def _store(conn, model, rows, states, qs):
+# A stored score answer with no probability at all is no answer: a new one replaces it, and what both cost is kept.
+REPLACE_EMPTY = ("ON CONFLICT (model, state_sha, question_sha) DO UPDATE SET answer = EXCLUDED.answer, "
+                 "served = EXCLUDED.served, cost_usd = coalesce(a.cost_usd, 0) + coalesce(EXCLUDED.cost_usd, 0), "
+                 "call_sha = EXCLUDED.call_sha, asked_at = EXCLUDED.asked_at WHERE (SELECT coalesce(sum(v::numeric), 0) "
+                 "FROM jsonb_each_text(a.answer -> 'probabilities') AS p(k, v)) = 0")
+
+
+def _store(conn, model, rows, states, qs, replace_empty=False):
     """Write answers (and the states and questions they are about) once, and commit them at
-    once: an answer is paid for, so a crash, a kill or the spend cap right after it loses nothing."""
+    once: an answer is paid for, so a crash, a kill or the spend cap right after it loses nothing.
+    replace_empty: a score answer replaces a stored one with all its probabilities zero."""
+    conflict = REPLACE_EMPTY if replace_empty else "ON CONFLICT DO NOTHING"
     with conn.transaction():
         for s_sha, q_sha, answer, served, cost, call, at in rows:
-            conn.execute(f"INSERT INTO {db.STORE}.answers (model, state_sha, question_sha, answer, "
+            conn.execute(f"INSERT INTO {db.STORE}.answers AS a (model, state_sha, question_sha, answer, "
                          f"served, cost_usd, call_sha, asked_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
-                         f"ON CONFLICT DO NOTHING",
+                         f"{conflict}",
                          (model, s_sha, q_sha, json.dumps(answer, ensure_ascii=False), served, cost,
                           call, at))
         _insert_context(conn, states, qs)
@@ -121,12 +130,14 @@ def _store(conn, model, rows, states, qs):
 
 
 def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, workers, log, tail=lambda: "",
-                 lock=None):
+                 lock=None, estimates=None):
     """The part every asker shares: check the cap against stats["estimate_usd"], run one(*job) for
     each job on a pool, count the requests that failed (http.Transport) in stats["failures"], stop
     at the cap, log a steady "n of total" line (long_steps.Progress), and keep the ledger row (spend.Spend)
     up to date as each request is paid. Sets stats calls, cost_usd and seconds. one(*job) returns
-    what the request cost; `lock` is the lock one() holds while it writes to conn.
+    what the request cost; `lock` is the lock one() holds while it writes to conn. Before each job
+    is sent its estimate (estimates[i], else an even share of the step's) is held against the cap
+    with what the jobs in flight may cost, so ten workers cannot overrun it by ten requests.
 
     A refusal (http.Refused) stops the run when it is about the whole request (a bad key, no credit, or
     a refusal that does not say which item it is about). A refusal about one item (exc.items) is
@@ -137,10 +148,19 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
         raise SystemExit(f"{stage}: no credential: set ${openrouter.KEY_VAR}")
     t0 = time.time()
     progress = long_steps.Progress(f"  {stage}: requests", len(jobs), log)
+    if estimates is None:
+        estimates = [stats["estimate_usd"] / max(len(jobs), 1)] * len(jobs)
+    held = {}                                   # job index: the estimate held for it while it is in flight
     with Spend(conn, stage, label_set, model, lock=lock) as spend:
         spend.check(stats["estimate_usd"], stats.get("estimate_basis", ""))
+
+        def sent(i, job):
+            spend.hold(estimates[i])
+            held[i] = estimates[i]
+            return one(*job)
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(one, *job) for job in jobs]
+            futures = [pool.submit(sent, i, job) for i, job in enumerate(jobs)]
+            index = {f: i for i, f in enumerate(futures)}
             counted = set()
 
             def stop():
@@ -152,15 +172,19 @@ def run_requests(conn, model, jobs, one, stats, *, stage, label_set, api_key, wo
                         continue
                     counted.add(g)
                     spend.add(g.result() if g.exception() is None else getattr(g.exception(), "paid", 0.0),
-                              check=False)
+                              check=False, release=held.pop(index[g], 0.0))
             skipped = []
             for n, f in enumerate(as_completed(futures), 1):
                 counted.add(f)
                 try:
-                    paid = getattr(f.exception(), "paid", 0.0)
-                    if paid:                     # part of a refused batch was answered and paid before it stopped
-                        spend.add(paid, check=False)
-                    spend.add(f.result())
+                    release = held.pop(index[f], 0.0)
+                    if f.exception() is not None:
+                        paid = getattr(f.exception(), "paid", 0.0)
+                        if paid:                 # paid before it failed (part of a refused batch, an empty reply)
+                            spend.add(paid, check=False, release=release)
+                        else:
+                            spend.release(release)
+                    spend.add(f.result(), release=release)
                 except http.Transport as exc:
                     stats["failures"].append(str(exc)[:200])
                 except http.Refused as exc:
@@ -271,9 +295,22 @@ def single(model, state, qs):
 
 
 def complete(answer, question):
-    probs = (answer or {}).get("probabilities") or {}
-    return isinstance(answer, dict) and answer.get("type") == "score" and \
-        sorted(probs) == [str(i) for i in range(len(question["criteria"]))]
+    """A score answer with a probability for each level of the scale, not all zero: an all-zero one
+    would score 0, read as "no" and never be asked again, so it is no answer."""
+    if not isinstance(answer, dict) or answer.get("type") != "score":
+        return False
+    probs = answer.get("probabilities") or {}
+    if set(probs) != {str(i) for i in range(len(question["criteria"]))}:
+        return False
+    try:
+        return sum(float(v) for v in probs.values()) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def request_estimate(b):
+    """US$ a request may cost: its characters as tokens at questions.PRICE_PER_MTOK."""
+    return tokens(_size(b)) / 1e6 * Q.PRICE_PER_MTOK
 
 
 def split(response, b):
@@ -344,12 +381,14 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
     for item, state, s_sha, qs in keyed:
         for qid, (q, q_sha) in qs.items():
             if (s_sha, q_sha) in have:
-                continue
+                if complete(have[(s_sha, q_sha)], q):
+                    continue
+                del have[(s_sha, q_sha)]        # stored with no probability at all: asked again
             if (s_sha, q_sha) in known:
                 prior.add((s_sha, qid))
                 continue
             old = _legacy(data, model, state, q, aliases) if data else None
-            if old:
+            if old and complete(old.get("answer"), q):
                 have[(s_sha, q_sha)] = dict(old["answer"], served=old.get("model", model))
                 imported.append((s_sha, q_sha, old["answer"], old.get("model", model),
                                  old.get("cost_usd"), old.get("call"), old.get("asked_at")))
@@ -368,8 +407,9 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
         for b, plan in batches(model, [(st, qs) for _, st, qs in members], batch):
             todo.append((b, [(members[i][0], members[i][2][qid], qid, bq) for i, qid, bq in plan]))
     chars = sum(_size(b) for b, _ in todo)
+    estimates = [request_estimate(b) for b, _ in todo]
     stats = {"stored": len(have), "imported": len(imported), "to_ask": len(todo), "chars": chars,
-             "estimate_usd": chars / 4 / 1e6 * Q.PRICE_PER_MTOK, "calls": 0, "cost_usd": 0.0,
+             "estimate_usd": sum(estimates), "calls": 0, "cost_usd": 0.0,
              "failures": [], "refused": [], "seconds": 0.0}
     skipped_now = []
     if todo and not dry_run:
@@ -381,7 +421,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
             question alone, asked again next run."""
             response = openrouter.post("/alpha/decisions", b, api_key)
             answers, bad = split(response, b)
-            cost = float((response.get("usage") or {}).get("cost") or 0)
+            cost = call_cost(response.get("usage"), Q.PRICE_PER_MTOK, upper_bound=request_estimate(b))
             served = response.get("model", "")
             at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             call = Q.sha(b)
@@ -395,7 +435,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
                     qs_[q_sha] = q
             with lock:
                 if rows:
-                    _store(conn, model, rows, states, qs_)
+                    _store(conn, model, rows, states, qs_, replace_empty=True)
                     for s_sha, q_sha, a, *_ in rows:
                         have[(s_sha, q_sha)] = dict(a, served=served)
                 if bad:
@@ -446,7 +486,7 @@ def _ask(conn, model, items, *, stage, label_set="", api_key="", dry_run=False, 
             return cost
 
         run_requests(conn, model, todo, one, stats, stage=stage, label_set=label_set, api_key=api_key,
-                     workers=workers, log=log, lock=lock)
+                     workers=workers, log=log, lock=lock, estimates=estimates)
         # the run had answers from this model, so what was refused was refused for itself: remember it
         skipped_now = sorted(set(stats["refused"]))
         if skipped_now:

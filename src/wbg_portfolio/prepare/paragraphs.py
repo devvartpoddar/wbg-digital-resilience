@@ -67,10 +67,7 @@ def write_if_changed(path, text):
         with open(path, encoding="utf-8") as fh:
             if fh.read() == text:
                 return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".part", "w", encoding="utf-8") as fh:
-        fh.write(text)
-    os.replace(path + ".part", path)
+    files.write_atomic(path, text)
 
 
 SENT_COLS = ["sentence_id", "paragraph_id", "doc_id", "ordinal", "char_start",

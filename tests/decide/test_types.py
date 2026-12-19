@@ -77,7 +77,7 @@ def stored(pg):
 
 def test_a_sentence_no_type_reaches_is_placed_under_one_listed_type(pg, corpus, loop, fake_model):
     c = ready(pg, corpus, loop, first=lambda p: '{"answer": "oth.audits"}')      # any letter case is read
-    units = kept.committed_at_ask(pg, c, "cra")
+    units = kept.committed_digital_units(pg, c, ["cra"])
     before = len(place_prompts(loop))
     assert types.place_types(pg, corpus, c, "cra", api_key="k", **QUIET) == len(units)
     asked = place_prompts(loop)[before:]
@@ -88,7 +88,7 @@ def test_a_sentence_no_type_reaches_is_placed_under_one_listed_type(pg, corpus, 
 
 def test_the_ones_that_fit_none_get_a_further_type_proposed_and_are_asked_again(pg, corpus, loop, fake_model):
     c = ready(pg, corpus, loop)
-    units = kept.committed_at_ask(pg, c, "cra")
+    units = kept.committed_digital_units(pg, c, ["cra"])
     logged = []
     assert types.place_types(pg, corpus, c, "cra", api_key="k", log=logged.append) == len(units)
     assert [(t["type_id"], t["source"]) for t in Q.oth_types("cra", corpus)] == [("OTH.audits", "gap"), ("OTH.drills", "loop")]
@@ -186,7 +186,7 @@ def test_the_gap_step_reads_the_committed_digital_sentences_and_proposes_oth_typ
     body = call[0]
     assert body["max_tokens"] == chat.GENERATE_REQUEST["max_tokens"] and body["temperature"] == 0
     listed = body["messages"][0]["content"]
-    for u in kept.committed_at_ask(pg, c, "cra"):
+    for u in kept.committed_digital_units(pg, c, ["cra"]):
         assert " ".join(c.texts[u].split()) in listed
     path = types.oth_path(corpus, "cra")
     assert [t["type_id"] for t in Q.oth_types("cra", corpus)] == ["OTH.backup"] and os.path.exists(path)

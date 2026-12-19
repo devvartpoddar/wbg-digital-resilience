@@ -15,24 +15,33 @@ MONEY_RE = re.compile(
     rf"|([\d.,]+)(?:\s?({_SCALE}))?\s?(?:US\$|USD|EUR|€|GBP|£)", re.I)
 _MILLION = {"million", "millions", "mn", "m", "millones", "milhoes", "milhões"}
 _BILLION = {"billion", "billions", "bn", "b", "milliard", "milliards"}
+# A dot is a thousands separator, not a decimal point, in a figure with no scale word whose
+# every dot is followed by exactly three digits ('1.500', '12.500', '1.500.000'); '1.5' and
+# '12.50' keep a decimal point. With a decimal comma after the groups ('1.500,00') the
+# comma is the decimal separator. A figure with a scale word keeps its dot as a decimal
+# point ('1.500 million' is 1.5 million).
+DOT_THOUSANDS = re.compile(r"[1-9]\d{0,2}(?:\.\d{3})+")
+DECIMAL_COMMA = re.compile(r"\d{1,3}(?:\.\d{3})*,\d{1,2}")
 
 
 def money_value(figure, scale=""):
-    """The figure as printed, read as a number: '12,500.00' and '1,5' (a
-    decimal comma: a comma followed by one or two digits and no point) and
-    scaled by a following 'million' or 'billion'. None when unreadable."""
+    """The figure as printed, read as a number: '12,500.00', '1,5' and '1.500,00' (a decimal
+    comma), '1.500' as 1500 (DOT_THOUSANDS), scaled by a following 'million' or 'billion'.
+    None when unreadable."""
     raw = (figure or "").strip().strip(".,")
     if not raw:
         return None
-    if re.fullmatch(r"\d{1,3}(?:\.\d{3})*,\d{1,2}", raw):
+    s = (scale or "").lower()
+    if DECIMAL_COMMA.fullmatch(raw):
         raw = raw.replace(".", "").replace(",", ".")
+    elif not s and DOT_THOUSANDS.fullmatch(raw):
+        raw = raw.replace(".", "")
     else:
         raw = raw.replace(",", "")
     try:
         value = float(raw)
     except ValueError:
         return None
-    s = (scale or "").lower()
     if s in _MILLION:
         value *= 1e6
     elif s in _BILLION:

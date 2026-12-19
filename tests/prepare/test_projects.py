@@ -162,3 +162,14 @@ def test_nothing_unreadable_or_ambiguous_passes_through():
     assert dates.iso_date("03/06/2024", "mdy") == "2024-03-06"
     assert dates.iso_date("2024-13-01") == ""                # not a date
     assert dates.iso_date("soon") == ""
+
+
+@pytest.mark.parametrize("owner,codes", [
+    ("WORLD BANK GROUP", ""),
+    ("Digital Dev - West", ""),
+    ("LCC3C", "LCC3C"),
+    ("GGIVP", "GGIVP"),
+    ("LCC3C - Central America", "LCC3C"),
+])
+def test_a_capitalised_word_is_not_a_unit_code(owner, codes):
+    assert projects.unit_codes(owner) == codes

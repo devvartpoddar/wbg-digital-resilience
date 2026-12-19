@@ -394,3 +394,9 @@ def test_a_plan_that_never_finishes_is_skipped_and_the_rest_are_read(tmp_path, m
     assert any("2 of 3: 2 skipped: could not be read: not finished within 1 seconds" in x for x in lines)
     assert any("3 of 3, 3 read, 1 rows" in x for x in lines)
     assert any("1 of 3 skipped" in x and x.endswith(": 2") for x in lines)
+
+
+def test_a_dotted_thousand_in_a_plan_cell_is_thousands_not_cents():
+    assert plan_pdf.parse_amount("1.500") == "1500.00"
+    assert plan_pdf.parse_amount("1.500.000") == "1500000.00"
+    assert plan_pdf.parse_amount("12.50") == "12.50"

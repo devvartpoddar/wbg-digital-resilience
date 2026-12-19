@@ -169,7 +169,7 @@ def query_vectors(queries, data, model, dim, base_url, api_key, log=print):
         with db.connect() as conn:
             db.ensure(conn)
             with Spend(conn, "search", "", model) as sp:
-                sp.check(sum(len(unique[s]) for s in todo) / 1e6 * embed.PRICE_PER_MTOK)
+                sp.check(embed.estimate_usd(sum(len(unique[s]) for s in todo)))
                 _stats, failures = embed.fetch_missing(todo, unique, root, dim, model=model,
                                                        api_key=api_key, base_url=base_url, log=log,
                                                        spend=sp)

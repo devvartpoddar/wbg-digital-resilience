@@ -13,6 +13,14 @@ HEADERS = {"User-Agent": "wbg-digital-resilience (research)"}
 RETRY = frozenset({408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529})
 
 
+# What fetching from the World Bank interfaces adds: a throttled interface answers 403, and any
+# 5xx is tried again; a PDF host is slow, so one more try.
+FETCH_RETRY = frozenset({403, 408, 429} | set(range(500, 600)))
+FETCH_TRIES = 6
+FETCH_HEADERS = {"User-Agent": "wbg-digital-resilience/0.1 (research; "
+                               "+https://github.com/devvartpoddar/wbg-digital-resilience)"}
+
+
 class Transport(RuntimeError):
     """A failure retrying may cure (throttling, a provider hiccup)."""
 

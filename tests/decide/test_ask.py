@@ -139,3 +139,69 @@ def test_a_sentence_state_carries_section_component_and_optionally_the_paragraph
     c2 = Corpus(corpus)
     assert "Floods are frequent." in c2.state(uid)["paragraph"]
     assert c.vector(uid).shape == (4,) and c.projects(uid) == ["P1"]
+
+
+def test_a_scale_of_eleven_levels_is_complete():
+    q = {"criteria": [str(i) for i in range(11)]}
+    a = {"type": "score", "probabilities": {str(i): 1 / 11 for i in range(11)}}
+    assert ask.complete(a, q)
+    assert not ask.complete(dict(a, probabilities={str(i): 0.1 for i in range(10)}), q)
+
+
+def test_an_answer_with_every_probability_zero_is_no_answer_and_is_asked_again(pg, monkeypatch):
+    from wbg_portfolio.shared import openrouter
+    replies = []
+
+    def post(path, b, key, **kw):
+        probs = {"0": 0, "1": 0, "2": 0, "3": 0} if not replies else {"0": 0, "1": 0, "2": 0, "3": 1}
+        replies.append(b)
+        return {"model": "m", "usage": {"cost": 0.01},
+                "answers": {bq: {"type": "score", "probabilities": probs} for bq in b["questions"]}}
+    monkeypatch.setattr(openrouter, "post", post)
+    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert got == {} and len(st["failures"]) == 1
+    assert db.one(pg, f"SELECT count(*) FROM {db.STORE}.answers")[0] == 0
+    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert len(replies) == 2 and Q.score(got["u0"]["cra"]) == 1.0
+    with pytest.raises(ValueError):
+        Q.score({"probabilities": {"0": 0, "1": 0}})
+
+
+def test_a_stored_all_zero_answer_is_asked_again_and_replaced_keeping_both_costs(pg, monkeypatch):
+    from wbg_portfolio.shared import openrouter
+    (item, state, qs), = items(1)
+    zero = {"type": "score", "probabilities": {"0": 0, "1": 0, "2": 0, "3": 0}}
+    ask._store(pg, "m", [(Q.sha(state), Q.sha(qs["cra"]), zero, "m", 0.01, "c", None)],
+               {Q.sha(state): state}, {Q.sha(qs["cra"]): qs["cra"]})
+    monkeypatch.setattr(openrouter, "post", lambda path, b, key, **kw: {
+        "model": "m", "usage": {"cost": 0.02},
+        "answers": {bq: {"type": "score", "probabilities": {"0": 0, "1": 0, "2": 0, "3": 1}}
+                    for bq in b["questions"]}})
+    got, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert st["calls"] == 1 and Q.score(got[item]["cra"]) == 1.0
+    answer, cost = db.one(pg, f"SELECT answer, cost_usd FROM {db.STORE}.answers")
+    assert answer["probabilities"]["3"] == 1 and float(cost) == pytest.approx(0.03)
+
+
+def test_a_response_with_no_reported_cost_is_priced_not_free(pg, monkeypatch):
+    from wbg_portfolio.shared import openrouter
+    monkeypatch.setattr(openrouter, "post", lambda path, b, key, **kw: {
+        "model": "m", "answers": {bq: {"type": "score", "probabilities": {"0": 1, "1": 0, "2": 0, "3": 0}}
+                                  for bq in b["questions"]}})
+    _, st = ask.ask(pg, "m", items(1), stage="t", api_key="k", batch=0, log=lambda *_: None)
+    assert st["cost_usd"] > 0 and st["cost_usd"] == pytest.approx(st["estimate_usd"])
+
+
+def test_each_request_is_held_against_the_cap_before_it_is_sent(pg, monkeypatch):
+    """The cap is checked before every request, with what the requests in flight may cost, not only
+    at the step's start: with room for one request's estimate, four workers send one request."""
+    from wbg_portfolio.shared.spend import CapReached
+    monkeypatch.setenv("WBG_SPEND_SINCE", "1970-01-01")
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.15")
+    sent = []
+    stats = {"estimate_usd": 0.1, "failures": []}
+    with pytest.raises(CapReached):
+        ask.run_requests(pg, "m", [(i,) for i in range(4)], lambda i: sent.append(i) or 0.1, stats, stage="t",
+                         label_set="", api_key="k", workers=4, log=lambda *_: None, estimates=[0.1] * 4)
+    assert len(sent) == 1
+    assert float(db.one(pg, f"SELECT sum(cost_usd) FROM {db.STORE}.spend")[0]) == pytest.approx(0.1)

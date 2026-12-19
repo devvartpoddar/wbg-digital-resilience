@@ -5,8 +5,9 @@ Reads  data/reports/{fetch,clean,defects,fetch_procurement,clean_procurement,
        defects_procurement}.txt, the last run's stage times (run_stages.jsonl, as
        ./wbg_portfolio run writes them), and from Postgres the spend of that run's window
        (<store>.spend) and the evaluation's precision and recall per measure
-       (<schema>.measure_quality). A missing database leaves those sections empty
-       rather than failing the note.
+       (<schema>.measure_quality_quoted: the sheet the measure page quotes). A
+       database that cannot be read stops the note: a section left empty would
+       read as no spend and no evaluation.
 Writes data/reports/{date} {topic}.md
 
 Reports do not belong in the repository. This writes a Markdown note in the
@@ -140,26 +141,28 @@ def spend_by_stage(run):
 
 
 def quality():
-    """(sheet, rows) from <schema>.measure_quality (db.SCHEMA): precision and recall per measure
-    at its floor. The evaluation sheet is the figure to quote; a training sheet
-    is an upper estimate."""
-    rows = _query("SELECT label_set, sheet, graded_units, precision, recall "
-                  f"FROM {db.SCHEMA}.measure_quality ORDER BY sheet, label_set")
-    if not rows:
-        return None, []
-    sheet = "evaluation" if any(r[1] == "evaluation" for r in rows) else rows[0][1]
-    return sheet, [r for r in rows if r[1] == sheet]
+    """(label_set, sheet, graded units, precision, recall) per graded measure at its floor, from the
+    sheet the measure page quotes (<schema>.measure_quality_quoted: holdout, else evaluation, else
+    training; one rule, sql/views/17_measure_pages.sql)."""
+    return _query("SELECT label_set, graded_sheet, graded_units, precision, recall "
+                  f"FROM {db.SCHEMA}.measure_quality_quoted ORDER BY label_set")
+
+
+# What a quoted sheet's figures are, in the note's words.
+SHEET_WORDS = {"holdout": "the evaluation sample's held-back sheet, graded by three models: the figures to quote",
+               "evaluation": "an evaluation draw, which fits nothing: figures to quote",
+               "training": "a training sheet, the hard cases that fit the layers: upper estimates"}
 
 
 def _query(sql, params=()):
+    """The rows of one read of Postgres; a database that cannot be read stops the note."""
+    import psycopg
     try:
-        import psycopg
         with psycopg.connect(db.DSN) as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                return [r for r in cur.fetchall()]
-    except Exception:                                  # noqa: BLE001  no Postgres here
-        return None
+            return conn.execute(sql, params).fetchall()
+    except psycopg.Error as exc:
+        raise SystemExit(f"run_note: could not read Postgres at {db.DSN} ({str(exc).splitlines()[0]}); "
+                         "the note needs the spend and the evaluation") from exc
 
 
 def build(data, topic, today):
@@ -194,7 +197,7 @@ def build(data, topic, today):
     run = all_runs[-1] if all_runs else None
     timing = (run or {}).get("seconds") or {}
     spend = {g: (c, k) for g, c, k in spend_by_stage(run)}
-    sheet, qual = quality()
+    qual = quality()
     stages = [s for s in ("fetch", "prepare", "embed", "search", "classify", "measure", "link",
                           "publish", "defects") if s in timing]
 
@@ -242,12 +245,10 @@ def build(data, topic, today):
         if earlier(run, all_runs) else []) + [
         "",
         "## Evaluation: precision and recall at the floor",
-    ] + ([f"- Sheet: {sheet}. "
-          + ("An evaluation draw fits nothing: these are the figures to quote."
-             if sheet == "evaluation" else
-             "A training sheet holds the hard cases and fits the layers, so these are upper estimates.")
-          , "", "| Measure | Graded sentences | Precision | Recall |", "|---|---|---|---|"]
-         + [f"| {r[0]} | {int(r[2]):,} | {float(r[3]):.2f} | {float(r[4]):.2f} |" for r in qual]
+    ] + (["- Each measure's sheet is the one its page quotes: "
+          + "; ".join(f"{k}, {v}" for k, v in SHEET_WORDS.items()) + ".",
+          "", "| Measure | Sheet | Graded sentences | Precision | Recall |", "|---|---|---|---|---|"]
+         + [f"| {r[0]} | {r[1]} | {int(r[2]):,} | {float(r[3]):.2f} | {float(r[4]):.2f} |" for r in qual]
          if qual else ["- No evaluation has been run (`./wbg_portfolio check evaluate`)."]) + [
         "",
         "## Problems found",

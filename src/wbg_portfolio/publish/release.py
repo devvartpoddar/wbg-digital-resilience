@@ -6,16 +6,17 @@ where they came from:
 
   code      the git commit that made them, and whether the checkout had
             uncommitted changes to the code or the hand-kept inputs
-  inputs    SHA-256 of the cohort and of every taxonomy file; the PDF
-            reader's version; when each project was last fetched
+  inputs    SHA-256 of the cohort and of every taxonomy file, the control
+            panel's settings; the PDF reader's version; when each project was
+            last fetched
   tables    every output table: rows and SHA-256
-  runs      the search and classification runs present, by version
+  runs      the search runs present, by version
 
-Its id is a hash of the tables and the inputs, so the same data is the same
-release however often it is cut; the commit that first made it is recorded. A new
-release keeps a compressed copy of the cleaned tables (about 10 MB), so any
-two releases can be compared row by row later; the raw files are never
-overwritten anyway, and the embedding and model caches are content-addressed.
+Its id is a hash of the tables, the inputs and the control panel's settings, so
+the same data read at the same thresholds is the same release however often it
+is cut, and a changed threshold is a new one; the commit that first made it is
+recorded. A release records checksums, not a copy of the tables: two releases
+say whether a table changed, not how.
 
 Reads  data/ (the outputs below), inputs/, data/reports/stages.json
 Writes data/releases/<id>/manifest.json,
@@ -29,7 +30,7 @@ import argparse, csv, glob, hashlib, json, os, re, subprocess, sys, time
 
 from wbg_portfolio.shared.paths import REPO as ROOT
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
-from wbg_portfolio.shared import labels  # noqa: E402
+from wbg_portfolio.shared import control_panel, labels  # noqa: E402
 
 # The tables a release covers: everything a reader or Postgres sees.
 TABLES = [
@@ -58,29 +59,28 @@ def _rows(path):
         return max(sum(1 for _ in fh) - 1, 0)
 
 
-def _git(*args):
+def _git(*args, answers=(0,)):
+    """(git's exit code, its output); an exit code outside answers stops with git's own message, so a
+    release never records a blank commit or a clean checkout it could not check."""
     try:
-        out = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True,
-                             timeout=20)
-        return out.stdout.strip() if out.returncode == 0 else ""
-    except (OSError, subprocess.SubprocessError):
-        return ""
+        out = subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SystemExit(f"release: git {' '.join(args)} could not run ({exc})") from exc
+    if out.returncode not in answers:
+        raise SystemExit(f"release: git {' '.join(args)} failed: {out.stderr.strip() or out.returncode}")
+    return out.returncode, out.stdout.strip()
 
 
 def _is_ancestor(commit, of):
-    try:
-        return subprocess.run(["git", "-C", ROOT, "merge-base", "--is-ancestor", commit, of],
-                              capture_output=True, timeout=20).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return _git("merge-base", "--is-ancestor", commit, of, answers=(0, 1))[0] == 0
 
 
 def code_state():
     """The commit the code is at, and whether the code or the hand-kept
     inputs differ from it."""
-    return {"commit": _git("rev-parse", "HEAD"),
+    return {"commit": _git("rev-parse", "HEAD")[1],
             "dirty": bool(_git("status", "--porcelain", "--", "src", "inputs", "sql",
-                               "run.sh", "wbg_portfolio", "analysis/labels"))}
+                               "run.sh", "wbg_portfolio", "analysis/labels")[1])}
 
 
 def _library():
@@ -124,6 +124,7 @@ def manifest(data):
                                                         "cohort.csv")),
               "taxonomy": {os.path.relpath(p, ROOT): sha256_file(p) for d in labels.LABEL_DIRS
                            for p in sorted(glob.glob(os.path.join(d, "*.csv")))},
+              "control_panel": {k: v for k, v in sorted(control_panel.settings().items())},
               "libraries": _library()}
     code = code_state()
     runs = {"search": _runs(data, "search")}
@@ -186,7 +187,8 @@ def status(data):
     m = manifest(data)
     known = {r["release_id"]: r for r in releases(data)}
     head = m["code"]["commit"]
-    remote = _git("rev-parse", "origin/main")
+    # empty when there is no origin/main (a checkout with no remote), which is not an error
+    remote = _git("for-each-ref", "--format=%(objectname)", "refs/remotes/origin/main")[1]
     # origin/main as last fetched: this does not fetch, so the line is as
     # fresh as the last git fetch or pull.
     if not remote or remote == head:

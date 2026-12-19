@@ -7,6 +7,7 @@ The package texts' vectors in the link stage (src/wbg_portfolio/decide/links.py)
 A text with no cached vector is embedded on a real run (a key must be to hand, or the
 package would be scored against nothing); on a dry run it is reported and left as a zero
 vector, so an estimate can be read without calling the model. Invented hashes and texts."""
+import os
 import pytest
 import struct
 import numpy
@@ -353,3 +354,15 @@ def test_a_cached_text_keeps_its_vector_on_a_dry_run(tmp_path):
     assert out[0][0] == 1.0                                 # read from the cache
     assert not out[1].any()                                 # the one not embedded yet
     assert said and "1 package description(s)" in said[0]
+
+
+def test_a_missing_packages_file_is_an_error_and_a_file_with_no_rows_is_no_packages(corpus):
+    path = os.path.join(corpus, "procurement", "packages.csv")
+    with open(path, encoding="utf-8") as fh:
+        header = fh.readline()
+    os.remove(path)
+    with pytest.raises(SystemExit, match="packages.csv is missing"):
+        links.load_packages(corpus)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(header)
+    assert links.load_packages(corpus) == []

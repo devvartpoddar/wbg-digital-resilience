@@ -40,9 +40,20 @@ def population(n_projects=60, seed=0):
     return out
 
 
+def give_chances(units):
+    """Set pi on dict units by the one rule (sample.inclusion), with the measure minimum; the groups left short."""
+    region, names = sample._codes([u["region"] for u in units])
+    group, gnames = sample._codes([u["group"] for u in units])
+    project, _ = sample._codes([u["project"] for u in units])
+    pi, short = sample.inclusion(region, names, group, project, sample.TARGETS["measure"], sample.MEASURE_MIN)
+    for u, p in zip(units, pi):
+        u["pi"] = float(p)
+    return [gnames[c] for c in short]
+
+
 def test_pi_is_between_zero_and_one_the_minimum_and_the_cap_hold():
     units = population()
-    short = sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    short = give_chances(units)
     assert all(0 < u["pi"] <= 1 for u in units)
     total = sum(u["pi"] for u in units)
     by_p = Counter()
@@ -62,7 +73,7 @@ def test_pi_is_between_zero_and_one_the_minimum_and_the_cap_hold():
 
 def test_the_draw_is_deterministic_and_matches_the_expected_count():
     units = population()
-    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    give_chances(units)
     a = sample.drawn(units, 7, "measure")
     b = sample.drawn(units, 7, "measure")
     assert [u["key"] for u in a] == [u["key"] for u in b]
@@ -81,7 +92,7 @@ def test_the_draw_is_deterministic_and_matches_the_expected_count():
 
 def test_the_tuning_split_is_independent_of_inclusion():
     units = population()
-    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    give_chances(units)
     got = [u for s in range(6) for u in sample.drawn(units, s, "measure")]
     share = sum(u["set"] == "tuning" for u in got) / len(got)
     assert abs(share - sample.TUNING) < 0.03
@@ -92,7 +103,7 @@ def test_the_tuning_split_is_independent_of_inclusion():
 
 def test_horvitz_thompson_recovers_known_rates_over_many_seeds():
     units = population()
-    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    give_chances(units)
     rng = random.Random(3)
     for u in units:                                  # the truth: right more often at higher first scores
         u["right"] = rng.random() < (0.05 + 0.9 * u["first"])
@@ -347,8 +358,11 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     if any(r["set"] == "holdout" for r in rows["measure"]):
         assert q == [("cra", "holdout", "overall")]
     calls = len(fake_chat.calls)
-    tune.tune(pg, data, 1, log=lambda *_: None)                      # tuning asks nothing, any time
+    holdout_file = os.path.join(os.path.dirname(report), "holdout_s1.json")
+    first_holdout = open(holdout_file, "rb").read()
+    tune.tune(pg, data, 1, log=lambda *_: None, settings=["band.context=0.65"])    # tuning asks nothing, any time
     assert len(fake_chat.calls) == calls
+    assert open(holdout_file, "rb").read() == first_holdout            # a rerun is byte-identical: no clock in it
 
     path = G.export_for_person(data, 1, n=3, log=lambda *_: None)
     import csv
@@ -441,17 +455,23 @@ def findings(n=20000, seed=4):
 
 
 def both():
+    """The same pairs as dict units (what the other kinds are drawn from) and as a Population."""
     mf = findings()
-    units = sample.measure_units(mf, {})
     pop = sample.Population()
     for r in mf:
         pop.add(*r[:10])
+    units = []
+    for lset, _, uid, pids, first, ctx, grade, dig, committed, digital, _ in mf:
+        project, ids = sample._cluster(pids)
+        units.append({"key": f"{lset}|{uid}", "label_set": lset, "unit_id": uid, "project": project,
+                      "project_ids": ids, "group": lset,
+                      "region": sample.measure_region(first, ctx, grade, dig)})
     return units, pop
 
 
 def test_columns_give_the_same_chances():
     units, pop = both()
-    short = sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    short = give_chances(units)
     short_c = sample.chances_columns(pop, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN)
     assert short == short_c
     assert [u["pi"] for u in units] == pytest.approx(list(pop.pi), rel=1e-9, abs=1e-12)
@@ -459,19 +479,15 @@ def test_columns_give_the_same_chances():
 
 def test_columns_give_the_same_draw_and_rows():
     units, pop = both()
-    sample.chances(units, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN, group="group")
+    give_chances(units)
     sample.chances_columns(pop, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN)
     for seed in (1, 5):
         a = sample.drawn(units, seed, "measure")
         b = sample.drawn_columns(pop, seed)
         assert [u["key"] for u in a] == [u["key"] for u in b]
         for x, y in zip(a, b):
-            assert set(x) == set(y)
-            for k in x:
-                if isinstance(x[k], float):
-                    assert x[k] == pytest.approx(y[k], rel=1e-9)
-                else:
-                    assert x[k] == y[k], k
+            assert x["set"] == y["set"]
+            assert x["pi"] == pytest.approx(y["pi"], rel=1e-9) and x["weight"] == pytest.approx(y["weight"], rel=1e-9)
 
 
 def test_keep_drops_pairs_and_the_lines_add_up():
@@ -482,3 +498,51 @@ def test_keep_drops_pairs_and_the_lines_add_up():
     sample.chances_columns(pop, sample.TARGETS["measure"], minimum=sample.MEASURE_MIN)
     lines = sample.expected_lines_columns("measure", pop)
     assert lines[0].startswith(f"measure: {len(pop):,} unit(s)")
+
+
+def test_a_sentence_not_in_its_paragraph_is_shown_alone_marked():
+    text = sample.mark("A paragraph about something else. " * 300, "The sentence nobody wrote.")
+    assert text == ">>> The sentence nobody wrote. <<<"
+    long_p = "Filler words here. " * 400 + "The sentence. " + "More filler. " * 400
+    cut = sample.mark(long_p, "The sentence.")
+    assert ">>> The sentence. <<<" in cut and len(cut) <= sample.PARAGRAPH_CHARS + 20
+
+
+def test_a_missing_package_list_is_an_error_not_an_empty_sample(tmp_path):
+    with pytest.raises(SystemExit, match="packages.csv"):
+        sample.load_packages(str(tmp_path))
+
+
+def test_the_first_pass_cut_is_the_panel_gate(monkeypatch):
+    rows = [{"score_first": s, "score_context": None, "second_grade": None, "digital_p": None, "weight": 1,
+             "project": "P", "truth": {"lenient": True, "strict": True, "digital": True}} for s in (0.25, 0.35, 0.45)]
+    assert list(tune.measure_frame(rows).cand) == [0.0, 1.0, 1.0]
+    from wbg_portfolio.shared import control_panel
+    real = control_panel.require
+    monkeypatch.setattr(control_panel, "require", lambda k: "0.4" if k == "measure.gate_cosine" else real(k))
+    assert list(tune.measure_frame(rows).cand) == [0.0, 0.0, 1.0]
+
+
+def test_the_grader_truth_counts_the_grades_the_panel_counts(monkeypatch):
+    from wbg_portfolio.shared import control_panel
+    by = {"a": {"grade": 1}, "b": {"grade": 1}, "c": {"grade": 0}}
+    assert not G.truth("measure", by)["lenient"]
+    real = control_panel.require
+    monkeypatch.setattr(control_panel, "require", lambda k: "1|2|3" if k == "read.grades" else real(k))
+    assert G.truth("measure", by)["lenient"]
+
+
+def test_a_rule_that_keeps_nothing_does_not_break_the_frontier():
+    nan = float("nan")
+    pts = [({"t": 1}, {"lenient_precision": nan, "lenient_recall_asked": 0.0}),
+           ({"t": 2}, {"lenient_precision": 0.9, "lenient_recall_asked": 0.3}),
+           ({"t": 3}, {"lenient_precision": 0.8, "lenient_recall_asked": 0.5})]
+    assert [r["t"] for r, _ in tune.frontier(pts)] == [2, 3]
+
+
+def test_the_holdout_tables_of_types_and_assets_give_their_base():
+    f = tune.Frame([{"weight": 2.0, "project": "P", "type_scores": {"site": 0.9}, "truth": {"lenient": ["site"]}},
+                    {"weight": 2.0, "project": "P", "type_scores": {"site": 0.1}, "truth": {"lenient": ["site"]}},
+                    {"weight": 2.0, "project": "P", "type_scores": {}, "truth": {"lenient": []}}])
+    m = tune.types_figures(f, 0.5)
+    assert (m["n_precision"], m["n_recall"], m["n"]) == (1, 2, 3)

@@ -22,3 +22,16 @@ def test_the_fetch_report_reads_only_columns_the_fetch_writes():
     report = src[src.index("with open(report"):]
     read = set(re.findall(r"""r\[["'](\w+)["']\]""", report))
     assert read <= set(documents.DOC_COLS), read - set(documents.DOC_COLS)
+
+
+def test_every_named_place_has_a_caller():
+    """A layout name nobody asks for is a folder the code never reads or writes."""
+    import re
+    src = os.path.join(ROOT, "src", "wbg_portfolio")
+    code = ""
+    for folder, _, names in os.walk(src):
+        for n in names:
+            if n.endswith(".py") and n != "paths.py":
+                code += open(os.path.join(folder, n), encoding="utf-8").read()
+    unused = [n for n in paths.LAYOUT if not re.search(rf"""["']{n}["']""", code)]
+    assert not unused, f"layout names with no caller: {unused}"

@@ -30,6 +30,8 @@ def test_a_scratch_set_is_found_by_name_but_never_listed(corpus, monkeypatch):
 def test_a_scratch_run_scores_as_kind_scratch_and_the_publish_leaves_it_out(pg, corpus, fake_model, monkeypatch):
     slug = _scratch(corpus, monkeypatch, patterns=(r"\bhazard assessment\b",))
     log = lambda *_: None                                                      # noqa: E731
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", "100")
+    monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
     import numpy
     from wbg_portfolio.search import embed
     # the definition is not in the fixture's cache: a fake embedder gives it a vector near nothing
@@ -65,7 +67,9 @@ def test_expand_parses_the_generative_answer_and_drops_a_bad_pattern(pg, monkeyp
               "phrases": ["The project will finance e-waste collection.", "  Recycling of obsolete ICT equipment  "],
               "patterns": [r"\be-?waste\b", "(unbalanced"]}
     monkeypatch.setattr(types, "generate", lambda conn, prompt, key, dry, **kw: "Here you go:\n" + json.dumps(answer))
-    got = scratch.expand(pg, "e-waste", "k")
+    said = []
+    got = scratch.expand(pg, "e-waste", "k", log=said.append)
     assert got["name"] == "E-waste management" and got["patterns"] == [r"\be-?waste\b"]
+    assert len(said) == 1 and "'(unbalanced'" in said[0] and "left out" in said[0]   # dropped, and said so
     assert got["phrases"][1] == "Recycling of obsolete ICT equipment"
     assert scratch.slug_of("E-Waste!! from ICT") == "e_waste_from_ict"

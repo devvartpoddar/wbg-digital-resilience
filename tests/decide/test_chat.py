@@ -317,18 +317,18 @@ def test_a_dry_run_and_a_scope_with_no_such_project_ask_nothing(pg, corpus, fake
 
 def test_later_stages_ask_about_the_sentences_committed_under_the_band_rule(pg, corpus, fake_chat, fake_model):
     c = first_pass(pg, corpus, 0.6)
-    assert kept.committed_at_ask(pg, c, "cra") == []                # in the band, no second look: not asked
+    assert kept.committed_digital_units(pg, c, ["cra"]) == []                # in the band, no second look: not asked
     assert second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET) == 0   # no digital answer yet: waiting
-    assert kept.committed_at_ask(pg, c, "cra") == []                # nothing asked, nothing committed
+    assert kept.committed_digital_units(pg, c, ["cra"]) == []                # nothing asked, nothing committed
     look(pg, corpus, c, "cra")
-    assert kept.committed_at_ask(pg, c, "cra") == [c.index[0]["unit_id"]]
+    assert kept.committed_digital_units(pg, c, ["cra"]) == [c.index[0]["unit_id"]]
     assert types.types(pg, corpus, c, "cra", api_key="k", **QUIET) == 2
     # the same sentence below the band is not asked: floor.ask no longer decides
     c = first_pass(pg, corpus, 0.6, units=())
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.8 WHERE kind = 'measure'")
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind IN ('measure_ctx', 'measure_second')")
     pg.commit()
-    assert kept.committed_at_ask(pg, c, "cra") == []
+    assert kept.committed_digital_units(pg, c, ["cra"]) == []
 
 
 def test_digital_is_asked_once_per_committed_sentence_and_a_rerun_asks_nothing(pg, corpus, fake_chat, fake_model):
@@ -594,3 +594,21 @@ def test_lowering_ask_low_asks_the_newly_included_and_an_ask_low_above_the_floor
         kept.digital_floor()
     with pytest.raises(SystemExit, match="digital.ask_low"):
         second_look.measure_second(pg, corpus, c, "cra", api_key="k", **QUIET)
+
+
+def test_empty_replies_paid_before_a_request_fails_reach_the_ledger(pg, fake_chat, monkeypatch):
+    """An empty reply is paid and asked again; when the next try fails, what the empty one cost
+    still reaches the ledger."""
+    from wbg_portfolio.shared import http, openrouter
+    tries = []
+
+    def post(path, b, key, **kw):
+        tries.append(b)
+        if len(tries) == 1:
+            return {"model": "chat-served", "usage": {"cost": 0.25}, "choices": [{"message": {"content": ""}}]}
+        raise http.Transport("HTTP 502")
+    monkeypatch.setattr(openrouter, "post", post)
+    _, st = chat.ask(pg, [("a", {"sentence": "one"}, GRADE)], stage="t", api_key="k", workers=1,
+                     log=lambda *_: None)
+    assert len(tries) == 2 and len(st["failures"]) == 1
+    assert float(db.one(pg, f"SELECT sum(cost_usd) FROM {db.STORE}.spend WHERE stage = 't'")[0]) == 0.25

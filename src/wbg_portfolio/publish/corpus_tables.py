@@ -185,6 +185,15 @@ def load_vectors(conn, data, force):
 
 # ---------------------------------------------------------------- main
 
+def refuse_unparseable(table, bad):
+    """Stop the load when a column held values its type cannot read: loaded, they would be NULL, and a
+    NULL date or amount reads as "not given" on every page."""
+    if bad:
+        raise SystemExit(f"load: {table} has values that do not parse as their column's type ("
+                         + ", ".join(f"{k}: {v:,}" for k, v in sorted(bad.items()))
+                         + "); fix the cleaning stage that writes them, then load again")
+
+
 def load(conn, data, *, force=False, log=print):
     """The corpus tables, the derived tables, the vectors, the release row and
     the views, in one transaction."""
@@ -205,8 +214,8 @@ def load(conn, data, *, force=False, log=print):
             log(f"  {table:<20} unchanged")
         else:
             n, bad = postgres.load_rows(conn, table, cols, rows, sha, **kw)
-            note = ("  unparseable -> NULL: " + ", ".join(f"{k}={v}" for k, v in sorted(bad.items()))) if bad else ""
-            log(f"  {table:<20} {n:>8} rows{note}  ({time.time() - t0:.0f}s)")
+            refuse_unparseable(table, bad)
+            log(f"  {table:<20} {n:>8} rows  ({time.time() - t0:.0f}s)")
     release_id = release.cut(data)
     with postgres.transaction(conn):
         tables.prepare(conn)
@@ -219,6 +228,7 @@ def load(conn, data, *, force=False, log=print):
             else:
                 t0 = time.time()
                 n, bad = load_corpus_table(conn, data, table, rel)
+                refuse_unparseable(table, bad)
                 log(f"  {table:<20} {n:>8} rows  ({time.time() - t0:.0f}s)")
         sha, rows = paragraph_projects(data)
         write("paragraph_projects", sha, ["paragraph_id", "project_id", "doc_id"], rows)

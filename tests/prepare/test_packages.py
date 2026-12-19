@@ -802,3 +802,10 @@ def test_of_two_possible_joins_the_more_common_word_wins():
                 "itaires": 0})
     assert spacing.rejoin("filières prior itaires ayant un", v)[0] == \
         "filières prioritaires ayant un"
+
+
+def test_the_component_name_floor_is_the_shared_constant(monkeypatch):
+    cells = "Shared Weather Stati Quality And Cost- Open - Internationa IDA / 12345 ons, Masts and Rela Post"
+    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells)[2] == "name_match"
+    monkeypatch.setattr(P, "SAME_COMPONENT_MIN_CHARS", 60)
+    assert P.Components(COMPONENT_ROWS).in_cells("P1", cells) is None

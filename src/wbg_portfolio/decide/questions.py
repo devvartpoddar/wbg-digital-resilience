@@ -427,9 +427,12 @@ def package_subtype_questions():
 def score(answer, fit=False):
     """The one score of an answer, off the raw probabilities (never off
     rounded columns): P(yes) for a fit question, else the probability of the
-    grades the panel counts (read.grades), each out of the total."""
+    grades the panel counts (read.grades), each out of the total. An answer with no probability
+    at all is not an answer (ask.complete asks it again), so scoring one is an error, not a 0."""
     probs = {int(k): float(v) for k, v in answer["probabilities"].items()}
-    total = sum(probs.values()) or 1.0
+    total = sum(probs.values())
+    if total <= 0:
+        raise ValueError(f"an answer with no probability at all has no score: {answer['probabilities']!r}")
     if fit:
         return probs.get(len(FIT_SCALE) - 1, 0.0) / total
     return sum(probs.get(g, 0.0) for g in control_panel.grades()) / total

@@ -8,8 +8,7 @@ SELECT pa.package_id, pa.project_id, pr.cohort_set, pr.project_name, pr.country_
        pa.label_id AS asset_id, l.label_name AS asset_name, pa.cosine, pa.cosine_rank, pa.probability, pa.posterior_probability,
        pa.has_asset, pa.subtype_id, st.subtype_name,
        p.description_clean, p.category, p.method_code, p.status, p.planned_date,
-       p.estimated_amount_usd, p.in_latest_plan, p.component_number, p.component_name,
-       wbg.is_upcoming(p.status) AS is_upcoming
+       p.estimated_amount_usd, p.in_latest_plan, p.component_number, p.component_name
 FROM wbg.package_assets pa
 JOIN wbg.packages p USING (package_id)
 LEFT JOIN wbg.projects pr ON pr.project_id = pa.project_id
@@ -23,7 +22,6 @@ CREATE VIEW wbg.packages_with_commitments AS
 SELECT p.package_id, p.project_id, pr.cohort_set, pr.project_name, pr.country_name, pr.region,
        p.description_clean, p.category, p.method_code, p.status, p.planned_date,
        p.estimated_amount_usd, p.in_latest_plan,
-       wbg.is_upcoming(p.status) AS is_upcoming,
        (SELECT array_agg(DISTINCT pa.label_id ORDER BY pa.label_id) FROM wbg.package_assets pa
          WHERE pa.package_id = p.package_id AND pa.has_asset) AS asset_ids,
        (SELECT array_agg(DISTINCT cp.label_set ORDER BY cp.label_set) FROM wbg.commitment_package_links cp

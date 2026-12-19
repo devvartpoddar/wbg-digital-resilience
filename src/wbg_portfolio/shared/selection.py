@@ -3,7 +3,8 @@ kept by people and only read here), cut by the filters a person gave (--project,
 --region, --fy, --practice, --unit, --set)."""
 import csv, hashlib, os, re
 
-from wbg_portfolio.shared.paths import cohort_path, data_root, where
+from wbg_portfolio.shared.cohort import included_rows
+from wbg_portfolio.shared.paths import data_root, where
 
 
 class Selection:
@@ -23,11 +24,6 @@ class Selection:
 
     def __repr__(self):
         return f"Selection({self.name!r}, {len(self)} projects)"
-
-
-def cohort(path=None):
-    with open(path or cohort_path(), newline="", encoding="utf-8") as fh:
-        return [r for r in csv.DictReader(fh) if r["included"].strip().lower() == "true"]
 
 
 def _as_list(v):
@@ -79,7 +75,7 @@ def select(project=None, country=None, region=None, fy=None, practice=None, unit
     where the cohort records none. Practice and unit come from the projects
     table (src/wbg_portfolio/prepare/projects.py), so they need a prepared store. A project with no
     value for a filter is not matched by it."""
-    rows = [dict(r) for r in cohort(path)]
+    rows = included_rows(path)
     info = _projects(data)
     for r in rows:
         p = (info or {}).get(r["project_id"], {})

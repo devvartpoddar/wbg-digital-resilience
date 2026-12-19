@@ -13,14 +13,15 @@ from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import data_root, main_checkout, where
 from wbg_portfolio.shared.selection import select
 
-# The plan statuses the summary counts as still to come.
-UPCOMING = ("Pending", "Pending Implementation", "Under Review", "Planned")
 
 
 def _n(conn, sql, params=()):
+    """The row, or None when a table it reads is not made yet (a store never published); any other
+    error is raised, so a broken query never reads as an empty store."""
+    import psycopg
     try:
         return db.one(conn, sql, params)
-    except Exception:                                 # noqa: BLE001  a table not yet made
+    except psycopg.errors.UndefinedTable:
         conn.rollback()
         return None
 
@@ -156,14 +157,60 @@ def _amount(v):
         return 0.0
 
 
-def summary(sel=None, data=None, today=None, t=None):
+def _latest(rows, date_col, id_col):
+    """{package_id: the row} of each package's latest linked row by date_col (ties: the larger id), as
+    wbg.package_status picks a package's notice and contract."""
+    out = {}
+    for r in rows:
+        k = r.get("package_id")
+        if k and r.get(date_col) is not None and (k not in out or (r[date_col] or "", r[id_col])
+                                                   > (out[k][date_col] or "", out[k][id_col])):
+            out[k] = r
+    return out
+
+
+def package_stages(packages, notices, awards, today, conn=None):
+    """{package_id: (package_status, stage, still_ahead, next_date)} for the cleaned rows, by the rule the
+    published views hold (wbg.package_status_on, wbg.next_date_on, wbg.package_stage, wbg.is_still_ahead
+    in sql/views/03_procurement_links.sql), so the summary and the app say the same of a package."""
+    if not packages:
+        return {}
+    blank = lambda v: v or None                                           # noqa: E731
+    notice = _latest(notices, "publication_date", "notice_id")
+    award = _latest([a for a in awards if a.get("signed_date")], "signed_date", "contract_id")
+    cols = list(zip(*[(r["package_id"], blank(r.get("status")),
+                       {"true": True, "false": False}.get(r.get("in_latest_plan") or ""),
+                       blank(r.get("planned_date")), blank(r.get("revised_date")),
+                       r["package_id"] in notice, blank((notice.get(r["package_id"]) or {}).get("deadline_date")),
+                       blank((award.get(r["package_id"]) or {}).get("signed_date"))) for r in packages]))
+    S = db.SCHEMA
+    sql = (f"SELECT id, st, {S}.package_stage(st), {S}.is_still_ahead(st, nd), nd::text FROM ("
+           f"SELECT id, {S}.package_status_on(ps, il, {S}.due_date(pd, rd), hn, sd, %s::date) AS st, "
+           f"{S}.next_date_on(ps, il, {S}.due_date(pd, rd), hn, dl, sd, %s::date) AS nd "
+           "FROM unnest(%s::text[], %s::text[], %s::boolean[], %s::date[], %s::date[], %s::boolean[], "
+           "%s::date[], %s::date[]) AS t(id, ps, il, pd, rd, hn, dl, sd)) x")
+    own = conn is None
+    conn = conn or db.connect()
+    try:
+        rows = db.rows(conn, sql, (today, today, *[list(c) for c in cols]))
+    except Exception as exc:                          # noqa: BLE001  said plainly, then stop
+        raise SystemExit(f"summary: could not apply the package rule in schema {S} ({str(exc).splitlines()[0]}); "
+                         "the views must be published first (./wbg_portfolio run --to publish)") from exc
+    finally:
+        if own:
+            conn.close()
+    return {r[0]: r[1:] for r in rows}
+
+
+def summary(sel=None, data=None, today=None, t=None, conn=None):
     """One row per selected project: what the store holds and where it stands.
 
     Documents and the latest appraisal-side disclosure; components and their
-    cost; the latest procurement plan; packages by STEP status; what is still
-    to come (Pending, Pending Implementation, Under Review, Planned) with its
-    estimated value, how many are planned for a date already past, and the
-    next planned date; notices, and those still open
+    cost; the latest procurement plan; packages by the plan's own status; the
+    packages Coming up (the app's stage: Overdue, Planned or Tendered, by the
+    published rule, package_stages) with their estimated value, how many of
+    them are Overdue, how many are still ahead (Planned or Tendered with a next
+    date) and the soonest next date; notices, and those still open
     (deadline today or later); signed contracts and their value. Dates are
     ISO; amounts are US dollars as the plans and the awards interface give
     them. A project with no procurement plan has blank plan columns."""
@@ -171,6 +218,7 @@ def summary(sel=None, data=None, today=None, t=None):
     sel = sel if sel is not None else select()
     today = today or datetime.date.today().isoformat()
     t = t or tables(sel, data)
+    stage = package_stages(t["packages"], t["notices"], t["awards"], today, conn)
     by = defaultdict(lambda: defaultdict(list))
     for name in ("documents", "components"):
         for r in t[name]:
@@ -188,8 +236,8 @@ def summary(sel=None, data=None, today=None, t=None):
         comps = _latest_components(g["components"])
         pk = g["packages"]
         statuses = Counter(r["status"] for r in pk)
-        up = [r for r in pk if r["status"] in UPCOMING]
-        next_dates = sorted(r["planned_date"] for r in up if r["planned_date"] >= today)
+        up = [r for r in pk if stage[r["package_id"]][1] == "Coming up"]
+        ahead = [stage[r["package_id"]] for r in pk if stage[r["package_id"]][2]]
         open_n = [n for n in g["notices"] if n["deadline_date"] and n["deadline_date"] >= today]
         rows.append({
             "project_id": p, "project_name": c.get("project_name", ""),
@@ -206,17 +254,13 @@ def summary(sel=None, data=None, today=None, t=None):
             "latest_plan_date": max((r["plan_disclosure_date"] for r in pk), default=""),
             "packages": len(pk),
             "packages_by_status": "; ".join(f"{k} {v}" for k, v in statuses.most_common()),
-            "upcoming_packages": len(up),
-            # Of those, how many the project's latest plan no longer lists:
-            # their status is from an older plan (packages.in_latest_plan).
-            "upcoming_not_in_latest_plan": sum(1 for r in up
-                                               if r.get("in_latest_plan") == "false"),
-            "upcoming_estimated_usd": f"{sum(_amount(r['estimated_amount']) for r in up):.2f}",
-            # Still to come, but planned for a date already past: the plan has
+            "coming_up_packages": len(up),
+            "coming_up_estimated_usd": f"{sum(_amount(r['estimated_amount']) for r in up):.2f}",
+            # Coming up, but due on a date already past with nothing linked: the plan has
             # not been updated, or the package is late. Either is worth a question.
-            "upcoming_planned_date_passed": sum(1 for r in up if r["planned_date"]
-                                                and r["planned_date"] < today),
-            "next_planned_date": next_dates[0] if next_dates else "",
+            "overdue_packages": sum(1 for r in up if stage[r["package_id"]][0] == "Overdue"),
+            "still_ahead_packages": len(ahead),
+            "next_date": min((s[3] for s in ahead), default=""),
             "notices": len(g["notices"]),
             "open_notices": len(open_n),
             "latest_notice_date": max((n["publication_date"] for n in g["notices"]), default=""),

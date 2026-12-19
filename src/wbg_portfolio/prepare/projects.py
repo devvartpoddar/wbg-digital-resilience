@@ -30,7 +30,9 @@ _GP_NAME = re.compile(r"<GP_PRACTICE_NAME><!\[CDATA\[(.*?)\]\]")
 # A unit code in brackets ("... (IDD04)"), or a bare code opening the text ("IDD02 - Digital
 # Dev ...", "LCC3C").
 _UNIT_IN_BRACKETS = re.compile(r"\(([A-Z][A-Z0-9]{3,5})\)")
-_UNIT_LEADING = re.compile(r"^([A-Z][A-Z0-9]{3,5})\b")
+# A bare code is told from a capitalised word ("WORLD BANK GROUP") by holding a digit or being
+# the whole entry.
+_UNIT_LEADING = re.compile(r"^([A-Z](?=[A-Z]*\d)[A-Z0-9]{3,5})\b|^([A-Z][A-Z0-9]{3,5})$")
 _NOT_A_UNIT = {"", "N/A", "NA"}
 
 
@@ -58,7 +60,7 @@ def unit_codes(owner):
     codes = []
     for part in owner.split(";"):
         part = part.strip()
-        codes += _UNIT_IN_BRACKETS.findall(part) or _UNIT_LEADING.findall(part)
+        codes += _UNIT_IN_BRACKETS.findall(part) or [a or b for a, b in _UNIT_LEADING.findall(part)]
     return "|".join(_unique(codes))
 
 

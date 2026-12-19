@@ -98,3 +98,13 @@ The text rendition loses the table's columns; the plan's PDF keeps them. The PDF
 | 40108771 | 165 | 168 (168) | 90 | 127 | 3 | |
 
 The first six are the plans of the trial that chose the method; the last six (different regions, approval years 2020 to 2024, chosen for many packages without a component) were not seen before. Across the 12 plans, 575 packages gained a component and 599 an estimated amount. Reading takes about one second a page, once per PDF (the rows are cached by checksum); a re-run with nothing new gave a byte-identical `packages.csv`.
+
+### 3.5 Assumptions
+
+What the code assumes today, and where.
+
+- **Thousands separator.** In an amount in a description (`prepare/amounts.money_value`) and in a plan PDF cell (`prepare/plan_pdf.parse_amount`), a dot followed by exactly three digits is a thousands mark ("US$ 1.500" is 1,500; "12.500" is 12,500; "1.500.000" is 1,500,000), never a decimal point. "1.5" and "12.50" keep a decimal point; "1,500.00" is 1,500; "1.500,00" is 1,500 (a decimal comma, descriptions only). A figure followed by a scale word keeps its dot as a decimal ("1.500 million" is 1.5 million). A number such as "0.500" is a decimal.
+- **Dates.** The projects and documents interfaces send month-day-year dates ("10/31/2028"), read with `shared/dates.iso_date(..., "mdy")` in `prepare/projects.py`. A date in a notice or award description (`prepare/amounts.extract_amount_and_date`) is read with no order, so an ambiguous one such as "03/06/2024" is left blank.
+- **Commitment.** `totalcommamt` from the projects interface is in US dollars (`fetch/cohort_list.py` divides it by one million).
+- **Component name floor.** A plan cell identifies a component only by a stretch of its name of at least `join_keys.SAME_COMPONENT_MIN_CHARS` characters (`prepare/packages.Components`); for a partial name, 15.
+- **How short is too short.** A component name shorter than 12 characters never matches (as above), and a component name key shorter than 4 characters is not kept (`prepare/packages.Components`). Appraisal text has its own minimums (appraisal.md 2.7).

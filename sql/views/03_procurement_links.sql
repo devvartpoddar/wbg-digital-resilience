@@ -33,13 +33,6 @@ DROP FUNCTION IF EXISTS wbg.due_date(date, date) CASCADE;
 CREATE FUNCTION wbg.due_date(planned date, revised date) RETURNS date
 LANGUAGE sql IMMUTABLE AS $$ SELECT coalesce(revised, planned) $$;
 
--- The plan statuses that mean a package is still to come (the same list
--- wherever a view asks).
-DROP FUNCTION IF EXISTS wbg.is_upcoming(text) CASCADE;
-CREATE FUNCTION wbg.is_upcoming(status text) RETURNS boolean
-LANGUAGE sql IMMUTABLE AS $$
-  SELECT status IN ('Pending', 'Pending Implementation', 'Under Review', 'Planned')
-$$;
 -- The plan statuses that mean a package was cancelled: Canceled and Terminated. The list is
 -- links.CANCELLED, put in here at publish, so the package_cancelled flag of the links and this view
 -- read one rule.
@@ -99,6 +92,23 @@ LANGUAGE sql IMMUTABLE AS $$
     WHEN due >= today THEN due
   END
 $$;
+-- Where a package's procurement stands in the words the app shows (the stage), from its package
+-- status: the map publish/views.py STAGE_OF_STATUS, put in here at publish, so the app's stage, the
+-- views and ./wbg_portfolio summary read one map. Coming up is Overdue, Planned or Tendered.
+DROP FUNCTION IF EXISTS wbg.package_stage(text) CASCADE;
+CREATE FUNCTION wbg.package_stage(package_status text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$ SELECT {{stage_of_status}} $$;
+COMMENT ON FUNCTION wbg.package_stage(text) IS
+  'The stage a package status falls in: Completed, Under way, Coming up (Overdue, Planned, Tendered), Package dropped, else No package linked.';
+-- Still ahead, the list to act on: Planned or Tendered with a next date (a due date or bid deadline
+-- today or later). Coming up adds Overdue, whose date has passed.
+DROP FUNCTION IF EXISTS wbg.is_still_ahead(text, date) CASCADE;
+CREATE FUNCTION wbg.is_still_ahead(package_status text, next_date date) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT coalesce(package_status IN ({{still_ahead_statuses}}) AND next_date IS NOT NULL, false)
+$$;
+COMMENT ON FUNCTION wbg.is_still_ahead(text, date) IS
+  'Whether a package is still ahead: Planned or Tendered with a next date (today or later).';
 DROP VIEW IF EXISTS wbg.package_status CASCADE;
 CREATE VIEW wbg.package_status AS
 WITH n AS (
@@ -129,13 +139,12 @@ LEFT JOIN a ON a.package_id = p.package_id;
 COMMENT ON VIEW wbg.package_status IS
   'One row per procurement-plan package with where it stands: the plan''s own status first (Contract completed, Contract signed, Under implementation, Cancelled); where the plan says pending, a linked signed contract (Contract signed) or notice (Tendered); else Not in latest plan when the newest plan no longer lists it, Overdue when its due date (the revised date where printed, else the planned date) has passed, Planned otherwise. A package with a linked notice or contract is never Overdue. A completed contract is not delivery. next_date is set only while the package is still to come: a future due date (Planned) or notice deadline (Tendered). Both turn on today''s date and are worked out when the view is read (wbg.package_status_on, wbg.next_date_on). has_notice says whether a notice is linked.';
 
--- Packages still to come: Planned in package_status (pending, nothing
--- linked, due today or later, or no date).
+-- Packages still ahead (wbg.is_still_ahead): Planned or Tendered with a next date.
 DROP VIEW IF EXISTS wbg.upcoming_packages CASCADE;
 CREATE VIEW wbg.upcoming_packages AS
-SELECT p.*, s.package_status, s.due_date
+SELECT p.*, s.package_status, s.due_date, s.next_date
 FROM wbg.packages_with_project p
 JOIN wbg.package_status s USING (package_id)
-WHERE s.package_status = 'Planned';
+WHERE wbg.is_still_ahead(s.package_status, s.next_date);
 COMMENT ON VIEW wbg.upcoming_packages IS
-  'Packages still to come: the plan says pending (or gives no status), no notice or signed contract is linked, and the due date (the revised date where printed, else the planned date) is today or later or not given. A pending package past its due date is Overdue in package_status, one with a notice Tendered; neither is listed here. in_latest_plan says whether the package is in the newest plan.';
+  'Packages still ahead (wbg.is_still_ahead): Planned (pending, nothing linked, due today or later) or Tendered (a linked notice whose bid deadline is today or later), each with its next_date. An Overdue package (its due date passed, nothing linked) is in the app''s stage Coming up but not here; a Planned package with no date is not here either. in_latest_plan says whether the package is in the newest plan.';

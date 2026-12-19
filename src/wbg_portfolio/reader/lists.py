@@ -12,22 +12,16 @@ import re
 
 import pandas as pd
 
+from wbg_portfolio.publish import views
 from wbg_portfolio.shared import db
 
 
 # Where a commitment's procurement stands, from its most pressing linked
 # package (wbg.commitment_summary.status, docs/method/dashboards.md "A commitment's
 # status"). Package links are found for only part of the commitments
-# (docs/method/links.md), so "No package linked" is common and not a finding.
-DROPPED = "Package dropped"
-STAGES = ("Completed", "Under way", "Coming up", DROPPED, "No package linked")
-STAGE_OF_STATUS = {
-    "Contract completed": "Completed",
-    "Under implementation": "Under way", "Contract signed": "Under way",
-    "Overdue": "Coming up", "Planned": "Coming up", "Tendered": "Coming up",
-    "Not in latest plan": DROPPED, "Cancelled": DROPPED,
-    "No package found": "No package linked",
-}
+# (docs/method/links.md), so "No package linked" is common and not a finding. The map is written once,
+# in publish/views.py, which also makes the views' wbg.package_stage from it.
+DROPPED, STAGES, STAGE_OF_STATUS = views.DROPPED, views.STAGES, views.STAGE_OF_STATUS
 # Which stage a commitment or sentence is shown under when its packages are at several: the first here.
 STAGE_URGENCY = ("Coming up", "Under way", "Completed", DROPPED, "No package linked")
 # How a package was matched to a commitment, in the words the app shows (link_strength).
@@ -119,18 +113,16 @@ def commitments(q, cohort=None):
 
 
 def projects(q, cohort=None):
-    """One row per project the commitments can come from: a project with at
-    least one document read, of the instruments the dashboards count
-    (dashboard.ipf_only), whether or not it has a commitment. The base a
+    """One row per project the commitments can come from: a project that counts
+    (wbg.counted_projects: a document read, of the instruments the dashboards count),
+    whether or not it has a commitment. The base a
     share of projects is taken of. cohort as in commitments()."""
     df = numbers(q(sql("""
         SELECT h.project_id, h.project_name, h.cohort_set, h.country_name, h.country_code,
                h.region, h.is_regional, h.approval_fiscal_year
         FROM wbg.project_header h
-        JOIN wbg.project_info i USING (project_id)
-        CROSS JOIN wbg.dashboard_settings s
-        WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only)
-          AND (%(cohort)s::text IS NULL OR h.cohort_set = %(cohort)s)
+        JOIN wbg.counted_projects USING (project_id)
+        WHERE (%(cohort)s::text IS NULL OR h.cohort_set = %(cohort)s)
         ORDER BY h.project_name"""), {"cohort": cohort}))
     if df.empty:
         return df.assign(place=pd.Series(dtype=str))
@@ -255,8 +247,8 @@ def packages(q, project_id):
 # What is read: `commitments`, `commitment_members` and the sentences of `measure_findings` they
 # group; `unit_assets` (asset, asset type); `commitment_package_links` (with its levels) and
 # `package_status` (procurement);
-# `labels`, `measure_types`, `asset_subtypes`. Only operations the dashboards count are
-# read (dashboard.ipf_only), as everywhere else in this module.
+# `labels`, `measure_types`, `asset_subtypes`. Only projects that count are read
+# (wbg.counted_projects), as everywhere else in this module.
 
 COMMITMENT_FILTERS = ("project", "country", "region", "measure", "type", "asset", "asset_type",
                       "instrument", "key", "commitment_id")
@@ -640,10 +632,10 @@ def _packages(q, family, linked_only, filters, cohort=None):
                ps.signed_date, ps.supplier, aw.supplier_country,
                pk.plan_document_id, pk.plan_disclosure_date, ps.in_latest_plan, ps.plan_status,
                ps.package_status, ps.next_date,
+               wbg.is_still_ahead(ps.package_status, ps.next_date) AS is_still_ahead,
                CASE WHEN lk.has_strong THEN 'strong' WHEN lk.package_id IS NOT NULL THEN 'asset' END
                  AS link_strength,
-               (ARRAY['strong', 'type_and_component', 'type', 'component', 'asset'])[lk.best_link_rank]
-                 AS link_level, lk.best_link_rank AS link_rank,
+               wbg.link_level(lk.best_link_rank) AS link_level, lk.best_link_rank AS link_rank,
                coalesce(lk.cancelled, false) AS is_cancelled, coalesce(lk.generic, false) AS is_generic,
                lk.strong_p, coalesce(lk.n_sentences, 0) AS n_sentences_linked,
                coalesce(cardinality(ac.commitment_arr), 0) AS n_commitments,
@@ -662,9 +654,8 @@ def _packages(q, family, linked_only, filters, cohort=None):
                coalesce(array_to_string(lk.shared_arr, '; '), '') AS shared_asset_ids
         FROM wbg.package_status ps
         JOIN wbg.packages pk ON pk.package_id = ps.package_id
-        JOIN wbg.project_info i ON i.project_id = ps.project_id
+        JOIN wbg.counted_projects cp ON cp.project_id = ps.project_id
         JOIN wbg.project_header h ON h.project_id = ps.project_id
-        CROSS JOIN wbg.dashboard_settings s
         """ + ("JOIN" if linked_only else "LEFT JOIN") + """ lk ON lk.package_id = ps.package_id
         LEFT JOIN ac ON ac.package_id = ps.package_id
         LEFT JOIN pas ON pas.package_id = ps.package_id
@@ -672,8 +663,7 @@ def _packages(q, family, linked_only, filters, cohort=None):
           SELECT a.supplier_country FROM wbg.awards a
           WHERE a.package_id = ps.package_id AND a.signed_date IS NOT NULL
           ORDER BY a.signed_date DESC, a.award_id DESC LIMIT 1) aw ON true
-        WHERE (i.is_ipf OR NOT s.ipf_only)
-          AND (%(cohort)s::text IS NULL OR i.cohort_set = %(cohort)s::text)
+        WHERE (%(cohort)s::text IS NULL OR h.cohort_set = %(cohort)s::text)
           AND (%(project)s::text[] IS NULL OR ps.project_id = ANY (%(project)s::text[]))
           AND (%(package_id)s::text[] IS NULL OR ps.package_id = ANY (%(package_id)s::text[]))
           AND (%(country)s::text[] IS NULL OR h.country_name = ANY (%(country)s::text[])
@@ -709,7 +699,8 @@ def packages_detail(q, family=None, *, cohort=None, **filters):
     date where the plan prints one, else the planned), notice_date, notice_deadline, signed_date,
     supplier, supplier_country, plan_document_id, plan_disclosure_date, in_latest_plan,
     plan_status (the plan's own word), package_status (Planned, Overdue, Tendered, ...), next_date
-    (set only while the package is still to come), link_strength ('strong': the package, asked
+    (set only while the package is still to come), is_still_ahead (Planned or Tendered with a next
+    date: wbg.is_still_ahead, the list to act on; Coming up adds Overdue), link_strength ('strong': the package, asked
     alone, is about a measure; 'asset': only a shared asset; strong if any link is strong),
     link_level, link_rank (the best level of its links: strong 1, type_and_component 2, type 3,
     component 4, asset 5), is_cancelled (its plan status says cancelled), is_generic (its

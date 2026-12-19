@@ -15,7 +15,8 @@ import argparse, json, os, sys, time
 import urllib.parse
 
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
-from wbg_portfolio.fetch.documents import get, read_cohort  # noqa: E402
+from wbg_portfolio.fetch.documents import get  # noqa: E402
+from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.fetch.procurement import store_keeping_old
 
 PROJECTS = "https://search.worldbank.org/api/v2/projects"
@@ -103,7 +104,7 @@ def main():
     ap.add_argument("--delay", type=float, default=0.3)
     args = ap.parse_args()
 
-    ids = [r["project_id"] for r in read_cohort(args.cohort)]
+    ids = [r["project_id"] for r in included_rows(args.cohort)]
     if args.projects:
         wanted = {p.strip() for p in args.projects.split(",") if p.strip()}
         ids = [p for p in ids if p in wanted]

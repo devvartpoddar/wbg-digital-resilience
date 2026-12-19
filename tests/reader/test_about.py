@@ -40,3 +40,23 @@ def test_stored_counts_equal_a_live_count(demo):
         _same(stored[g], live[g])
     for g in ("labels", "as_of", "settings", "floors", "grades"):
         assert stored[g] == live[g]
+
+
+def test_the_thresholds_are_the_ones_the_published_data_was_made_with(demo, monkeypatch):
+    from wbg_portfolio.shared import control_panel
+    published = about.about(query(demo))["floors"]
+    moved = dict(control_panel.settings(), **{k: 0.123 for k in about.FLOORS})
+    monkeypatch.setattr(control_panel, "settings", lambda: moved)    # the panel edited since the publish
+    assert about.about(query(demo))["floors"] == published
+    assert set(published) == set(about.FLOORS) and 0.123 not in published.values()
+
+
+def test_a_count_that_fails_stops_the_page(demo):
+    q = query(demo)
+
+    def failing(sql, params):
+        if "data_as_of" in sql:
+            raise RuntimeError("no such view")
+        return q(sql, params)
+    with pytest.raises(RuntimeError, match="no such view"):
+        about.about(failing)

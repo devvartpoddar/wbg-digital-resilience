@@ -215,8 +215,8 @@ def main(argv=None):
     sub.add_parser("defects", help="count known defects in the cleaned text and the procurement tables (reports in data/reports/)")
     p = sub.add_parser("sensitivity", help="how much the cleaned text depends on its settings")
     p.add_argument("--docs", type=int, default=10)
-    sub.add_parser("status", help="one screen: the code and data release, what the store holds, what was "
-                                  "spent and what is waiting")
+    sub.add_parser("status", help="one screen: the code and data release, what the store holds and what was "
+                                  "spent")
     sub.add_parser("release", help="record the store's current data as a release")
     args = ap.parse_args(argv)
     # Every line reaches a log file or a service's journal as it is printed, not when a buffer
@@ -266,9 +266,9 @@ def main(argv=None):
         pipeline.bring_up_to_date(sel, update=args.update, data=data)
     elif args.cmd == "summary":
         _print_rows(brief.summary(sel, data), ["project_id", "country_code", "status", "closing_date",
-                                         "latest_plan_date", "packages", "upcoming_packages",
-                                         "upcoming_not_in_latest_plan", "upcoming_estimated_usd",
-                                         "upcoming_planned_date_passed", "next_planned_date",
+                                         "latest_plan_date", "packages", "coming_up_packages",
+                                         "coming_up_estimated_usd", "overdue_packages",
+                                         "still_ahead_packages", "next_date",
                                          "open_notices", "contracts_signed"])
     return 0
 

@@ -152,60 +152,72 @@ def link_region(level, relation):
 
 def _fill_to(pis, want):
     """The factor f with sum(min(1, f * pi)) = want (all 1 when there are no more units than want)."""
+    import numpy
     if len(pis) <= want:
         return float("inf")
     lo, hi = 1.0, 1.0
-    while sum(min(1.0, hi * p) for p in pis) < want:
+    while numpy.minimum(1.0, hi * pis).sum() < want:
         hi *= 2
     for _ in range(60):
         mid = (lo + hi) / 2
-        if sum(min(1.0, mid * p) for p in pis) < want:
+        if numpy.minimum(1.0, mid * pis).sum() < want:
             lo = mid
         else:
             hi = mid
     return hi
 
 
-def chances(units, targets, minimum=0, group="", cap=PROJECT_CAP, rounds=4):
-    """Set u["pi"] for every unit (a dict with region, project and, when `group` names a key, a group):
-    the region's target over its size, raised within a group under `minimum`, scaled down within a project
-    over `cap` of the total (never below twice an average project's share, so a population of few projects
-    keeps its sample). Returns the groups left under their minimum."""
-    size = Counter(u["region"] for u in units)
-    for u in units:
-        u["pi"] = min(1.0, targets.get(u["region"], UNKNOWN_TARGET) / size[u["region"]])
-    short = []
+def inclusion(region, names, group, project, targets, minimum=0, cap=PROJECT_CAP, rounds=4):
+    """The one rule for every kind's chances, on integer codes (region indexes `names`): (pi, short). A unit's
+    pi is its region's target over the region's size (at most 1); the units of a group whose expected count is
+    under `minimum` are raised to it; a project over `cap` of the total is scaled down (never below twice an
+    average project's share, so a population of few projects keeps its sample). short lists the group codes
+    left under their minimum."""
+    import numpy
+    region, group, project = (numpy.asarray(x, dtype=numpy.int64) for x in (region, group, project))
+    size = numpy.bincount(region, minlength=len(names)).astype(float)
+    target = numpy.array([targets.get(r, UNKNOWN_TARGET) for r in names], dtype=float)
+    pi = numpy.minimum(1.0, target[region] / numpy.maximum(size[region], 1))
+    raisable = ~numpy.isin(region, [i for i, r in enumerate(names) if r in NOT_RAISED])
+    groups = numpy.unique(group[raisable]) if minimum else []
+    n_projects = len(numpy.unique(project))
+    share = max(cap, 2.0 / n_projects) if n_projects else cap
     for _ in range(rounds):
-        if minimum and group:
-            by = defaultdict(list)
-            for u in units:
-                if u["region"] not in NOT_RAISED:
-                    by[u[group]].append(u)
-            for g, us in by.items():
-                if sum(u["pi"] for u in us) < minimum:
-                    f = _fill_to([u["pi"] for u in us], minimum)
-                    for u in us:
-                        u["pi"] = min(1.0, f * u["pi"])
-        by_p = defaultdict(list)
-        for u in units:
-            by_p[u["project"]].append(u)
-        share = max(cap, 2.0 / len(by_p)) if by_p else cap
+        for g in groups:
+            sel = raisable & (group == g)
+            ps = pi[sel]
+            if ps.sum() < minimum:
+                pi[sel] = numpy.minimum(1.0, _fill_to(ps, minimum) * ps)
         for _ in range(100):                 # scaling a project down lowers the total: repeat until none is over
-            total = sum(u["pi"] for u in units)
-            over = [(us, sum(u["pi"] for u in us)) for us in by_p.values()]
-            over = [(us, e) for us, e in over if e > share * total * (1 + 1e-6)]
-            if not over:
+            total = pi.sum()
+            e = numpy.bincount(project, weights=pi, minlength=project.max() + 1 if len(project) else 0)
+            over = e > share * total * (1 + 1e-6)
+            if not over.any():
                 break
-            for us, e in over:
-                for u in us:
-                    u["pi"] *= share * total / e
-    if minimum and group:
-        e = Counter()
-        for u in units:
-            if u["region"] not in NOT_RAISED:
-                e[u[group]] += u["pi"]
-        short = sorted(g for g, v in e.items() if v < minimum - 0.5)
-    return short
+            factor = numpy.ones_like(e)
+            factor[over] = share * total / e[over]
+            pi = pi * factor[project]
+    short = []
+    if minimum:
+        e = numpy.bincount(group[raisable], weights=pi[raisable], minlength=int(group.max()) + 1 if len(group) else 0)
+        short = sorted(int(c) for c in numpy.unique(group[raisable]) if e[c] < minimum - 0.5)
+    return pi, short
+
+
+def _codes(values):
+    """(integer codes, names) of a list of labels."""
+    names = sorted(set(values))
+    at = {n: i for i, n in enumerate(names)}
+    return [at[v] for v in values], names
+
+
+def chances(units, targets, cap=PROJECT_CAP):
+    """Set u["pi"] for every unit (a dict with region and project), by the rule of inclusion()."""
+    region, names = _codes([u["region"] for u in units])
+    project, _ = _codes([u["project"] for u in units])
+    pi, _ = inclusion(region, names, [0] * len(units), project, targets, cap=cap)
+    for u, p in zip(units, pi):
+        u["pi"] = float(p)
 
 
 def drawn(units, seed, kind):
@@ -218,7 +230,7 @@ def drawn(units, seed, kind):
     return out
 
 
-def expected_lines(kind, units, short=()):
+def expected_lines(kind, units):
     """The expected count per region (size, chance, expected), and the total."""
     by = defaultdict(list)
     for u in units:
@@ -228,8 +240,6 @@ def expected_lines(kind, units, short=()):
     for r in sorted(by):
         ps = by[r]
         lines.append(f"  {r:<36} {len(ps):>9,} units  pi {min(ps):.5f}-{max(ps):.5f}  expected {sum(ps):7.1f}")
-    if short:
-        lines.append(f"  under the minimum of {MEASURE_MIN} after the project cap: {', '.join(short)}")
     return lines
 
 
@@ -253,12 +263,13 @@ def published(conn):
         raise SystemExit(f"check sample: {s} has no {', '.join(missing)}; publish first")
     mf = db.rows(conn, f"SELECT label_set, label_id, unit_id, project_ids, score_first, score_context, second_grade, "
                        f"digital_p, is_committed, is_digital, component_number "
-                       f"FROM {s}.measure_findings")
+                       f"FROM {s}.measure_findings ORDER BY label_set, label_id, unit_id")
     ua = db.rows(conn, f"SELECT unit_id, asset_rank, asset_id, subtype_id, asset_level, own_best_probability, "
-                       f"second_look_asset_id, project_ids FROM {s}.unit_assets")
+                       f"second_look_asset_id, project_ids FROM {s}.unit_assets ORDER BY unit_id, asset_rank")
     links = db.rows(conn, f"SELECT project_id, label_set, unit_id, package_id, strength, shared_asset_ids, strong_p, "
                           f"level, level_rank, same_type, component_relation, sentence_component, package_component, "
-                          f"package_cancelled FROM {s}.commitment_package_links")
+                          f"package_cancelled FROM {s}.commitment_package_links "
+                          f"ORDER BY label_set, unit_id, package_id, project_id")
     return mf, ua, links
 
 
@@ -272,21 +283,6 @@ def commitments_of(conn):
                                              f"FROM {s}.commitment_members m JOIN {s}.commitments c USING "
                                              f"(commitment_id) ORDER BY 1, 2, 3"):
         out[(lset, uid)].append((cid, key))
-    return out
-
-
-def measure_units(mf, type_scores):
-    out = []
-    for lset, lid, uid, pids, first, ctx, grade, dig, committed, digital, comp in mf:
-        project, ids = _cluster(pids)
-        first = _f(first) or 0.0
-        out.append({"key": f"{lset}|{uid}", "label_set": lset, "label_id": lid, "unit_id": uid,
-                    "project": project, "project_ids": ids, "group": lset,
-                    "score_first": first, "score_context": _f(ctx), "second_grade": _f(grade),
-                    "digital_p": _f(dig), "is_committed": bool(committed), "is_digital": bool(digital),
-                    "kept": bool(committed) and bool(digital),
-                    "type_scores": type_scores.get((lset, uid), {}),
-                    "region": measure_region(first, _f(ctx), _f(grade), _f(dig))})
     return out
 
 
@@ -370,61 +366,10 @@ class Population:
 
 
 def chances_columns(pop, targets, minimum=0, cap=PROJECT_CAP, rounds=4):
-    """chances() over a Population: the same rules (region target over size, a group under `minimum`
-    raised, a project over `cap` scaled down), on numpy columns. Sets pop.pi; returns the groups left
-    under their minimum."""
-    import numpy
-    region = numpy.asarray(pop.region, dtype=numpy.int64)
-    group = numpy.asarray(pop.group, dtype=numpy.int64)
-    project = numpy.asarray(pop.project, dtype=numpy.int64)
-    names = pop.regions()
-    size = numpy.bincount(region, minlength=len(names)).astype(float)
-    target = numpy.array([targets.get(r, UNKNOWN_TARGET) for r in names], dtype=float)
-    pi = numpy.minimum(1.0, target[region] / numpy.maximum(size[region], 1))
-    raisable = ~numpy.isin(region, [i for i, r in enumerate(names) if r in NOT_RAISED])
-    groups = numpy.unique(group[raisable]) if minimum else []
-    n_projects = len(numpy.unique(project))
-    share = max(cap, 2.0 / n_projects) if n_projects else cap
-    for _ in range(rounds):
-        for g in groups:
-            sel = raisable & (group == g)
-            ps = pi[sel]
-            if ps.sum() < minimum:
-                f = _fill_to_array(ps, minimum)
-                pi[sel] = numpy.minimum(1.0, f * ps)
-        for _ in range(100):
-            total = pi.sum()
-            e = numpy.bincount(project, weights=pi, minlength=project.max() + 1 if len(project) else 0)
-            over = e > share * total * (1 + 1e-6)
-            if not over.any():
-                break
-            factor = numpy.ones_like(e)
-            factor[over] = share * total / e[over]
-            pi = pi * factor[project]
-    pop.pi = pi
-    short = []
-    if minimum:
-        e = numpy.bincount(group[raisable], weights=pi[raisable], minlength=len(pop.codes["group"]))
-        names_g = {c: g for g, c in pop.codes["group"].items()}
-        short = sorted(names_g[c] for c in numpy.unique(group[raisable]) if e[c] < minimum - 0.5)
-    return short
-
-
-def _fill_to_array(pis, want):
-    """_fill_to on a numpy array."""
-    import numpy
-    if len(pis) <= want:
-        return float("inf")
-    lo, hi = 1.0, 1.0
-    while numpy.minimum(1.0, hi * pis).sum() < want:
-        hi *= 2
-    for _ in range(60):
-        mid = (lo + hi) / 2
-        if numpy.minimum(1.0, mid * pis).sum() < want:
-            lo = mid
-        else:
-            hi = mid
-    return hi
+    """inclusion() over a Population. Sets pop.pi; returns the measures (groups) left under their minimum."""
+    names_g = {c: g for g, c in pop.codes["group"].items()}
+    pop.pi, short = inclusion(pop.region, pop.regions(), pop.group, pop.project, targets, minimum, cap, rounds)
+    return sorted(names_g[c] for c in short)
 
 
 def drawn_columns(pop, seed, kind="measure"):
@@ -463,7 +408,8 @@ def measure_population(conn):
     with conn.cursor(name="sample_measure_findings") as cur:
         cur.itersize = 20000
         cur.execute(f"SELECT label_set, label_id, unit_id, project_ids, score_first, score_context, "
-                    f"second_grade, digital_p, is_committed, is_digital FROM {db.SCHEMA}.measure_findings")
+                    f"second_grade, digital_p, is_committed, is_digital FROM {db.SCHEMA}.measure_findings "
+                    f"ORDER BY label_set, label_id, unit_id")
         for lset, lid, uid, pids, first, ctx, grade, dig, committed, digital in cur:
             pop.add(lset, lid, uid, pids, first, ctx, grade, dig, committed, digital)
             if committed and digital:
@@ -579,8 +525,11 @@ def load_packages(data):
     """{package_id: the plan row's fields the graders read} of the non-placeholder packages
     of included projects with a description."""
     included = included_projects()
+    path = where(data, "procurement", "packages.csv")
+    if not os.path.exists(path):
+        raise SystemExit(f"check sample: {path} is missing; the package items cannot be drawn without it")
     out = {}
-    for r in files.read_csv(where(data, "procurement", "packages.csv")):
+    for r in files.read_csv(path):
         text = " ".join((r.get("description_clean") or r.get("description") or "").split())
         if r["project_id"] not in included or (r.get("is_placeholder") or "").lower() == "true" or not text:
             continue
@@ -604,8 +553,8 @@ def mark(paragraph, sentence):
         i = p2.find(s2)
         if i >= 0:
             p, s = p2, s2
-    if i < 0:
-        return p[:PARAGRAPH_CHARS] + "\n>>> " + s + " <<<"
+    if i < 0:                       # the paragraph does not hold the sentence: show it alone, never a context it is not in
+        return ">>> " + s + " <<<"
     lo, hi = window(len(p), i, i + len(s), PARAGRAPH_CHARS)
     return p[lo:i] + ">>> " + s + " <<<" + p[i + len(s):hi]
 
@@ -647,11 +596,13 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
     if missing:
         raise SystemExit(f"check sample: {s_} has no {', '.join(missing)}; publish first")
     ua = db.rows(conn, f"SELECT unit_id, asset_rank, asset_id, subtype_id, asset_level, own_best_probability, "
-                       f"second_look_asset_id, project_ids FROM {s_}.unit_assets WHERE unit_id = ANY(%s)",
+                       f"second_look_asset_id, project_ids FROM {s_}.unit_assets WHERE unit_id = ANY(%s) "
+                       f"ORDER BY unit_id, asset_rank",
                  (sorted(kept_units),))
     links = db.rows(conn, f"SELECT project_id, label_set, unit_id, package_id, strength, shared_asset_ids, strong_p, "
                           f"level, level_rank, same_type, component_relation, sentence_component, package_component, "
-                          f"package_cancelled FROM {s_}.commitment_package_links")
+                          f"package_cancelled FROM {s_}.commitment_package_links "
+                          f"ORDER BY label_set, unit_id, package_id, project_id")
     # the type and asset probabilities as publish reads them (through a fitted layer when one is on)
     type_scores = {}
     for name in sorted(set(pop.lsets)):
@@ -679,18 +630,18 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
               and (kind not in ("package_measure", "link") or u["package_id"] in packages)]
         left_out[kind] = len(units[kind]) - len(ok)
         units[kind] = ok
-    lines, short = [], {}
+    lines, short = [], []
     for kind in KINDS:
         if left_out[kind]:
             lines.append(f"{kind}: {left_out[kind]:,} unit(s) left out of the population before the draw: not in the "
                          f"corpus or the package list of this data folder")
         if kind == "measure":
-            short[kind] = chances_columns(pop, TARGETS["measure"], minimum=MEASURE_MIN)
-            lines += expected_lines_columns(kind, pop, short[kind])
+            short = chances_columns(pop, TARGETS["measure"], minimum=MEASURE_MIN)
+            lines += expected_lines_columns(kind, pop, short)
             continue
         targets = asset_targets(units[kind]) if kind == "asset" else TARGETS[kind]
-        short[kind] = chances(units[kind], targets)
-        lines += expected_lines(kind, units[kind], short[kind])
+        chances(units[kind], targets)
+        lines += expected_lines(kind, units[kind])
     kept_e = float(sum(pop.pi[i] for i in range(len(pop)) if pop.kept(i)
                        and (pop.lsets[i], pop.uids[i]) in type_scores))
     q_types = min(1.0, TYPES_ASKED / kept_e) if kept_e else 0.0
@@ -732,6 +683,6 @@ def draw(conn, data, seed, corpus=None, log=print, dry_run=False):
                 "population": dict({k: len(units[k]) for k in units}, measure=len(pop)),
                 "left_out_before_draw": left_out,
                 "types_chance": q_types,
-                "short_of_minimum": short["measure"]}
+                "short_of_minimum": short}
     files.write_atomic(os.path.join(out_dir, "sample.json"), json.dumps(manifest, indent=1, sort_keys=True))
     return rows

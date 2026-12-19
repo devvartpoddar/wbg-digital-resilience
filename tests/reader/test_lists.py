@@ -7,7 +7,6 @@ packages, columns and order as the full path."""
 import pandas as pd
 import pytest
 
-from wbg_portfolio.reader import about
 from wbg_portfolio.reader import downloads
 from wbg_portfolio.reader import lists
 from wbg_portfolio.shared import db
@@ -33,16 +32,6 @@ def test_package_date_says_which_date():
     assert p.loc["a", "date_kind"] == "planned" and p.loc["b", "date_kind"] == "signed"
     assert p.loc["c", "date_kind"] == "was due" and pd.isna(p.loc["d", "date"]) and pd.isna(p.loc["d", "date_kind"])
     assert p.loc["d", "stage"] == lists.DROPPED
-
-
-def test_about_leaves_out_a_group_that_fails():
-    def q(sql, params):
-        if "data_as_of" in sql:
-            raise RuntimeError("no such view")
-        return pd.DataFrame({"cohort": [3], "in_scope": [2]})
-    out = about.about(q)
-    assert out["as_of"] == {} and out["projects"]["cohort"] == 3
-    assert out["floors"]["floor.default"] is not None
 
 
 # ------------------------------------------------------------------ the redesigned dashboard
@@ -127,6 +116,7 @@ def test_a_commitment_has_its_key_assets_types_instrument_and_procurement(demo):
                                                                != "policy").all()
     assert (a[a["commitment_key"] == "paragraph"]["commitment_label"] == "Sentences of one paragraph").all()
     has_asset = a["asset_id"].notna()
+    assert has_asset.any() and (~has_asset).any()
     assert (a[has_asset].apply(lambda r: r["asset_column"].startswith(r["asset_name"]), axis=1)).all()
     assert (a[~has_asset]["asset_column"] == "none").all()   # policy is an instrument, never an asset
     assert (a["instrument"] == "policy")[~has_asset].any()                         # policy with no asset exists
@@ -153,7 +143,8 @@ def test_commitment_filters_choose_rows_and_a_misspelt_one_fails(demo):
     assert (lists.commitment_detail(demo, type="(no type)")["n_types"] == 0).all()
     assert (lists.commitment_detail(demo, asset="(no asset)")["n_assets"] == 0).all()
     t = a[a["n_types"] > 0]["type_ids"].iloc[0].split("; ")[0]
-    assert all(t in s.split("; ") for s in lists.commitment_detail(demo, type=t)["type_ids"])
+    typed = lists.commitment_detail(demo, type=t)["type_ids"]
+    assert len(typed) and all(t in s.split("; ") for s in typed)
     st = a["subtype_id"].dropna().iloc[0]
     assert len(lists.commitment_detail(demo, asset_type=st)) > 0
     assert set(lists.commitment_detail(demo, region=a["region"].iloc[0])["region"]) == {a["region"].iloc[0]}
@@ -233,8 +224,9 @@ def test_downloads_have_fixed_columns_whatever_the_filters(demo):
     wordings = sents.assign(w=sents["sentence"].str.lower().str.split().str.join(" "))
     assert wordings.drop_duplicates(["commitment_id", "w"]).shape[0] == acts["sentences"].sum() <= len(sents)
     only = downloads.download(demo, "project_flags", "climate", measure="cra")
-    assert (only["cra"] == 1).all() and len(only) < len(flags)
-    assert (only[[c for c in climate if c != "cra"]].sum().sum() >= 0)
+    assert len(only) and (only["cra"] == 1).all() and len(only) < len(flags)
+    # a measure filter keeps that measure's commitments only, so no other measure is flagged
+    assert (only[[c for c in climate if c != "cra"]] == 0).all().all()
     with pytest.raises(ValueError):
         downloads.download(demo, "nonsense")
 
@@ -266,7 +258,7 @@ def test_the_new_readers_take_a_store_the_pipeline_published(pg, corpus, fake_mo
     f = lists.families(q)
     assert "cra" in f["label_set"].tolist() and f["measure_commitments"].max() == len(a)
     for level in downloads.DOWNLOAD_LEVELS:
-        assert len(downloads.download(q, level)) >= 0
+        assert len(downloads.download(q, level)) >= 1, level
     assert downloads.download(q, "commitment").shape[0] == len(a)
     assert lists.packages_detail(q)["package_id"].tolist() == ["P1-1"]
     assert downloads.download_notes(q, "project")["section"].eq("Statement").sum() == 3
@@ -292,7 +284,7 @@ def test_a_package_is_read_inside_the_filters_so_it_never_names_a_measure_it_onl
         p = lists.packages_detail(demo, instrument=inst)
         c = lists.commitment_detail(demo, instrument=inst)
         ids = set(c["commitment_id"])
-        assert all(set(x.split("; ")) <= ids for x in p["commitment_ids"])
+        assert len(p) and all(set(x.split("; ")) <= ids for x in p["commitment_ids"])
 
 
 def test_the_stage_order_and_the_words_the_app_shows_are_the_readers(demo):
@@ -313,6 +305,7 @@ def test_instrument_alone_matches_the_full_path(demo_pg, instrument, linked_only
     q = query(demo_pg)
     every = [r[0] for r in db.rows(demo_pg, f"SELECT DISTINCT type_id FROM {db.SCHEMA}.measure_types")]
     every.append(lists.NO_TYPE)
+    compared = 0
     for family in [None] + sorted({f for (f,) in db.rows(demo_pg, f"SELECT DISTINCT family FROM {db.SCHEMA}.labels "
                                                                "WHERE family IS NOT NULL")}):
         for status in (None, "Coming up"):
@@ -321,6 +314,30 @@ def test_instrument_alone_matches_the_full_path(demo_pg, instrument, linked_only
             # a type filter that every commitment meets forces the full path: the commitments' reading
             full = lists._packages(q, family, linked_only, {"instrument": instrument, "type": every, **extra})
             pd.testing.assert_frame_equal(fast.reset_index(drop=True), full.reset_index(drop=True))
+            compared += len(fast)
+    assert compared, "every path compared was empty"
     both = lists._packages(q, None, linked_only, {})
     some = lists._packages(q, None, linked_only, {"instrument": instrument})
     assert 0 < len(some) <= len(both)
+
+
+def test_a_project_counts_only_with_a_document_read_wherever_it_is_read(demo_pg):
+    """The package list left out the document test that every other list applied."""
+    s = db.SCHEMA
+    q = query(demo_pg)
+    pid = lists.packages_detail(q)["project_id"].iloc[0]
+    demo_pg.execute(f"UPDATE {s}.projects SET lending_instrument = 'Investment Project Financing' "
+                    "WHERE project_id = %s", (pid,))
+    demo_pg.execute(f"UPDATE {s}.documents SET project_ids = array_remove(project_ids, %s)", (pid,))
+    assert pid not in set(lists.projects(q)["project_id"])
+    assert pid not in set(lists.packages_detail(q)["project_id"])
+    assert pid not in set(downloads.download(q, "project")["project_id"])
+
+
+def test_the_stage_map_is_the_views_and_still_ahead_is_read_from_them(demo_pg):
+    from wbg_portfolio.publish import views
+    assert lists.STAGE_OF_STATUS is views.STAGE_OF_STATUS and lists.STAGES is views.STAGES
+    p = lists.packages_detail(query(demo_pg))
+    want = p["package_status"].isin(views.STILL_AHEAD) & p["next_date"].notna()
+    assert want.any() and (p["is_still_ahead"] == want).all()
+    assert set(p.loc[p["is_still_ahead"], "stage"]) == {"Coming up"}

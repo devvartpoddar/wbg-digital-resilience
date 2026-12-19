@@ -59,6 +59,6 @@ def test_a_moved_threshold_is_a_publish_not_a_run(pg, corpus, fake_model, fake_c
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.second_grade": 4})
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None, with_views=False)
+    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert len(fake_model) == n
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed")[0] == 0

@@ -118,14 +118,16 @@ class Stub:
             if t in self.wrong_dim_for:
                 vec = vec[:-1]
             vectors.append(vec)
-        return vectors, {"tokens": sum(len(t.split()) for t in texts),
+        return vectors, {"tokens": sum(len(t.split()) for t in texts), "cost": 0.0001,
                          "model": model,
                          "rate_limit": {"x-ratelimit-remaining-tokens": "999999"}}
 
 
 @pytest.fixture(autouse=True)
-def _ledger(pg):
-    """Embedding is paid: its ledger rows go into a test store, never the real one."""
+def _ledger(pg, monkeypatch):
+    """Embedding is paid: its ledger rows go into a test store, never the real one, under a cap."""
+    monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", "100")
     return pg
 
 
@@ -602,3 +604,26 @@ def test_the_cap_stops_embedding_before_a_request_and_the_ledger_holds_what_was_
     assert run(corpus, stub, monkeypatch) == 0
     calls, cost = db.one(_ledger, f"SELECT sum(calls), sum(cost_usd) FROM {db.STORE}.spend WHERE stage = 'embed'")
     assert calls == len(stub.calls) and float(cost) > 0
+
+
+def test_a_run_by_itself_with_no_cap_set_refuses_before_any_request(corpus, monkeypatch):
+    monkeypatch.delenv("WBG_SPEND_CAP_USD", raising=False)
+    stub = Stub()
+    with pytest.raises(SystemExit, match="no spend cap"):
+        run(corpus, stub, monkeypatch)
+    assert stub.calls == []
+
+
+def test_an_embedding_costs_what_the_provider_reports_else_its_tokens_else_the_estimate(monkeypatch):
+    class R:
+        headers = {}
+
+        def __init__(self, usage):
+            self.body = {"data": [{"index": 0, "embedding": [1.0]}], "model": MODEL, "usage": usage}
+
+        def json(self):
+            return self.body
+    assert E._parse(R({"cost": 0.5, "total_tokens": 3}), 1, MODEL, 40)[1]["cost"] == 0.5
+    assert E._parse(R({"total_tokens": 1_000_000}), 1, MODEL, 40)[1]["cost"] == pytest.approx(E.PRICE_PER_MTOK)
+    assert E._parse(R({}), 1, MODEL, 4_000_000)[1]["cost"] == pytest.approx(E.PRICE_PER_MTOK)
+    assert E.estimate_usd(4_000_000) == pytest.approx(E.PRICE_PER_MTOK)       # four characters a token

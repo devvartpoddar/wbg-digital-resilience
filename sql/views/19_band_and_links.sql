@@ -34,7 +34,6 @@ SELECT cl.label_set, f.label_id, f.measure_name, cl.project_id, f.cohort_set, f.
        cl.package_id, p.description_clean AS package_description, cl.package_category, p.method_code,
        p.status, p.planned_date, p.estimated_amount_usd, p.in_latest_plan,
        p.component_number AS package_component_number, p.component_name AS package_component_name,
-       wbg.is_upcoming(p.status) AS is_upcoming,
        cl.strength, cl.shared_asset_ids, cl.strong_p, cl.level, cl.level_rank, cl.same_type,
        cl.component_relation, cl.sentence_component, cl.package_component, cl.package_cancelled,
        cl.package_generic

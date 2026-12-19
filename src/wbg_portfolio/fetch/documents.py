@@ -7,17 +7,15 @@ Writes data/raw/pdf/{doc_id}.pdf, data/raw/documents.csv (one row per document),
 
 Resumable: a PDF already on disk is not fetched again.
 """
-import argparse, csv, os, re, sys, time
+import argparse, os, re, sys, time
 import urllib.parse
 
 from wbg_portfolio.shared import http  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
+from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status  # noqa: E402
 WDS = "https://search.worldbank.org/api/v3/wds"
-
-# Identify the caller rather than arriving as an anonymous script.
-HEADERS = {"User-Agent": "wbg-digital-resilience/0.1 (research; "
-                         "+https://github.com/devvartpoddar/wbg-digital-resilience)"}
+WDS_PAGE = 100      # documents per page of one type for one project
 
 # The appraisal document of an investment operation, and of its additional financings.
 DOC_TYPES = ("Project Appraisal Document", "Project Paper")
@@ -42,8 +40,6 @@ def classify(doc_type, title):
     return "project_paper_other"
 
 
-# Status codes asked again (with connection errors).
-RETRY = frozenset({403, 408, 429} | set(range(500, 600)))
 REDIRECTS = (301, 302, 303, 307, 308)
 MAX_REDIRECTS = 5
 # A PDF is whole when it opens with %PDF and its %%EOF marker sits in this many final bytes
@@ -51,13 +47,13 @@ MAX_REDIRECTS = 5
 PDF_TAIL = 2048
 
 
-def get(url, *, timeout=60, tries=6):
-    """GET through http.request, following redirects here so an http://
+def get(url, *, timeout=60, tries=http.FETCH_TRIES):
+    """GET through http.request (the retry policy of shared/http.py), following redirects here so an http://
     Location is upgraded to https: the proxy refuses plain http and answers
     with a 403 page that would be stored as the document."""
     for _ in range(MAX_REDIRECTS):
-        r = http.request("GET", url, timeout=timeout, tries=tries, retry=RETRY,
-                        headers=HEADERS, allow_redirects=False)
+        r = http.request("GET", url, timeout=timeout, tries=tries, retry=http.FETCH_RETRY,
+                        headers=http.FETCH_HEADERS, allow_redirects=False)
         if r.status_code not in REDIRECTS:
             return r
         url = urllib.parse.urljoin(url, r.headers.get("location", ""))
@@ -76,25 +72,40 @@ def complete_pdf(blob):
 
 
 def list_docs(project_id, doc_type):
-    """Every document of one type for one project. rows is generous on purpose:
-    capping this silently truncates busy projects and hides their PAD."""
-    q = urllib.parse.urlencode({
-        "format": "json", "rows": "50", "projectid": project_id, "docty": doc_type,
-        "fl": "id,docty,display_title,disclosure_date,pdfurl,lang,owner"})
-    data = get(f"{WDS}?{q}", timeout=45).json()
-    out = []
-    for key, val in data.get("documents", {}).items():
-        if key == "facets":
-            continue
-        out.append({
-            "doc_id": str(val.get("id") or "").strip(),
-            "doc_type": doc_type,
-            "title": (val.get("display_title") or "").replace("\xa0", " ").strip(),
-            "disclosure_date": (val.get("disclosure_date") or "")[:10],
-            "lang": val.get("lang") or "",
-            "pdfurl": val.get("pdfurl") or "",
-            "owner_unit": " ".join((val.get("owner") or "").split()),
-        })
+    """Every document of one type for one project, page after page until the interface's own total
+    is reached. A listing shorter than that total raises: a project must not be marked fetched
+    with documents (its PAD among them) lost."""
+    out, seen, offset = [], 0, 0
+    while True:
+        q = urllib.parse.urlencode({
+            "format": "json", "rows": str(WDS_PAGE), "os": str(offset), "projectid": project_id,
+            "docty": doc_type, "fl": "id,docty,display_title,disclosure_date,pdfurl,lang,owner"})
+        data = get(f"{WDS}?{q}", timeout=45).json()
+        batch = [v for k, v in data.get("documents", {}).items() if k != "facets"]
+        seen += len(batch)
+        for val in batch:
+            out.append({
+                "doc_id": str(val.get("id") or "").strip(),
+                "doc_type": doc_type,
+                "title": (val.get("display_title") or "").replace("\xa0", " ").strip(),
+                "disclosure_date": (val.get("disclosure_date") or "")[:10],
+                "lang": val.get("lang") or "",
+                "pdfurl": val.get("pdfurl") or "",
+                "owner_unit": " ".join((val.get("owner") or "").split()),
+            })
+        offset += WDS_PAGE
+        try:
+            total = int(data.get("total"))
+        except (TypeError, ValueError):
+            total = None
+        if total is None:
+            if len(batch) < WDS_PAGE:
+                break
+        elif seen >= total:
+            break
+        elif not batch:
+            raise RuntimeError(f"{project_id} {doc_type}: {seen} of {total} documents returned; "
+                               f"a truncated list is not used")
     return [d for d in out if d["doc_id"]]
 
 
@@ -132,9 +143,8 @@ def fetch_pdf(doc, pdf_dir, counts, notes, pid, delay):
     return blob, stamp
 
 
-def read_cohort(path):
-    with open(path, newline="", encoding="utf-8") as fh:
-        return [r for r in csv.DictReader(fh) if r["included"].strip().lower() == "true"]
+# Still imported under this name by prepare/projects.py.
+read_cohort = included_rows
 
 
 def main():
@@ -149,7 +159,7 @@ def main():
     ap.add_argument("--workers", type=int, default=4, help="projects fetched at once")
     args = ap.parse_args()
 
-    projects = read_cohort(args.cohort)
+    projects = included_rows(args.cohort)
     if args.projects:
         wanted = {p.strip() for p in args.projects.split(",") if p.strip()}
         projects = [p for p in projects if p["project_id"] in wanted]

@@ -74,6 +74,19 @@ FROM wbg.project_info i;
 COMMENT ON VIEW wbg.project_header IS
   'The head of a project page: name, place, status, approval year, commitment (US$ millions, the projects interface''s current figure), closing date and days to it (negative once passed), documents read and the latest one''s date.';
 
+-- A project that counts on the dashboards, written once: at least one document read, of the
+-- instruments the dashboards count (dashboard_settings.ipf_only). Every commitment, share of projects,
+-- package list, download and About count reads its projects from here.
+DROP VIEW IF EXISTS wbg.counted_projects CASCADE;
+CREATE VIEW wbg.counted_projects AS
+SELECT h.project_id
+FROM wbg.project_header h
+JOIN wbg.project_info i USING (project_id)
+CROSS JOIN wbg.dashboard_settings s
+WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only);
+COMMENT ON VIEW wbg.counted_projects IS
+  'The projects the dashboards count, one row each: at least one appraisal document or project paper read, and an Investment Project Financing operation while dashboard_settings.ipf_only. The base of every commitment, share of projects, package list and About count.';
+
 -- The components of the project's latest document that lists any (one
 -- document, so two papers of the same date are never added together), one
 -- row per number. A latest paper often prints no costs (P148850's of 30

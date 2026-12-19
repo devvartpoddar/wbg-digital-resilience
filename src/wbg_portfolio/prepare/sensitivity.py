@@ -17,8 +17,9 @@ from wbg_portfolio.prepare import pdf_layout  # noqa: E402
 from wbg_portfolio.prepare import sentences  # noqa: E402
 from wbg_portfolio.prepare.paragraphs import MODEL_BLOCKS  # noqa: E402
 
-GAPS = [(1.45, 3), (1.30, 3), (1.60, 3), (1.45, 2), (1.45, 4)]   # default first
-WORD_MINIMUMS = [3, 2, 4]                                        # default first
+# Each list opens with the setting the pipeline runs, read from the code it describes.
+GAPS = [(pdf_layout.LINE_GAP, pdf_layout.LOOSE_GAP), (1.30, 3), (1.60, 3), (1.45, 2), (1.45, 4)]
+WORD_MINIMUMS = [sentences.MIN_WORDS, 2, 4]
 
 
 from wbg_portfolio.shared.files import read_csv as _read

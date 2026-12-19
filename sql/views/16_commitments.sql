@@ -20,7 +20,7 @@ COMMENT ON VIEW wbg.package_status_order IS
 
 -- One row per kept sentence of a commitment that counts, per project: the base of the views
 -- below. The commitment is the rule's (wbg.commitment_members); the dashboards' one filter is added
--- here: Investment Project Financing only (dashboard.ipf_only).
+-- here: a project that counts (wbg.counted_projects, 14_projects.sql).
 -- Materialised: built once per load, not once per card, and indexed, so a
 -- dashboard read is milliseconds.
 DO $do$
@@ -50,17 +50,15 @@ SELECT cm.commitment_id, f.label_set, f.label_id, cm.project_id, f.unit_id, f.un
 FROM wbg.commitment_members cm
 JOIN wbg.commitments c ON c.commitment_id = cm.commitment_id
 JOIN wbg.measure_findings f ON f.label_set = cm.label_set AND f.unit_id = cm.unit_id
-JOIN wbg.project_info i ON i.project_id = cm.project_id
-CROSS JOIN wbg.dashboard_settings s
+JOIN wbg.counted_projects cp ON cp.project_id = cm.project_id
 -- kept: the band rule and digital (measure_findings.is_committed); the rest are in wbg.not_digital_findings
-WHERE f.was_sent_to_model AND f.is_committed
-  AND (i.is_ipf OR NOT s.ipf_only);
+WHERE f.was_sent_to_model AND f.is_committed;
 CREATE INDEX ON wbg.commitment_units (commitment_id);
 CREATE INDEX ON wbg.commitment_units (label_set, project_id);
 CREATE INDEX ON wbg.commitment_units (unit_id);
 ANALYZE wbg.commitment_units;
 COMMENT ON MATERIALIZED VIEW wbg.commitment_units IS
-  'Every kept sentence of a commitment that counts on the dashboards (wbg.commitment_members, in an Investment Project Financing operation: dashboard_settings.ipf_only), once per project, with its commitment''s id and key (commitment_key asset_type, type or paragraph; asset_id and subtype_id, or type_id). asset_from says where the sentence''s asset was found. A sentence with two assets or types belongs to each of those commitments, so a sentence count across commitments counts it more than once.';
+  'Every kept sentence of a commitment that counts on the dashboards (wbg.commitment_members, in a project that counts: wbg.counted_projects), once per project, with its commitment''s id and key (commitment_key asset_type, type or paragraph; asset_id and subtype_id, or type_id). asset_from says where the sentence''s asset was found. A sentence with two assets or types belongs to each of those commitments, so a sentence count across commitments counts it more than once.';
 
 -- Each commitment's linked packages with where they stand. Two objects: what does not turn on the
 -- day is stored (wbg.commitment_packages), and where the package stands today is worked out over it
@@ -93,7 +91,7 @@ SELECT l.commitment_id, l.package_id,
        CASE WHEN bool_or(l.strength = 'strong') THEN 'strong' ELSE 'asset' END AS strength,
        max(l.probability) AS link_probability,
        min(l.level_rank) AS level_rank,
-       (ARRAY['strong', 'type_and_component', 'type', 'component', 'asset'])[min(l.level_rank)] AS level,
+       wbg.link_level(min(l.level_rank)) AS level,
        bool_or(l.package_cancelled) AS package_cancelled, bool_or(l.package_generic) AS package_generic,
        count(DISTINCT l.unit_id) AS units_linked,
        s.project_id, s.description_clean, s.category, s.method_code, s.estimated_amount_usd,
@@ -129,15 +127,14 @@ COMMENT ON VIEW wbg.commitment_package_status IS
 -- small edits. So each committed unit's text
 -- is cut into runs of six words (lower case, letters and digits only), and
 -- another project counts when its committed units hold at least half of the
--- unit's runs (dashboard_settings.near_copy_share). Materialised: computed
--- once per load, not per card.
+-- unit's runs (dashboard_settings.near_copy_share). Both sides are the
+-- commitments' own sentences (wbg.commitment_units: kept, in a project that
+-- counts), so a copy is counted on the same base as the commitments.
+-- Materialised: computed once per load, not per card.
 DROP MATERIALIZED VIEW IF EXISTS wbg.unit_wording_overlap CASCADE;
 CREATE MATERIALIZED VIEW wbg.unit_wording_overlap AS
 WITH u AS (
-  SELECT DISTINCT f.unit_id, pp.project_id, f.text
-  FROM wbg.measure_findings f
-  JOIN wbg.paragraph_projects pp ON pp.paragraph_id = f.paragraph_id
-  WHERE f.was_sent_to_model AND f.is_committed AND f.is_digital
+  SELECT DISTINCT unit_id, project_id, text FROM wbg.commitment_units
 ),
 w AS (
   SELECT unit_id, project_id,
@@ -168,7 +165,7 @@ LEFT JOIN shared s ON s.unit_id = n.unit_id AND s.project_id = n.project_id
 GROUP BY n.unit_id, n.project_id, n.runs, ds.near_copy_share;
 CREATE INDEX ON wbg.unit_wording_overlap (unit_id, project_id);
 COMMENT ON MATERIALIZED VIEW wbg.unit_wording_overlap IS
-  'For each committed unit and its project: how many other projects'' committed units hold at least half of its six-word runs (near-identical wording, small edits allowed). Rebuilt on every load.';
+  'For each kept unit of a commitment and its project (wbg.commitment_units): how many other projects that count hold a kept unit sharing at least half of its six-word runs (near-identical wording, small edits allowed). Rebuilt on every load.';
 
 -- A commitment dropped by a later restructuring: only where a later paper's
 -- restructuring table marks the component the sentence sits under "Marked

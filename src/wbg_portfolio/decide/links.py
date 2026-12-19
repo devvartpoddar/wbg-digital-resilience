@@ -179,10 +179,11 @@ def linked_assets(ua):
 # ---------------------------------------------------------------- packages
 
 def load_packages(data, projects=None):
-    """The cleaned packages with a description worth asking about."""
+    """The cleaned packages with a description worth asking about. A missing file is an error: read as
+    no packages, the link stage and publish would write empty tables."""
     path = where(data, "procurement", "packages.csv")
     if not os.path.exists(path):
-        return []
+        raise SystemExit(f"link: {path} is missing; run the prepare stage (a file with no rows is no packages)")
     out, included = [], included_projects()
     with open(path, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
@@ -216,7 +217,7 @@ def package_vectors(conn, data, packages, api_key, log, dry_run=False):
             log(f"link: {len(todo)} package description(s) are not embedded yet; a dry run does not embed them")
         else:
             with Spend(conn, "link:embed", "", model) as sp:
-                sp.check(sum(len(unique[s]) for s in todo) / 4 / 1e6 * embed.PRICE_PER_MTOK,
+                sp.check(embed.estimate_usd(sum(len(unique[s]) for s in todo)),
                          "estimate from the descriptions' length")
                 _, failures = embed.fetch_missing(todo, unique, root, dim, model=model, api_key=api_key,
                                                   base_url=embed.DEFAULT_BASE, log=log, spend=sp)

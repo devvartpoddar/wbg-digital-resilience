@@ -133,7 +133,7 @@ def propose(conn, data, corpus, name, *, api_key="", dry_run=False, log=print, m
         log(f"{name}: a run over named projects proposes no types; the list already written is used")
         return None
     labs, _ = Q.load(name)
-    units = kept.committed_at_ask(conn, corpus, name)
+    units = kept.committed_digital_units(conn, corpus, [name])
     if not units:
         log(f"{name}: no committed unit; no types proposed")
         return None
@@ -176,7 +176,7 @@ def types(conn, data, corpus, name, *, model=Q.MODEL, api_key="", dry_run=False,
     those projects' sentences are asked and only their rows replaced, and no OTH type is
     proposed (the proposals already written are asked)."""
     tq = Q.type_questions(name)
-    units = [u for u in kept.committed_at_ask(conn, corpus, name) if corpus.in_scope(u, projects)]
+    units = [u for u in kept.committed_digital_units(conn, corpus, [name]) if corpus.in_scope(u, projects)]
     scope = {r["unit_id"] for r in corpus.index if corpus.in_scope(r["unit_id"], projects)} if projects else None
     labs, _ = Q.load(name)
     lab = labs[0]
@@ -288,7 +288,7 @@ def place_types(conn, data, corpus, name, *, api_key="", dry_run=False, workers=
     rounds = int(control_panel.require("types.place_rounds"))
     labs, _ = Q.load(name)
     lab = labs[0]
-    every = kept.committed_at_ask(conn, corpus, name)
+    every = kept.committed_digital_units(conn, corpus, [name])
     scope = {u for u in every if corpus.in_scope(u, projects)} if projects else None
     file_rows = Q.oth_types(name, data)
     base = [t for t in file_rows if t.get("source") != LOOP]

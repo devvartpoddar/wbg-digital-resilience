@@ -53,3 +53,38 @@ def test_read_new_off_reads_no_pdf_and_keeps_the_cache(tmp_path, monkeypatch):
     assert set(out) == {"1"} and len(out["1"]["rows"]) == 1
     assert any("1 plans NOT read" in line for line in said)
     assert {r["doc_id"] for r in files.read_csv(cache)} == {"1"}
+
+
+def test_a_failed_plan_pdf_is_recorded_even_with_no_status_file_yet(tmp_path, monkeypatch):
+    data = str(tmp_path)
+    monkeypatch.setattr(fp, "list_plans", lambda pid, log, delay: [{"doc_id": "1", "txturl": "t", "pdfurl": "u"}])
+    monkeypatch.setattr(fp, "referenced_plan_docs", lambda data: {"1"})
+    monkeypatch.setattr(fp, "fetch_plan_pdfs", lambda *a, **k: {
+        "fetched": 0, "cached": 0, "no_pdf": [], "failed": [("P1", "1", "timeout")], "not_referenced": []})
+    args = types.SimpleNamespace(data=data, delay=0, refresh=False, workers=1, all_plan_pdfs=False)
+    fp.plan_pdfs_only([{"project_id": "P1"}], args, types.SimpleNamespace(write=lambda: None))
+    with open(fp.where(data, "fetch_status", "procurement.json"), encoding="utf-8") as fh:
+        assert json.load(fh) == {"ok": [], "failed": ["P1"]}
+
+
+def test_a_project_read_to_no_package_row_keeps_its_earlier_rows(tmp_path, monkeypatch, capsys):
+    from wbg_portfolio.shared import files
+    data = str(tmp_path)
+    proc = fp.where(data, "procurement")
+    os.makedirs(proc)
+    earlier = {c: "" for c in fp.RAW_PACKAGE_COLS}
+    files.write_csv(os.path.join(proc, "packages_raw.csv"), fp.RAW_PACKAGE_COLS,
+                    [dict(earlier, project_id="P1", plan_version="9", record_index="0")])
+    cohort = tmp_path / "cohort.csv"
+    cohort.write_text("project_id,included\nP1,true\n", encoding="utf-8")
+    monkeypatch.setattr(fp, "collect_plans", lambda *a, **k: ([], [], [], [], [], [], [],
+                        {"fetched": 0, "cached": 0, "no_pdf": [], "failed": [], "not_referenced": []}))
+    monkeypatch.setattr(fp, "collect_notices", lambda *a, **k: ([], []))
+    monkeypatch.setattr(fp, "collect_awards", lambda *a, **k: ([], []))
+    monkeypatch.setattr(fp, "referenced_plan_docs", lambda data: set())
+    monkeypatch.setattr("sys.argv", ["x", "--cohort", str(cohort), "--data", data])
+    assert fp.main() == 0
+    assert [r["project_id"] for r in files.read_csv(os.path.join(proc, "packages_raw.csv"))] == ["P1"]
+    assert "KEPT" in capsys.readouterr().out
+    with open(fp.where(data, "fetch_status", "procurement.json"), encoding="utf-8") as fh:
+        assert json.load(fh) == {"ok": [], "failed": ["P1"]}

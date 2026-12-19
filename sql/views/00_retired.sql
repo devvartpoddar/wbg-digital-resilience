@@ -32,3 +32,7 @@ DROP TABLE IF EXISTS wbg.activities;
 
 -- The duplicate of commitment_package_links_in_context under an earlier name, retired 2026-11-21.
 DROP VIEW IF EXISTS wbg.commitment_packages_in_context;
+
+-- is_upcoming(), the plan's own word for "still to come", retired 2026-12-19: it counted a package
+-- overdue for years as upcoming. The stage (wbg.package_stage) and wbg.is_still_ahead replace it.
+DROP FUNCTION IF EXISTS wbg.is_upcoming(text) CASCADE;

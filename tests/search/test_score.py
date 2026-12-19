@@ -70,8 +70,10 @@ def store(tmp_path, monkeypatch, pg):
     def fake(texts, **kw):
         calls.append(list(texts))
         return ([list(_unit(QUERY_VECTORS[t])) for t in texts],
-                {"tokens": 1, "model": MODEL, "rate_limit": {}})
+                {"tokens": 1, "cost": 0.0001, "model": MODEL, "rate_limit": {}})
     monkeypatch.setattr(embed, "embed_texts", fake)
+    monkeypatch.setenv("WBG_SPEND_SINCE", "2000-01-01")
+    monkeypatch.setenv("WBG_SPEND_CAP_USD", "100")
     return str(data), str(tax), calls
 
 
@@ -208,3 +210,14 @@ def test_types_with_no_phrase_written_for_them_are_listed(tmp_path):
     import pytest
     with pytest.raises(SystemExit):
         score.type_coverage("m", folder=str(d))
+
+
+def test_the_query_estimate_counts_four_characters_a_token(store, monkeypatch):
+    """The cap is checked against the same embedding estimate as the sentences'."""
+    from wbg_portfolio.shared import spend
+    checked = []
+    monkeypatch.setattr(spend.Spend, "check", lambda self, estimate, basis="": checked.append(estimate))
+    _score(store)
+    texts = [q["text"] for q in score.load_queries("assets", store[1])]
+    assert checked == [pytest.approx(embed.estimate_usd(sum(len(t) for t in texts)))]
+    assert checked[0] == pytest.approx(sum(len(t) for t in texts) / 4 / 1e6 * embed.PRICE_PER_MTOK)

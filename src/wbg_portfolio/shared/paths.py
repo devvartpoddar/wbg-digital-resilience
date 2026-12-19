@@ -57,19 +57,13 @@ LAYOUT = {
     "reports": "reports",
     "review": "review",
     "samples": "samples",
-    "runs": "runs",
     "search": "search",
-    "measures": "measures",
     "types": "types",
-    "links": "links",
-    "checks": "checks",
-    "prior": "prior",
     "classify": "classify",
     "labels": "labels",
     "scratch": "scratch",
     "releases": "releases",
     "fetch_status": "reports/fetch_status",
-    "archive": "archive",
 }
 
 

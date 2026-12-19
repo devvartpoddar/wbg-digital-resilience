@@ -2,6 +2,7 @@
 date passed through as printed.
 
   iso_date("14-Sep-2026") -> "2026-09-14";  iso_date("10/31/2028", "mdy") -> "2028-10-31"
+  iso_date("14-Sep-2026 00:00:00") -> "2026-09-14" (a time after the date is ignored)
   iso_date("30/06/2024")  -> "2024-06-30";  iso_date("03/06/2024") -> "" (ambiguous)
 """
 import datetime
@@ -10,7 +11,7 @@ import re
 _MONTHS = {m: i + 1 for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"])}
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
-_DMON = re.compile(r"^(\d{1,2})[- ]([A-Za-z]{3})[a-z]*[- ,]+(\d{4})$")
+_DMON = re.compile(r"^(\d{1,2})[- ]([A-Za-z]{3})[a-z]*[- ,]+(\d{4})(?:[ T]+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?$")
 _NUMERIC = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$")
 
 

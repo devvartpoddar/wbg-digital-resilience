@@ -22,6 +22,7 @@ from collections import Counter, defaultdict
 
 from wbg_portfolio.shared.spend import cap_left
 from wbg_portfolio.decide import chat
+from wbg_portfolio.shared import control_panel
 from wbg_portfolio.shared import files
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import labels
@@ -213,6 +214,12 @@ def answers(conn, data, seed, graders=GRADERS):
 
 # ------------------------------------------------------------------ the truth rules
 
+def counts(grade):
+    """Whether a 0-3 grade counts as right: the lowest grade the panel adds up (read.grades), the rule the
+    person-graded sheets read."""
+    return grade >= min(control_panel.grades())
+
+
 def _votes(values, yes, strict_yes, bad=()):
     n = len(values)
     if n < 2:
@@ -224,7 +231,7 @@ def _votes(values, yes, strict_yes, bad=()):
 
 def truth(kind, by_grader):
     """The truth of one item from the graders' readable answers ({grader: fields}), or None with fewer than
-    two. measure: lenient = two or more give 2 or 3, strict = two or more give 3, plus digital (two or more
+    two. measure: lenient = two or more give a grade the panel counts (read.grades), strict = two or more give 3, plus digital (two or more
     grade it 2 or 3 on the digital scale) and general_aim (two or more yes), from the graders that answered
     the second request; package_measure and link: lenient = two or more yes, strict = two or more yes and none
     unsure; asset: the first asset (and type) two or more name, else split, and every asset two or more name
@@ -232,13 +239,13 @@ def truth(kind, by_grader):
     digital and general_aim are None (no truth) when fewer than two graders answered them."""
     vals = list(by_grader.values())
     if kind == "measure":
-        t = _votes([v["grade"] for v in vals], lambda g: g >= 2, lambda g: g == 3)
+        t = _votes([v["grade"] for v in vals], counts, lambda g: g == 3)
         if t:
             # from the graders that answered the second request only; fewer than two: no truth (None),
             # never "not digital" or "not a general aim"
             dig = [v["digital"] for v in vals if isinstance(v.get("digital"), int) and not isinstance(v["digital"], bool)]
             aim = [v["general_aim"] for v in vals if v.get("general_aim") in ("yes", "no")]
-            t["digital"] = sum(1 for d in dig if d >= 2) >= 2 if len(dig) >= 2 else None
+            t["digital"] = sum(1 for d in dig if counts(d)) >= 2 if len(dig) >= 2 else None
             t["general_aim"] = sum(1 for a in aim if a == "yes") >= 2 if len(aim) >= 2 else None
             t["grades"] = sorted(v["grade"] for v in vals)
         return t
@@ -316,19 +323,20 @@ def read_person(conn, data, seed, path, graders=GRADERS, log=print):
     res["items"] = len(rows)
     for gr in graders:
         pairs = [(g, by[gr]["grade"]) for _, g, _, by in rows if gr in by]
-        dig = [(d, "yes" if by[gr].get("digital", -1) >= 2 else "no") for _, _, d, by in rows
+        dig = [(d, "yes" if counts(by[gr].get("digital", -1)) else "no") for _, _, d, by in rows
                if gr in by and d in ("yes", "no") and "digital" in by[gr]]
         res["graders"][gr] = {
             "n": len(pairs), "exact": sum(a == b for a, b in pairs),
-            "lenient_agree": sum((a >= 2) == (b >= 2) for a, b in pairs),
-            "more_generous": sum(a < 2 <= b for a, b in pairs), "less_generous": sum(b < 2 <= a for a, b in pairs),
+            "lenient_agree": sum(counts(a) == counts(b) for a, b in pairs),
+            "more_generous": sum(not counts(a) and counts(b) for a, b in pairs),
+            "less_generous": sum(counts(a) and not counts(b) for a, b in pairs),
             "digital_n": len(dig), "digital_agree": sum(a == b for a, b in dig)}
     for _, g, _, by in rows:
         t = truth("measure", by)
         if t is None:
             res["truth"]["no truth"] += 1
         else:
-            res["truth"][("person right" if g >= 2 else "person not right") + ", "
+            res["truth"][("person right" if counts(g) else "person not right") + ", "
                          + ("graders right" if t["lenient"] else "graders not right")] += 1
     log(f"check grade: {res['items']} item(s) graded by a person in {path}")
     for gr, x in res["graders"].items():

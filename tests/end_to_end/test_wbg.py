@@ -127,16 +127,20 @@ def store(tmp_path, cohort):
     return data
 
 
-def test_summary_says_where_each_project_stands(store, cohort):
+def test_summary_says_where_each_project_stands(store, cohort, pg):
+    import demo_seed                                  # the published views hold the package rule
+    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=2).build().finish_tables(), log=lambda *_: None)
+    pg.commit()
     sel = selection.select(project="P000001", path=cohort)
-    row = brief.summary(sel, data=store, today="2026-10-10")[0]
+    row = brief.summary(sel, data=store, today="2026-10-10", conn=pg)[0]
     assert row["documents"] == 2 and row["latest_document_date"] == "2025-01-01"
     # The most recent document's list, with its cost.
     assert row["components"] == "1. Rural radio masts (US$12.00m)"
-    assert row["packages"] == 3 and row["upcoming_packages"] == 2
-    assert row["upcoming_estimated_usd"] == "150.00"
-    assert row["upcoming_planned_date_passed"] == 1
-    assert row["next_planned_date"] == "2030-01-01"
+    # a: a notice is linked (Tendered, its deadline ahead); b: pending, due 2020 (Overdue); c: signed.
+    assert row["packages"] == 3 and row["coming_up_packages"] == 2
+    assert row["coming_up_estimated_usd"] == "150.00"
+    assert row["overdue_packages"] == 1 and row["still_ahead_packages"] == 1
+    assert row["next_date"] == "2030-02-01"
     assert row["open_notices"] == 1
     assert row["contracts_value_usd"] == "75.50"
 

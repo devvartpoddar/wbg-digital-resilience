@@ -35,3 +35,10 @@ def test_writing_quality_keeps_measure_summary_and_other_sheets(demo):
     assert [(a, n, float(p)) for a, n, p in got] == [("evaluation", len(sets), 0.7), ("holdout", len(sets), 0.8)]
     m = db.rows(demo, f"SELECT DISTINCT graded_sheet, precision FROM {s}.measure_summary")
     assert [(a, float(p)) for a, p in m] == [("holdout", 0.8)]
+
+
+def test_a_publish_without_the_views_is_refused_where_views_stand(demo):
+    """Replacing a table drops every view over it: the app's pages would fail until the next publish."""
+    with pytest.raises(SystemExit, match="publish with the views"):
+        tables.publish(demo, "/nonexistent", log=lambda *_: None, with_views=False)
+    assert db.one(demo, f"SELECT to_regclass('{db.SCHEMA}.measure_summary') IS NOT NULL")[0]

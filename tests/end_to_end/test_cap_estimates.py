@@ -55,8 +55,10 @@ def test_requests_in_flight_when_the_cap_is_reached_reach_the_ledger(pg, monkeyp
     monkeypatch.setenv("WBG_SPEND_SINCE", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.5")
     gate = threading.Event()
+    sent = threading.Barrier(4, timeout=5)                      # all four are sent before any is paid
 
     def one(i):
+        sent.wait()
         if i == 0:
             return 1.0                                          # the first to finish passes the cap
         gate.wait(5)
@@ -118,7 +120,7 @@ def test_a_package_description_embedding_is_in_the_ledger_and_under_the_cap(pg, 
     def fake_batch(n, total, batch, unique, root, dim, **kw):
         for s in batch:
             embed.write_cached(root, s, b"\0" * 4 * dim)
-        return 1, 1000, len(batch), 0, {}, "m", []
+        return 1, 1000, 0.0001, len(batch), 0, {}, "m", []
     monkeypatch.setattr(embed, "_embed_batch", fake_batch)
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "1")
     links.package_vectors(pg, corpus, packages, "k", lambda *_: None)

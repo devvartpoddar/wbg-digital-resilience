@@ -8,11 +8,44 @@ from wbg_portfolio.shared.paths import file_sha256
 from wbg_portfolio.shared.paths import REPO as ROOT
 
 
+# Where a package's procurement stands, in the words the app shows (the stage), from its package status
+# (wbg.package_status). Written once here: the views' wbg.package_stage is made from it at publish and
+# the reader (reader/lists.py) reads it, so a page, a download and the views agree on what is Coming up.
+DROPPED = "Package dropped"
+STAGES = ("Completed", "Under way", "Coming up", DROPPED, "No package linked")
+STAGE_OF_STATUS = {
+    "Contract completed": "Completed",
+    "Under implementation": "Under way", "Contract signed": "Under way",
+    "Overdue": "Coming up", "Planned": "Coming up", "Tendered": "Coming up",
+    "Not in latest plan": DROPPED, "Cancelled": DROPPED,
+    "No package found": "No package linked",
+}
+# Still ahead, the list to act on: these statuses with a next date (wbg.is_still_ahead). Coming up adds
+# Overdue, whose date has passed.
+STILL_AHEAD = ("Planned", "Tendered")
+
+
 def _cancelled_sql():
     """The plan statuses that mean a package is cancelled (links.CANCELLED), as a SQL list: the views'
     wbg.is_cancelled and the published package_cancelled flag read the one list."""
     from wbg_portfolio.decide import links
     return ", ".join(_lit(x) for x in links.CANCELLED)
+
+
+def _stage_sql():
+    """STAGE_OF_STATUS as the SQL expression wbg.package_stage returns."""
+    whens = " ".join(f"WHEN {_lit(k)} THEN {_lit(v)}" for k, v in STAGE_OF_STATUS.items())
+    return f"CASE package_status {whens} ELSE 'No package linked' END"
+
+
+def _placeholders():
+    """{placeholder: SQL} the view files are filled with at publish: the lists written once in Python."""
+    from wbg_portfolio.decide import links
+    return {"{{cancelled_statuses}}": _cancelled_sql(),
+            "{{stage_of_status}}": _stage_sql(),
+            "{{still_ahead_statuses}}": ", ".join(_lit(x) for x in STILL_AHEAD),
+            "{{link_levels}}": ", ".join(_lit(x) for x in links.LINK_LEVELS),
+            "{{same_component_min_chars}}": str(int(join_keys.SAME_COMPONENT_MIN_CHARS))}
 
 
 # ---------------------------------------------------------------- the views
@@ -27,6 +60,7 @@ def views_key(conn=None):
             h.update(os.path.basename(f).encode() + b"\0" + fh.read())
     h.update(repr(sorted(control_panel.settings().items())).encode())
     h.update(file_sha256(S.__file__).encode())
+    h.update(repr(sorted(_placeholders().items())).encode())
     return h.hexdigest()[:24]
 
 
@@ -71,8 +105,8 @@ def finish(conn, log=print):
                 continue
             sql = sql.replace("{VECTOR}", vec)
         sql = re.sub(r"\{\{panel:([a-z0-9_.]+)\}\}", lambda m: control_panel.sql_value(m.group(1)), sql)
-        sql = sql.replace("{{cancelled_statuses}}", _cancelled_sql())
-        sql = sql.replace("{{same_component_min_chars}}", str(int(join_keys.SAME_COMPONENT_MIN_CHARS)))
+        for key, value in _placeholders().items():
+            sql = sql.replace(key, value)
         if db.SCHEMA != "wbg":
             sql = re.sub(r"\bwbg\.", db.SCHEMA + ".", sql).replace("'wbg'", f"'{db.SCHEMA}'")
         try:
@@ -86,13 +120,9 @@ def finish(conn, log=print):
 
 # ---------------------------------------------------------------- the About page
 
-# The documents the dashboards count: those of an operation the dashboards
-# count (project_info.is_ipf while dashboard.ipf_only) that has a document read.
+# The documents the dashboards count: those of a project that counts (wbg.counted_projects).
 _SCOPE = """
-    scope AS (SELECT i.project_id FROM wbg.project_info i
-              JOIN wbg.project_header h USING (project_id)
-              CROSS JOIN wbg.dashboard_settings s
-              WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only)),
+    scope AS (SELECT project_id FROM wbg.counted_projects),
     docs AS (SELECT DISTINCT d.document_id FROM wbg.documents d
              JOIN scope ON scope.project_id = ANY (d.project_ids)),
     units AS (SELECT u.unit_id FROM wbg.search_units u JOIN docs USING (document_id))"""
@@ -109,14 +139,14 @@ ABOUT_COUNTS = {
                count(*) FILTER (WHERE i.cohort_set = 'digital_contributor') AS set_digital_contributor,
                count(*) FILTER (WHERE i.cohort_set = 'sectoral') AS set_sectoral,
                count(*) FILTER (WHERE h.documents_read > 0) AS with_document,
-               count(*) FILTER (WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only)) AS in_scope,
+               count(*) FILTER (WHERE c.project_id IS NOT NULL) AS in_scope,
                count(*) FILTER (WHERE h.documents_read = 0 AND i.status = 'Pipeline') AS not_approved,
                count(*) FILTER (WHERE h.documents_read = 0 AND i.status IS DISTINCT FROM 'Pipeline'
                                 AND i.lending_instrument IN ('Development Policy Lending',
                                                              'Program-for-Results Financing')) AS other_instrument,
-               count(*) FILTER (WHERE h.documents_read > 0 AND NOT (i.is_ipf OR NOT s.ipf_only)) AS other_with_document
+               count(*) FILTER (WHERE h.documents_read > 0 AND c.project_id IS NULL) AS other_with_document
         FROM wbg.project_info i JOIN wbg.project_header h USING (project_id)
-        CROSS JOIN wbg.dashboard_settings s""",
+        LEFT JOIN wbg.counted_projects c USING (project_id)""",
     "text": "WITH" + _SCOPE + """
         SELECT (SELECT count(*) FROM docs) AS documents, (SELECT count(*) FROM units) AS sentences""",
     "measure_routes": "WITH" + _SCOPE + """,
@@ -154,10 +184,7 @@ ABOUT_COUNTS = {
         SELECT count(DISTINCT a.unit_id) AS at_threshold
         FROM wbg.unit_assets a JOIN units USING (unit_id) WHERE a.asset_level = 'unit'""",
     "procurement": """
-        WITH scope AS (SELECT i.project_id FROM wbg.project_info i
-                       JOIN wbg.project_header h USING (project_id)
-                       CROSS JOIN wbg.dashboard_settings s
-                       WHERE h.documents_read > 0 AND (i.is_ipf OR NOT s.ipf_only))
+        WITH scope AS (SELECT project_id FROM wbg.counted_projects)
         SELECT (SELECT count(*) FROM wbg.packages p JOIN scope USING (project_id)) AS packages,
                (SELECT count(DISTINCT p.project_id) FROM wbg.packages p JOIN scope USING (project_id)) AS package_projects,
                (SELECT count(DISTINCT p.plan_document_id) FROM wbg.packages p JOIN scope USING (project_id)) AS plans,

@@ -22,6 +22,7 @@ import re
 import sys
 import unicodedata
 
+from wbg_portfolio.prepare.amounts import DOT_THOUSANDS, money_value
 from wbg_portfolio.shared import files
 from wbg_portfolio.shared import long_steps
 from wbg_portfolio.shared.paths import data_root, file_sha256, where
@@ -64,8 +65,11 @@ def ref_in_cell(cell):
 
 def parse_amount(cell):
     """'21,828.00' as '21828.00' (the form the text reading stores), or '' when the cell is
-    not a plain number."""
+    not a plain number. A dot before exactly three digits is a thousands separator
+    ('1.500' is 1500.00, amounts.DOT_THOUSANDS)."""
     s = re.sub(r"\s+", "", cell or "")
+    if DOT_THOUSANDS.fullmatch(s):
+        return f"{money_value(s):.2f}"
     if not AMOUNT.match(s):
         return ""
     try:

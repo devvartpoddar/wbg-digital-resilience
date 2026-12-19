@@ -71,6 +71,6 @@ def test_a_not_digital_sentence_is_never_kept_anywhere(demo):
     assert at["kept"] < at["at_threshold"]
     # the evaluation sampler: kept is committed and digital, and the not-digital pairs are never kept
     mf, ua, _ = sample.published(pg)
-    m = {(x["label_set"], x["unit_id"]): x for x in sample.measure_units(mf, {})}
-    assert all(not m[k]["kept"] for k in nd)
+    m = {(x[0], x[2]): bool(x[8] and x[9]) for x in mf}                  # label_set, unit_id: committed and digital
+    assert all(not m[k] for k in nd)
     assert not {x["unit_id"] for x in sample.asset_units(mf, ua, {})} & units

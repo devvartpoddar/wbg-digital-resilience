@@ -1,19 +1,49 @@
 """The spend ledger: the one place that counts money.
 
   spend.Spend(conn, stage, set)   records calls and cost in the store, enforces --max-spend
+  spend.call_cost(usage, ...)     what one call cost, from the provider's usage
+  spend.tokens(chars)             the tokens a text is counted as (four characters a token)
 
 Every call that costs money goes through a Spend: it checks the cap before a
-step and adds what each call paid. Its ledger row is written at the first call
+step and before each request, and adds what each call paid. A stage file run by
+itself pays only inside a window (require_window). Its ledger row is written at the first call
 and brought up to date (and committed) at every call, so a kill loses at most
 the call in flight from the ledger, as from the answers, and a restarted run's
 cap sees what the killed one spent. The cap is $WBG_SPEND_CAP_USD less what the
 ledger records since $WBG_SPEND_SINCE (both set by ./wbg_portfolio run
 --max-spend, the window kept across restarts by open_window)."""
-import contextlib, datetime, json, os, time
+import datetime, json, os, threading, time
 
 
 class CapReached(SystemExit):
     """--max-spend would be passed; what was asked so far is stored."""
+
+
+CHARS_PER_TOKEN = 4            # what an estimate counts as one token, where the provider reports none
+
+
+def tokens(chars):
+    """The tokens `chars` characters are counted as in every estimate."""
+    return chars / CHARS_PER_TOKEN
+
+
+def call_cost(usage, price_in, price_out=0.0, upper_bound=0.0):
+    """US$ one call cost, so the ledger never records less than was charged: usage.cost when above
+    zero; else what the provider behind the key charged (cost_details.upstream_inference_cost: a call
+    paid through the owner's own provider key reports cost 0); else its token counts at the step's
+    prices (US$ per million tokens); else `upper_bound`, the step's estimate of the call."""
+    usage = usage or {}
+    for reported in (usage.get("cost"), (usage.get("cost_details") or {}).get("upstream_inference_cost")):
+        try:
+            if reported is not None and float(reported) > 0:
+                return float(reported)
+        except (TypeError, ValueError):
+            pass
+    t_in = usage.get("prompt_tokens") if price_out else usage.get("prompt_tokens") or usage.get("total_tokens")
+    t_out = usage.get("completion_tokens") if price_out else 0
+    if not isinstance(t_in, (int, float)) or not isinstance(t_out, (int, float)) or t_in + t_out <= 0:
+        return upper_bound
+    return (t_in * price_in + t_out * price_out) / 1e6
 
 
 def cap_left(conn):
@@ -26,6 +56,14 @@ def cap_left(conn):
     spent = db.one(conn, f"SELECT coalesce(sum(cost_usd), 0) FROM {db.STORE}.spend WHERE at >= %s",
                    (since,))[0]
     return float(cap) - float(spent)
+
+
+def require_window(what):
+    """A stage file run by itself (python -m ...) pays only under a cap: with no window open (only
+    ./wbg_portfolio run, try and check grade open one, from --max-spend) it refuses to start."""
+    if not os.environ.get("WBG_SPEND_CAP_USD"):
+        raise SystemExit(f"{what}: no spend cap is set, and this would pay for a model; run it through "
+                         f"./wbg_portfolio run with --max-spend <US$>")
 
 
 MEASURED_MIN_CALLS = 20        # paid requests the ledger needs before their average is the estimate
@@ -51,14 +89,15 @@ def measured_cost(conn, stage, model):
 
 class Spend:
     """The ledger of one step: with Spend(conn, stage, label_set, model) as s:
-    s.check(estimate); ... s.add(cost) per call. `lock` is the lock the step's
+    s.check(estimate); then per request s.hold(its estimate) before it is sent and
+    s.add(cost, release=that estimate) once it is paid. `lock` is the lock the step's
     workers hold while they write to the same connection: the ledger is written
     under it, so it never lands inside a worker's transaction."""
 
     def __init__(self, conn, stage, label_set, model, lock=None):
         self.conn, self.stage, self.label_set, self.model = conn, stage, label_set, model
-        self.lock = lock or contextlib.nullcontext()
-        self.calls, self.cost, self.t0, self.at = 0, 0.0, time.time(), None
+        self.lock = lock or threading.Lock()
+        self.calls, self.cost, self.held, self.t0, self.at = 0, 0.0, 0.0, time.time(), None
 
     def check(self, estimate, basis=""):
         with self.lock:
@@ -66,6 +105,21 @@ class Spend:
         if left is not None and estimate > left:
             raise CapReached(f"{self.stage}: --max-spend would be passed (about US${estimate:.3f} "
                              f"to ask{', ' + basis if basis else ''}; US${max(left, 0):.3f} left); nothing asked")
+
+    def hold(self, estimate):
+        """Before each request: CapReached when what is spent, what the requests in flight may cost and
+        this one's estimate would pass the cap; else the estimate is held until add(release=...)."""
+        with self.lock:
+            left = cap_left(self.conn)
+            if left is not None and self.held + estimate > left:
+                raise CapReached(f"{self.stage}: --max-spend reached before a request (US${max(left or 0, 0):.4f} "
+                                 f"left, US${self.held:.4f} in flight); the answers so far are stored")
+            self.held += estimate
+
+    def release(self, estimate):
+        """A request that was held for ended without a charge."""
+        with self.lock:
+            self.held = max(self.held - estimate, 0.0)
 
     def _write(self):
         from wbg_portfolio.shared import db
@@ -82,12 +136,14 @@ class Spend:
                        (*values, self.at, self.stage, self.label_set, self.model))
         self.conn.commit()
 
-    def add(self, cost, calls=1, check=True):
-        """What one call (or `calls` calls) paid: into the ledger at once; CapReached when the cap
-        is passed (check=False records it only: a request that was in flight when the cap was reached)."""
+    def add(self, cost, calls=1, check=True, release=0.0):
+        """What one call (or `calls` calls) paid: into the ledger at once, with the estimate held for it
+        released in the same step; CapReached when the cap is passed (check=False records it only: a
+        request that was in flight when the cap was reached)."""
         with self.lock:
             self.calls += calls
             self.cost += cost
+            self.held = max(self.held - release, 0.0)
             self._write()
             left = cap_left(self.conn)
         if check and left is not None and left < 0:
@@ -117,11 +173,21 @@ def _windows_path(data):
 
 
 def _windows(data):
-    try:
-        with open(_windows_path(data), encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, ValueError):
+    """The open windows; none when the file is missing. A file that cannot be read is an error: read
+    as empty, a restarted run would forget what the interrupted attempt spent."""
+    path = _windows_path(data)
+    if not os.path.exists(path):
         return {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            windows = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"spend: {path} cannot be read ({exc}); it holds when each unfinished run's "
+                         f"cap was opened. Mend it, or delete it to count every cap from now") from None
+    if not isinstance(windows, dict):
+        raise SystemExit(f"spend: {path} is not an object of windows; mend it, or delete it to count "
+                         f"every cap from now")
+    return windows
 
 
 def open_window(data, command, cap):

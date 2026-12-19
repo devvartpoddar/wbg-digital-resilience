@@ -64,3 +64,19 @@ def test_the_latest_fetch_date_ignores_the_old_stamp(tmp_path):
     (tmp_path / "reports" / "stages.json").write_text(json.dumps({"fetched": {
         "procurement": {"P1": "before stages.json", "P2": "2026-10-19", "P3": "2026-10-13"}}}))
     assert release._fetched(str(tmp_path))["procurement"] == {"projects": 3, "latest": "2026-10-19"}
+
+
+def test_a_changed_threshold_is_a_new_release(tmp_path, monkeypatch):
+    from wbg_portfolio.shared import control_panel
+    data = _store(tmp_path)
+    first = release.manifest(data)["release_id"]
+    moved = dict(control_panel.settings(), **{"band.low": 0.123})
+    monkeypatch.setattr(control_panel, "settings", lambda: moved)
+    assert release.manifest(data)["release_id"] != first
+
+
+def test_a_git_that_fails_stops_the_release(tmp_path, monkeypatch):
+    import pytest
+    monkeypatch.setattr(release, "ROOT", str(tmp_path))              # not a git checkout
+    with pytest.raises(SystemExit, match="git rev-parse HEAD failed"):
+        release.code_state()

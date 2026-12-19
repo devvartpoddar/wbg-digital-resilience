@@ -43,7 +43,7 @@ from threading import Lock
 
 from wbg_portfolio.shared import openrouter
 from wbg_portfolio.shared import http
-from wbg_portfolio.shared.spend import measured_cost
+from wbg_portfolio.shared.spend import call_cost, measured_cost, tokens
 from wbg_portfolio.decide import ask as asker
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared import control_panel
@@ -90,32 +90,19 @@ def request_body(mdl, q, content, request=None):
 
 
 def estimate(prompt_text, q, request=None):
-    """US$ an item may cost: its prompt (characters / 4 tokens) at second.price_in_per_mtok plus a
+    """US$ an item may cost: its prompt (spend.tokens) at second.price_in_per_mtok plus a
     reply of up to max_tokens at second.price_out_per_mtok. An upper bound, so a cap is not passed
     by an estimate that is too low."""
-    return (len(prompt_text) / 4 * float(control_panel.require("second.price_in_per_mtok"))
+    return (tokens(len(prompt_text)) * float(control_panel.require("second.price_in_per_mtok"))
             + max_tokens(q, request) * float(control_panel.require("second.price_out_per_mtok"))) / 1e6
 
 
-def cost_of(response, prompt_text, text, q, request=None):
-    """What a response cost: usage.cost when it reports one above zero; else what the provider
-    behind the key charged (usage.cost_details.upstream_inference_cost: a call paid through the
-    owner's own provider key comes back with cost 0 and the real charge there); else its token
-    counts at the panel's prices; else the estimate. Never 0 for a call that used tokens, so the
-    cap cannot be bypassed by a zero or a missing field."""
-    usage = response.get("usage") or {}
-    for reported in (usage.get("cost"), (usage.get("cost_details") or {}).get("upstream_inference_cost")):
-        try:
-            if reported is not None and float(reported) > 0:
-                return float(reported)
-        except (TypeError, ValueError):
-            pass
-    p_in, p_out = float(control_panel.require("second.price_in_per_mtok")), float(control_panel.require("second.price_out_per_mtok"))
-    t_in, t_out = usage.get("prompt_tokens"), usage.get("completion_tokens")
-    if t_in is None and t_out is None:
-        return estimate(prompt_text, q, request)
-    return ((t_in if t_in is not None else len(prompt_text) / 4) * p_in
-            + (t_out if t_out is not None else len(text or "") / 4) * p_out) / 1e6
+def cost_of(response, prompt_text, q, request=None):
+    """What a response cost (spend.call_cost at the panel's chat prices, else this item's upper bound)."""
+    return call_cost(response.get("usage") if isinstance(response, dict) else None,
+                     float(control_panel.require("second.price_in_per_mtok")),
+                     float(control_panel.require("second.price_out_per_mtok")),
+                     upper_bound=estimate(prompt_text, q, request))
 
 
 def reply_text(reply):
@@ -312,26 +299,31 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
             state, q = todo[key]
             body = request_body(mdl, q, sent[key], request)
             cost = 0.0
-            for _ in range(EMPTY_TRIES):
-                try:
-                    r = openrouter.post(PATH, body, api_key, timeout=120)
-                except http.Refused as exc:
-                    exc.items = [key]
-                    raise
-                try:
-                    text = r["choices"][0]["message"]["content"]
-                except (KeyError, IndexError, TypeError):
-                    raise http.Transport(f"reply has no message: {str(r)[:200]}")
-                cost += cost_of(r, sent[key], text, q, request)
-                if isinstance(text, str) and text.strip():
-                    break
-            else:
-                # an empty reply (HTTP 200, no content) is a provider hiccup, not an unreadable
-                # answer: asked again here, and if it stays empty it is a failed request (not an
-                # attempt that counts toward second.max_attempts); the next run asks again
-                with lock:
-                    stats["failures"].append(f"empty reply {EMPTY_TRIES} times in a row: {str(r)[:120]}")
-                return cost
+            try:
+                for _ in range(EMPTY_TRIES):
+                    try:
+                        r = openrouter.post(PATH, body, api_key, timeout=120)
+                    except http.Refused as exc:
+                        exc.items = [key]
+                        raise
+                    cost += cost_of(r, sent[key], q, request)
+                    try:
+                        text = r["choices"][0]["message"]["content"]
+                    except (KeyError, IndexError, TypeError):
+                        raise http.Transport(f"reply has no message: {str(r)[:200]}")
+                    if isinstance(text, str) and text.strip():
+                        break
+                else:
+                    # an empty reply (HTTP 200, no content) is a provider hiccup, not an unreadable
+                    # answer: asked again here, and if it stays empty it is a failed request (not an
+                    # attempt that counts toward second.max_attempts); the next run asks again
+                    with lock:
+                        stats["failures"].append(f"empty reply {EMPTY_TRIES} times in a row: {str(r)[:120]}")
+                    return cost
+            except BaseException as e:
+                # the empty replies before it were paid: run_requests records e.paid
+                e.paid = getattr(e, "paid", 0.0) + cost
+                raise
             served = r.get("model", "")
             try:
                 answer = dict(parse(text, q.get("reply") or {"form": "generate"}), raw=text)
@@ -348,9 +340,12 @@ def ask(conn, items, *, stage, label_set="", api_key="", dry_run=False, workers=
                 legacy.discard(key)
             return cost
 
-        asker.run_requests(conn, mdl, [(k,) for k in sorted(todo)], one, stats, stage=stage,
+        jobs = sorted(todo)
+        asker.run_requests(conn, mdl, [(k,) for k in jobs], one, stats, stage=stage,
                            label_set=label_set, api_key=api_key, workers=workers, log=log,
-                           tail=lambda: f", {stats['unparsed']} unreadable", lock=lock)
+                           tail=lambda: f", {stats['unparsed']} unreadable", lock=lock,
+                           estimates=[price if price is not None else estimate(sent[k], todo[k][1], request)
+                                      for k in jobs])
     skipped = set(stats["refused"]) | set(known)
     if stats["refused"] and not dry_run:        # the run had answers from this model: it was refused for itself
         asker.record_refused(conn, mdl, sorted(set(stats["refused"])),

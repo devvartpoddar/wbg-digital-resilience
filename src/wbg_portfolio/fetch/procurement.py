@@ -15,11 +15,12 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from wbg_portfolio.fetch import plan_rows
-from wbg_portfolio.fetch.documents import complete_pdf, get, now_stamp, read_cohort, write_atomic
+from wbg_portfolio.fetch.documents import complete_pdf, get, now_stamp
 from wbg_portfolio.prepare.text_rules import fold_chars
 from wbg_portfolio.shared import files, long_steps
+from wbg_portfolio.shared.cohort import included_rows
 from wbg_portfolio.shared.dates import iso_date
-from wbg_portfolio.shared.files import read_csv, sha_text, write_csv
+from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.paths import cohort_path, data_root, where, write_fetch_status
 
 
@@ -321,6 +322,13 @@ def fully_fetched(asked, plans_ok, notices_ok, awards_ok, pdf_report, skip_plans
     return ((set(asked) if skip_plans else set(plans_ok)) & set(notices_ok) & set(awards_ok)) - pdf_failed
 
 
+def projects_emptied(plans_ok, new_rows, packages_path):
+    """The projects among plans_ok that have package rows on disk and none in new_rows: a plan
+    that parses to nothing this time must not wipe what an earlier read found."""
+    have = {r["project_id"] for r in new_rows}
+    return {r["project_id"] for r in files.iter_csv(packages_path)} & (plans_ok - have)
+
+
 def referenced_plan_docs(data):
     """The plan document ids the cleaned packages table draws on: the distinct plan_version
     values of data/procurement/packages.csv (one row per package, its newest plan version).
@@ -559,9 +567,11 @@ def plan_pdfs_only(projects, args, log):
     log.write()
     failed = {f[0] for f in report["failed"]}
     path = where(args.data, "fetch_status", "procurement.json")
-    if failed and os.path.exists(path):
-        with open(path, encoding="utf-8") as fh:
-            status = json.load(fh)
+    if failed:
+        status = {}
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                status = json.load(fh)
         write_fetch_status(args.data, "procurement", set(status.get("ok", [])) - failed,
                            set(status.get("failed", [])) | failed)
     print(f"plan PDFs: {report['fetched']} downloaded, {report['cached']} on disk, "
@@ -595,7 +605,7 @@ def main():
                          "no rendition is parsed and no table is written")
     args = ap.parse_args()
 
-    projects = read_cohort(args.cohort)
+    projects = included_rows(args.cohort)
     if args.projects:
         wanted = {p.strip() for p in args.projects.split(",") if p.strip()}
         projects = [p for p in projects if p["project_id"] in wanted]
@@ -653,6 +663,12 @@ def main():
     asked = {p["project_id"] for p in projects}
     plans_ok = set() if args.skip_plans else asked - (
         {p for p, _ in listing_fail} | {f[0] for f in plan_fail})
+    emptied = projects_emptied(plans_ok, package_rows, os.path.join(proc_dir, "packages_raw.csv"))
+    if emptied:
+        print(f"WARNING: {len(emptied)} project(s) re-read to NO package row, their earlier rows are "
+              f"KEPT and they are fetched again ({FETCH_RETRY}): {', '.join(sorted(emptied))}",
+              flush=True)
+        plans_ok -= emptied
     notices_ok = asked - {p for p, _ in notice_fail}
     awards_ok = asked - {p for p, _ in award_fail}
     for name, cols, rows, order, ok in (
@@ -738,6 +754,8 @@ def main():
             fh.write(f"{did}/{pid}{chr(10) if n % 4 == 3 else '  '}")
         if failed:
             fh.write("\n")
+        fh.write(f"projects re-read to no package row, earlier rows kept ({len(emptied)}): "
+                 f"{', '.join(sorted(emptied))}\n")
         fh.write(f"plan listing failures ({len(listing_fail)}):\n")
         for pid, exc in listing_fail:
             fh.write(f"  {pid}\t{exc}\n")

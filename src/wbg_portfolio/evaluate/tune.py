@@ -132,6 +132,12 @@ def measure_kept(f, r):
     return out
 
 
+def first_gate():
+    """The first-pass cut the pipeline asks the second looks from (measure.gate_cosine): the evaluation's
+    "asked" pairs are the ones at or above it, so a moved gate moves the evaluation with it."""
+    return float(control_panel.require("measure.gate_cosine"))
+
+
 def measure_frame(rows):
     f = Frame(rows)
     f.first = f.col(lambda r: r["score_first"])
@@ -149,7 +155,7 @@ def measure_frame(rows):
     f.dig_t = numpy.nan_to_num(f.dig_t_raw, nan=0.0)
     aim = f.col(lambda r: _f(r["truth"].get("general_aim")))
     f.aim_known, f.aim = (~numpy.isnan(aim)).astype(float), numpy.nan_to_num(aim, nan=0.0)
-    f.cand = (f.first >= 0.3).astype(float)
+    f.cand = (f.first >= first_gate()).astype(float)
     return f
 
 
@@ -170,11 +176,10 @@ def measure_figures(f, r, ranges=False):
 
 def frontier(points):
     """The rules no other beats on both lenient precision and asked recall, best precision first."""
-    pts = sorted(points, key=lambda x: (-x[1]["lenient_precision"], -x[1]["lenient_recall_asked"]))
+    pts = sorted((x for x in points if not numpy.isnan(x[1]["lenient_precision"])),
+                 key=lambda x: (-x[1]["lenient_precision"], -x[1]["lenient_recall_asked"]))
     out, best = [], -1.0
     for r, m in pts:
-        if numpy.isnan(m["lenient_precision"]):
-            continue
         if m["lenient_recall_asked"] > best:
             out.append((r, m))
             best = m["lenient_recall_asked"]
@@ -226,7 +231,8 @@ def types_figures(f, t, ranges=False):
         none.append(not p)
     hit, pred, true, none = (numpy.array(x, dtype=float) for x in (hit, pred, true, none))
     out = {"lenient_precision": f.ratio(hit, pred), "lenient_recall": f.ratio(hit, true),
-           "share_no_type": f.ratio(none, numpy.ones(len(none)))}
+           "share_no_type": f.ratio(none, numpy.ones(len(none))),
+           "n_precision": int((pred > 0).sum()), "n_recall": int((true > 0).sum()), "n": len(f.rows)}
     if ranges:
         out["lenient_precision_range"], out["lenient_recall_range"] = f.boot(hit, pred), f.boot(hit, true)
     return out
@@ -250,7 +256,8 @@ def asset_figures(f, t, multiple=True, ranges=False):
         wrong_none.append(bool(p) and a == "none")
     right, pred, has, wrong_none = (numpy.array(x, dtype=float) for x in (right, pred, has, wrong_none))
     out = {"lenient_precision": f.ratio(right, pred), "lenient_recall": f.ratio(right * has, has),
-           "asset_where_none": f.ratio(wrong_none, pred)}
+           "asset_where_none": f.ratio(wrong_none, pred),
+           "n_precision": int(pred.sum()), "n_recall": int(has.sum()), "n": len(f.rows)}
     if ranges:
         out["lenient_precision_range"], out["lenient_recall_range"] = f.boot(right, pred), f.boot(right * has, has)
     return out
@@ -299,7 +306,7 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
              "Items with no truth (fewer than two readable graders): "
              + (", ".join(f"{k} {v}" for k, v in sorted(no_truth.items())) or "none")
              + (f"; {gone} left out because their measure is no longer in the label files" if gone else "") + ".", ""]
-    holdout = {"seed": seed, "graders": list(graders), "evaluated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    holdout = {"seed": seed, "graders": list(graders)}
 
     # ---- measures
     tr, ho = split("measure", "tuning"), split("measure", "holdout")
@@ -339,10 +346,11 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
                          + " | ".join(_p(m[k], m.get(k + '_range')) for k in (
                              "lenient_precision", "lenient_recall_asked", "lenient_recall_digital", "strict_precision",
                              "strict_recall_asked", "strict_recall_digital")) + " |")
-        low = numpy.array([r["score_first"] < 0.3 for r in ho], dtype=float)
+        gate = first_gate()
+        low = numpy.array([r["score_first"] < gate for r in ho], dtype=float)
         est, rng = fh.total(low * fh.right["lenient"])
-        holdout["measure_right_below_0.3"] = {"estimate": est, "range": rng}
-        lines += ["", f"Right pairs (lenient) with a first score under 0.3, never asked a second look: about "
+        holdout["measure_right_below_gate"] = {"estimate": est, "range": rng}
+        lines += ["", f"Right pairs (lenient) with a first score under {gate:g}, never asked a second look: about "
                       f"{est:,.0f} ({rng[0]:,.0f}-{rng[1]:,.0f}), from {int(low.sum())} graded pairs there.", ""]
         kept = measure_kept(fh, cur)
         ka, kd = kept * fh.aim_known, kept * fh.dig_known      # kept pairs with a truth for each question
@@ -397,8 +405,8 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
     ho_links = split("link", "holdout")
     if ho_links:
         lines += ["## Links by level (holdout set): share where carrying out the package delivers the commitment",
-                  "", "| Level | Graded | Lenient | Strict | Lenient, not cancelled | Cumulative lenient (levels 1 to here) |",
-                  "|---|---|---|---|---|---|"]
+                  "", "| Level | Graded | Lenient | Strict | Graded, not cancelled | Lenient, not cancelled | "
+                  "Graded, levels 1 to here | Cumulative lenient (levels 1 to here) |", "|---|---|---|---|---|---|---|---|"]
         f = Frame(ho_links)
         yes = {h: f.col(lambda r, h=h: r["truth"][h]) for h in ("lenient", "strict")}
         live = f.col(lambda r: not r["cancelled"])
@@ -410,8 +418,8 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
             m = {h: (f.ratio(at * yes[h], at), f.boot(at * yes[h], at)) for h in yes}
             holdout["links"][lv] = {"graded": int(at.sum()), **{h: {"share": v[0], "range": v[1]} for h, v in m.items()}}
             lines.append(f"| {lv} | {int(at.sum())} | {_p(*m['lenient'])} | {_p(*m['strict'])} | "
-                         f"{_p(f.ratio(at * live * yes['lenient'], at * live))} | "
-                         f"{_p(f.ratio(upto * yes['lenient'], upto))} |")
+                         f"{int((at * live).sum())} | {_p(f.ratio(at * live * yes['lenient'], at * live))} | "
+                         f"{int(upto.sum())} | {_p(f.ratio(upto * yes['lenient'], upto))} |")
         keyed = Counter(k for r in ho_links for k in r.get("commitment_keys", []))
         lines += ["", "Levels as published (commitment_package_links.level). The linked sentences' commitments, by "
                       "the key that made them: " + (", ".join(f"{k} {v}" for k, v in sorted(keyed.items())) or "none")
@@ -434,15 +442,16 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
                            ("balanced", bal[0] and bal[0]["t"])] + ([("given", extra["types"])] if extra else [])
         else:
             holdout["types"] = {}
-            lines += ["On the holdout set:", "", "| Settings | floor.types | Precision | Coverage | Share with no type |",
-                      "|---|---|---|---|---|"]
+            lines += ["On the holdout set:", "", "| Settings | floor.types | Precision | Coverage | Share with no type | Graded: with a type / "
+                      "with a true type / all |", "|---|---|---|---|---|---|"]
             for name, t in types_named or [("current", cur["types"])]:
                 if t is None:
                     continue
                 m = types_figures(f, t, ranges=True)
                 holdout["types"][name] = dict(threshold=t, **m)
                 lines.append(f"| {name} | {t:g} | {_p(m['lenient_precision'], m['lenient_precision_range'])} | "
-                             f"{_p(m['lenient_recall'], m['lenient_recall_range'])} | {_p(m['share_no_type'])} |")
+                             f"{_p(m['lenient_recall'], m['lenient_recall_range'])} | {_p(m['share_no_type'])} | "
+                             f"{m['n_precision']} / {m['n_recall']} / {m['n']} |")
             lines.append("")
 
     # ---- assets
@@ -463,14 +472,16 @@ def tune(conn, data, seed, graders=G.GRADERS, settings=None, log=print):
         else:
             holdout["assets"] = {}
             lines += ["On the holdout set:", "", "| Settings | asset.floor | Precision | Coverage | Asset where the "
-                      "graders see none |", "|---|---|---|---|---|"]
+                      "graders see none | Graded: with an asset / where graders see one / all |",
+                      "|---|---|---|---|---|---|"]
             for name, t in asset_named or [("current", cur["asset"])]:
                 if t is None:
                     continue
                 m = asset_figures(f, t, mult, ranges=True)
                 holdout["assets"][name] = dict(threshold=t, **m)
                 lines.append(f"| {name} | {t:g} | {_p(m['lenient_precision'], m['lenient_precision_range'])} | "
-                             f"{_p(m['lenient_recall'], m['lenient_recall_range'])} | {_p(m['asset_where_none'])} |")
+                             f"{_p(m['lenient_recall'], m['lenient_recall_range'])} | {_p(m['asset_where_none'])} | "
+                             f"{m['n_precision']} / {m['n_recall']} / {m['n']} |")
             unspec = f.col(lambda r: r["unspecified"])
             has = f.col(lambda r: bool(r["assets"]))
             g_unspec = f.col(lambda r: r["truth"]["type"] == "unspecified")

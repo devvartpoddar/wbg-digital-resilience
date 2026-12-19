@@ -249,17 +249,27 @@ def grid_lines(train, s, log):
     return lines
 
 
+def band_pr(rows, units, label_id):
+    """(precision, recall) of the pairs the published band rule commits (kept.measure_units) for a label,
+    against the grades of rows [(unit, y, w, projects)], design-weighted; None where undefined. The figure
+    measure_quality stores for the evaluation and training sheets, so it is the published rule's, not a raw
+    score's at a floor."""
+    on = [1.0 if (u := units.get(r[0])) and u["committed"] and u["label_id"] == label_id else 0.0 for r in rows]
+    p, r, _ = posterior.weighted_pr(on, [x[1] for x in rows], [x[2] for x in rows], 1.0)
+    return p, r
+
+
 def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
     """Every kind against every stored grade; fits written; measure_quality
     and data/reports/evaluate.md written. Returns the report path."""
     corpus = corpus or Corpus(data)
     names = names or [n for n in labels.label_sets() if n != Q.ASSETS]
     lines = ["# Evaluation: every decision against the grades", "",
-             "Yes = graded 2 or more (the type question, a fit question: yes). Weighted figures use each row's design weight "
+             "Yes = graded at a grade the panel counts (read.grades; the type question, a fit question: yes). Weighted figures use each row's design weight "
              "(one over its chance of being drawn); intervals are 95 per cent Wilson on Kish's effective "
              "sample size. Training rows fit the layers and gates; evaluation rows never do. Figures on "
              "training rows are upper estimates: quote an evaluation draw's.", ""]
-    quality, measures_failed = [], False
+    quality, measures_failed, committed = [], False, {}
     for kind, ns in (("measure", names), ("asset", [Q.ASSETS]), ("type", names), ("package_asset", names)):
         try:
             got, bl = evaluate_kind(conn, corpus, kind, ns, log, grid=grid and kind == "measure")
@@ -273,8 +283,9 @@ def evaluate(conn, data, corpus=None, names=None, log=print, grid=False):
                     rs = [r for r in rows if design[r[0]] == des]
                     if not rs:
                         continue
-                    fl = draws.measure_floor()
-                    p, r, _ = posterior.weighted_pr([score[x[0]] for x in rs], [x[1] for x in rs], [x[2] for x in rs], fl)
+                    if lset not in committed:
+                        committed[lset] = kept.measure_units(conn, corpus, lset)
+                    p, r = band_pr(rs, committed[lset], lid)
                     quality.append({"label_set": lset, "version": "", "question_sha256": qsha,
                                     "sheet": "evaluation" if des == "eval" else "training", "graded_units": len(rs),
                                     "precision": p, "recall": r, "evaluated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

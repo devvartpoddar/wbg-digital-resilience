@@ -17,6 +17,18 @@ DSN = os.environ.get("WBG_PG") or "postgresql:///work"
 SCHEMA = os.environ.get("WBG_SCHEMA") or "wbg"
 STORE = os.environ.get("WBG_STORE") or SCHEMA + "_store"
 
+
+def refuse_store_as_schema(schema, store):
+    """Stop (SystemExit) when the presentation schema is a store: a publish drops and rebuilds the
+    presentation schema's tables, so pointed at the record of paid answers it would destroy it."""
+    if schema == store or schema.endswith("_store"):
+        raise SystemExit(f"WBG_SCHEMA={schema} names a store (the record of paid answers; store is {store}). "
+                         f"A publish drops tables in the schema it writes to, so it is refused. "
+                         f"Choose another name, for example WBG_SCHEMA=wbg_v2 WBG_STORE=wbg_store.")
+
+
+refuse_store_as_schema(SCHEMA, STORE)
+
 STORE_DDL = """
 CREATE SCHEMA IF NOT EXISTS {s};
 CREATE TABLE IF NOT EXISTS {s}.answers (

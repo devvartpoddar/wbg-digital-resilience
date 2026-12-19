@@ -70,3 +70,59 @@ def test_has_same_commitment_is_true_for_a_project_with_the_same_key(demo):
                     AND coalesce(o.type_id, '') = coalesce(c.type_id, ''))""", (cid, r[0]))[0]
     assert rows and expected, "the demo has projects near a commitment that hold the same key"
     assert same == expected
+
+
+@pytest.fixture
+def plain(pg):
+    demo_seed.publish(pg, demo_seed.Demo(seed=5, n_projects=12).build().finish_tables(), log=lambda *_: None)
+    pg.commit()
+    return pg
+
+
+def test_the_lists_written_once_in_python_are_the_views_functions(plain):
+    from wbg_portfolio.decide import links
+    s = db.SCHEMA
+    for status, stage in views.STAGE_OF_STATUS.items():
+        assert db.one(plain, f"SELECT {s}.package_stage(%s)", (status,))[0] == stage
+    assert db.one(plain, f"SELECT {s}.package_stage('anything else')")[0] == "No package linked"
+    for rank, level in enumerate(links.LINK_LEVELS, 1):
+        assert db.one(plain, f"SELECT {s}.link_level(%s)", (rank,))[0] == level
+    ahead = lambda st, d: db.one(plain, f"SELECT {s}.is_still_ahead(%s, %s::date)", (st, d))[0]   # noqa: E731
+    assert ahead("Planned", "2030-01-01") and ahead("Tendered", "2030-01-01")
+    assert not ahead("Overdue", None) and not ahead("Planned", None)
+    assert db.one(plain, f"SELECT count(*) FROM {s}.upcoming_packages "
+                         f"WHERE NOT {s}.is_still_ahead(package_status, next_date)")[0] == 0
+
+
+def _copy_to(conn, s, table, where, label_set):
+    """A copy of a table's rows under another measure (and a commitment of its own): a sentence kept
+    for two measures."""
+    conn.execute(f"CREATE TEMP TABLE t AS SELECT * FROM {s}.{table} WHERE {where}")
+    conn.execute("UPDATE t SET label_set = %s" + (", commitment_id = commitment_id || '-copy'"
+                                                   if table != "measure_findings" else ""), (label_set,))
+    conn.execute(f"INSERT INTO {s}.{table} SELECT * FROM t")
+    conn.execute("DROP TABLE t")
+
+
+def test_the_overlap_views_count_on_the_commitments_base(plain):
+    """A sentence of a project that does not count (not Investment Project Financing) is in no
+    commitment, so it is in no overlap or near-copy count either."""
+    s = db.SCHEMA
+    (a, b), = db.rows(plain, f"SELECT min(label_set), max(label_set) FROM {s}.commitment_units")
+    off, on = [r[0] for r in db.rows(plain, f"SELECT DISTINCT project_id FROM {s}.commitment_units "
+                                            f"WHERE label_set = %s ORDER BY 1 LIMIT 2", (a,))]
+    plain.execute(f"UPDATE {s}.projects SET lending_instrument = 'Development Policy Lending' "
+                  "WHERE project_id = %s", (off,))
+    for pid in (off, on):
+        unit = db.one(plain, f"SELECT unit_id FROM {s}.commitment_units WHERE label_set = %s AND project_id = %s "
+                             "ORDER BY unit_id LIMIT 1", (a, pid))[0]
+        _copy_to(plain, s, "measure_findings", f"label_set = '{a}' AND unit_id = '{unit}'", b)
+        _copy_to(plain, s, "commitment_members", f"label_set = '{a}' AND unit_id = '{unit}'", b)
+        _copy_to(plain, s, "commitments", f"commitment_id IN (SELECT commitment_id FROM {s}.commitment_members "
+                                          f"WHERE label_set = '{a}' AND unit_id = '{unit}')", b)
+    views.finish(plain, log=lambda *_: None)
+    assert db.one(plain, f"SELECT shared_units FROM {s}.measure_overlap WHERE label_set_a = %s AND label_set_b = %s",
+                  (a, b))[0] == 1
+    counted = {r[0] for r in db.rows(plain, f"SELECT project_id FROM {s}.counted_projects")}
+    near = {r[0] for r in db.rows(plain, f"SELECT DISTINCT project_id FROM {s}.unit_wording_overlap")}
+    assert off not in counted and on in counted and near and near <= counted
