@@ -1,5 +1,10 @@
 # WBG Portfolio Review
 
+![checks](https://github.com/devvartpoddar/wbg-portfolio/actions/workflows/checks.yml/badge.svg)
+![audit](https://img.shields.io/badge/audit-level_3_·_2026--12--19-blue)
+![fix first](https://img.shields.io/badge/fix_first-0-green)
+![standard](https://img.shields.io/badge/standard-5_of_7_kept-yellow)
+
 Reads World Bank appraisal documents for what each project commits to for the digital assets it finances (measures grouped in families, such as climate resilience or cloud and data; `analysis/labels/`), and links that to upcoming procurement. Repository `devvartpoddar/wbg-portfolio`; the package and the command are `wbg_portfolio`.
 
 ```
