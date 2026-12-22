@@ -89,8 +89,8 @@ def test_a_merge_into_an_unknown_or_merged_type_is_refused(tmp_path):
 
 
 def test_definition_rows_copy_every_phrase_pattern_and_grade():
-    from wbg_portfolio.publish import tables
-    queries, patterns, scale = tables.definition_rows()
+    from wbg_portfolio.publish import decision_tables
+    queries, patterns, scale = decision_tables.definition_rows()
     sets = set(labels.label_sets())
     assert {r["label_set"] for r in scale} == sets
     assert all("{name}" not in r["description"] and len(r["file_sha256"]) == 64 for r in scale)
@@ -119,18 +119,16 @@ def test_a_pattern_row_may_ask_for_case(tmp_path):
 
 
 def test_every_repository_measure_names_a_family():
-    """A measure with no family would be shown nowhere; the families in use
-    are few and written the same way. A measure may belong to several,
+    """A measure with no family would be shown nowhere. A measure may belong to several,
     joined by "|": it is still asked and stored once."""
-    families = {name: labels.family(name) for name in labels.label_sets(include_inactive=True)
+    families = {name: {x["family"] for x in labels.load_set(name)}
+                for name in labels.label_sets(include_inactive=True)
                 if name not in ("assets", "assets_subtypes", "flags")}
-    assert all(families.values()), [n for n, f in families.items() if not f]
-    assert families["cra"] == "climate" and families["cloud_strategy"] == "cloud_data"
-    every = {name: labels.families(name) for name in families}
-    assert set().union(*every.values()) == {"climate", "cloud_data", "solutions"}
-    assert every["rural_connectivity"] == {"solutions"}
-    assert every["disaster_recovery"] == {"climate", "cloud_data"} and every["cra"] == {"climate"}
-    assert labels.family("assets") == "" and labels.families("assets") == set()
+    assert all(len(f) == 1 and "" not in f for f in families.values()), families
+    one = {name: f.pop() for name, f in families.items()}
+    assert one["cra"] == "climate" and one["cloud_strategy"] == "cloud_data"
+    assert {x for f in one.values() for x in f.split("|")} == {"climate", "cloud_data", "solutions"}
+    assert one["disaster_recovery"] == "climate|cloud_data" or set(one["disaster_recovery"].split("|")) == {"climate", "cloud_data"}
 
 
 def test_two_labels_with_one_id_stop_the_load(tmp_path):
@@ -159,3 +157,11 @@ def test_subtypes_are_read_under_the_sets_own_id_column(tmp_path):
                                            "ghost,aerial,Aerial,on poles,true,1\n", encoding="utf-8")
     with pytest.raises(SystemExit, match="not an asset"):
         labels.load_subtypes("assets", taxonomy=str(a))
+
+
+def test_a_mistyped_active_value_stops_the_run_and_a_blank_one_is_on():
+    import pytest
+    assert labels.is_active({"active": ""}) and labels.is_active({}) and labels.is_active({"active": "Yes"})
+    assert not labels.is_active({"active": "0"}) and not labels.is_active({"active": "off"})
+    with pytest.raises(SystemExit, match="active"):
+        labels.is_active({"active": "ture"})

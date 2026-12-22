@@ -96,8 +96,12 @@ def write_matrix(args, rows, index, root, cols, stats, log, read_cached):
     return paths
 
 
+# The manifest's fields about the run that paid for the vectors; every other field describes the matrix on disk.
+PAID_BY_RUN = ("model_served", "tokens_reported", "usd_spent", "requests", "rate_limit_headers", "created_at", "host")
+
+
 def write_manifest(args, path, rows, unique, index, dropped, stats, price, pin, root, log):
-    """The provenance of the vectors: what was paid for and served."""
+    """The provenance of the vectors: what was paid for and served, and which matrix they are in."""
     manifest = {
         "model_requested": args.model,
         "model_served": stats["served_model"] or None,
@@ -117,14 +121,21 @@ def write_manifest(args, path, rows, unique, index, dropped, stats, price, pin, 
         "usd_spent": round(stats["cost"], 4),
         "requests": stats["requests"],
         "rate_limit_headers": stats["rate_limit"],
-        # Stamped once, with the run that paid: a run that embeds nothing keeps this file.
+        # Stamped once, with the run that paid: a run that embeds nothing keeps this stamp and its spend.
         "created_at": utc_stamp(),
         "host": socket.gethostname(),
     }
-    if stats["requests"] or not os.path.exists(path):
-        files.write_atomic(path, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-    else:
-        log(f"  {os.path.basename(path)} kept (nothing embedded this run)")
+    if not stats["requests"] and os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            kept = json.load(fh)
+        for k in PAID_BY_RUN:                       # what the run that paid did stays with it
+            if k in kept:
+                manifest[k] = kept[k]
+        if manifest == kept:
+            log(f"  {os.path.basename(path)} kept (nothing embedded this run)")
+            return
+        log(f"  {os.path.basename(path)} brought up to date with the matrix on disk (nothing embedded this run)")
+    files.write_atomic(path, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
 
 def report(args, rows, unique, index, dropped, empty, failures, stats, elapsed, have, price,

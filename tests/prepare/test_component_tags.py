@@ -4,6 +4,7 @@ import pytest
 
 from wbg_portfolio.prepare import components as K
 from wbg_portfolio.prepare import component_tags 
+from fixtures import heading_rows
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -52,7 +53,7 @@ def test_a_heading_with_no_colon_opens_its_component_and_names_it():
                  "heading", "II.B") == ("1", "")
     assert t.comp_name == "Extending rural connectivity"
     # 'Component 1 will support...' is a sentence, not a heading.
-    assert not component_tags.COMP_HEAD.match("Component 1 will support the extension")
+    assert not component_tags.comp_match("Component 1 will support the extension")
 
 
 def test_a_subcomponent_heading_opens_its_own_component_when_another_is_open():
@@ -82,13 +83,6 @@ def test_a_bare_decimal_heading_opens_nothing_without_its_component():
 
 # ---- lettered and roman components (invented text)
 
-def _rows(text, block="heading"):
-    rows, pos = [], 0
-    for line in text.splitlines(keepends=True):
-        rows.append({"char_start": pos, "char_end": pos + len(line.rstrip("\n")),
-                     "block": block, "page_from": 1})
-        pos += len(line)
-    return rows
 
 
 LETTERED = [
@@ -257,7 +251,7 @@ def test_numbered_plan_cells_read_as_before():
 def test_roman_components_are_numbers_and_sort_by_value():
     from wbg_portfolio.shared.join_keys import number_key, uses_roman
     text = "Component I: Rules\nComponent II: Masts\nComponent III: Management\n"
-    found = K.read_headings(_rows(text), text)
+    found = K.read_headings(heading_rows(text), text)
     assert [r["number"] for r in found] == ["I", "II", "III"]
     # A lone I is a letter in a lettered document and a numeral beside II.
     assert not uses_roman(["A", "B", "I"]) and uses_roman(["I", "II", "III"])
@@ -285,7 +279,7 @@ def test_a_contingent_emergency_response_component_heading_opens_its_component(h
     # a lettered component counts in a document whose lettered headings run A, B ... (rule: no lone letter)
     text = ("Component A: First\nComponent B: Second\nComponent C: Third\nComponent D: Fourth\n" if comp.isalpha() else "") \
         + heading + "\n"
-    assert [r["number"] for r in K.read_headings(_rows(text), text)][-1] == comp
+    assert [r["number"] for r in K.read_headings(heading_rows(text), text)][-1] == comp
 
 
 @pytest.mark.parametrize("heading", [
@@ -303,4 +297,4 @@ def test_a_lone_lettered_heading_in_a_numbered_document_is_no_component(heading)
     assert t.see("Component 1: Rules", "heading", "II.B") == ("1", "")
     assert t.see(heading, "heading", "II.B") == ("1", "")            # still under component 1
     text = "Component 1: Rules\n" + heading + "\nComponent 2: Masts\n"
-    assert [r["number"] for r in K.read_headings(_rows(text), text)] == ["1", "2"]
+    assert [r["number"] for r in K.read_headings(heading_rows(text), text)] == ["1", "2"]

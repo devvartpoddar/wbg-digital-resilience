@@ -3,6 +3,7 @@ package by the rule the published views hold (./wbg_portfolio summary)."""
 import datetime
 from collections import Counter, defaultdict
 
+from wbg_portfolio.publish import views
 from wbg_portfolio.shared import db
 from wbg_portfolio.shared.files import read_csv, read_csv_required
 from wbg_portfolio.shared.paths import data_root, where
@@ -14,6 +15,19 @@ def _in(sel, ids):
     return any(p in want for p in (ids or "").split("|"))
 
 
+def document_owners(data):
+    """{doc_id: [project ids]}: a document belongs to the projects its parts belong to
+    (document_parts.csv): its listing, or, for a combined appraisal document, the operations its data
+    sheets name. Required: without it every combined document would lose its other owners, silently.
+    The publish of the documents table reads it here too."""
+    owners = defaultdict(list)
+    for r in read_csv_required(where(data, "appraisal", "document_parts.csv"), "the document parts table"):
+        for p in (r.get("project_ids") or "").split("|"):
+            if p and p not in owners[r["doc_id"]]:
+                owners[r["doc_id"]].append(p)
+    return owners
+
+
 def cleaned_tables(sel=None, data=None, text=False):
     """The cleaned tables, cut to the selection, as lists of rows (dicts).
 
@@ -22,15 +36,7 @@ def cleaned_tables(sel=None, data=None, text=False):
     tables themselves store offsets, not text)."""
     data = data or data_root()
     sel = sel if sel is not None else select()
-    # A document belongs to the projects its parts belong to
-    # (document_parts.csv): its listing, or, for a combined appraisal
-    # document, the operations its data sheets name.
-    owners = defaultdict(list)
-    # Required: without it every combined document would lose its other owners, silently.
-    for r in read_csv_required(where(data, "appraisal", "document_parts.csv"), "the document parts table"):
-        for p in r["project_ids"].split("|"):
-            if p not in owners[r["doc_id"]]:
-                owners[r["doc_id"]].append(p)
+    owners = document_owners(data)
     docs = [dict(r, listed_project_ids=r["project_ids"],
                  project_ids="|".join(sorted(owners[r["doc_id"]])) if owners.get(r["doc_id"])
                  else r["project_ids"])
@@ -63,10 +69,23 @@ def cleaned_tables(sel=None, data=None, text=False):
 
 
 def _amount(v):
+    """An amount as a number; a blank or unparseable one is counted as 0 in a sum (assumption A4:
+    the summary prints how many were blank beside each total)."""
     try:
         return float(v)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _blank(rows, key):
+    """How many rows have no amount under key (they add 0 to the sum beside it)."""
+    count = 0
+    for r in rows:
+        try:
+            float(r[key])
+        except (TypeError, ValueError):
+            count += 1
+    return count
 
 
 def _latest(rows, date_col, id_col):
@@ -122,7 +141,7 @@ def summary(sel=None, data=None, today=None, t=None, conn=None):
     cost; the latest procurement plan; packages by the plan's own status; the
     packages Coming up (the app's stage: Overdue, Planned or Tendered, by the
     published rule, package_stages) with their estimated value, how many of
-    them are Overdue, how many are still ahead (Planned or Tendered with a next
+    them are Overdue, how many have no estimate (counted as 0 in the total), how many are still ahead (Planned or Tendered with a next
     date) and the soonest next date; notices, and those still open
     (deadline today or later); signed contracts and their value. Dates are
     ISO; amounts are US dollars as the plans and the awards interface give
@@ -149,7 +168,7 @@ def summary(sel=None, data=None, today=None, t=None, conn=None):
         comps = _latest_components(g["components"])
         pk = g["packages"]
         statuses = Counter(r["status"] for r in pk)
-        up = [r for r in pk if stage[r["package_id"]][1] == "Coming up"]
+        up = [r for r in pk if stage[r["package_id"]][1] == views.COMING_UP]
         ahead = [stage[r["package_id"]] for r in pk if stage[r["package_id"]][2]]
         open_n = [n for n in g["notices"] if n["deadline_date"] and n["deadline_date"] >= today]
         rows.append({
@@ -169,9 +188,10 @@ def summary(sel=None, data=None, today=None, t=None, conn=None):
             "packages_by_status": "; ".join(f"{k} {v}" for k, v in statuses.most_common()),
             "coming_up_packages": len(up),
             "coming_up_estimated_usd": f"{sum(_amount(r['estimated_amount']) for r in up):.2f}",
+            "coming_up_without_estimate": _blank(up, "estimated_amount"),
             # Coming up, but due on a date already past with nothing linked: the plan has
             # not been updated, or the package is late. Either is worth a question.
-            "overdue_packages": sum(1 for r in up if stage[r["package_id"]][0] == "Overdue"),
+            "overdue_packages": sum(1 for r in up if stage[r["package_id"]][0] == views.STATUSES["overdue"][0]),
             "still_ahead_packages": len(ahead),
             "next_date": min((s[3] for s in ahead), default=""),
             "notices": len(g["notices"]),
@@ -179,6 +199,7 @@ def summary(sel=None, data=None, today=None, t=None, conn=None):
             "latest_notice_date": max((n["publication_date"] for n in g["notices"]), default=""),
             "contracts_signed": len(g["awards"]),
             "contracts_value_usd": f"{sum(_amount(a['total_amount']) for a in g['awards']):.2f}",
+            "contracts_without_value": _blank(g["awards"], "total_amount"),
             "latest_contract_date": max((a["signed_date"] for a in g["awards"]), default=""),
         })
     return rows

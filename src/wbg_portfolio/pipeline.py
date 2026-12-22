@@ -15,7 +15,8 @@ from wbg_portfolio import stages
 from wbg_portfolio.run import Run, walk
 
 # named_only: left out unless --to or --only names it (or --from, when nothing is after it).
-# estimates: a dry run prices it; fetch and prepare call no model, so there is nothing to price.
+# estimates: a dry run prices it; fetch, prepare and defects call no model, so there is nothing to
+# price, and a dry run writes nothing.
 Stage = namedtuple("Stage", "name run paid named_only estimates", defaults=(False, True))
 STAGES = (
     Stage("fetch",    stages.fetch,    paid=False, estimates=False),
@@ -26,7 +27,7 @@ STAGES = (
     Stage("measure",  stages.measure,  paid=True),
     Stage("link",     stages.link,     paid=True),
     Stage("publish",  stages.publish,  paid=False),
-    Stage("defects",  stages.defects,  paid=False, named_only=True),
+    Stage("defects",  stages.defects,  paid=False, named_only=True, estimates=False),
 )
 NAMES = tuple(s.name for s in STAGES)
 NOT_ESTIMATED = tuple(s.name for s in STAGES if not s.estimates)

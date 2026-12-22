@@ -1,6 +1,8 @@
 """The project record fetch (src/wbg_portfolio/fetch/projects.py); the HTTP call is faked."""
 import json
 
+import pytest
+
 from wbg_portfolio.fetch import projects
 
 
@@ -56,3 +58,21 @@ def test_the_record_request_is_made_for_the_fields_asked_only(monkeypatch):
     monkeypatch.setattr(projects, "get", lambda url, timeout: asked.append(url) or R())
     rec = projects._record(projects.PROJECTS, "P1")
     assert "team" not in rec and rec["project_name"] == "A" and "fl=" in asked[0]
+
+
+def _answer(monkeypatch, body):
+    class R:
+        def json(self):
+            return body
+    monkeypatch.setattr(projects, "get", lambda url, timeout: R())
+
+
+def test_a_reply_without_a_projects_entry_is_an_error_not_an_empty_record(monkeypatch):
+    _answer(monkeypatch, {"error": "busy"})
+    with pytest.raises(RuntimeError, match="without a 'projects' entry"):
+        projects._record(projects.PROJECTS, "P1")
+
+
+def test_a_reply_with_an_empty_projects_entry_is_no_record(monkeypatch):
+    _answer(monkeypatch, {"projects": {}})
+    assert projects._record(projects.PROJECTS, "P1") == {}

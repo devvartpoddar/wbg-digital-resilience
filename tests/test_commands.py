@@ -36,3 +36,18 @@ def test_sensitivity_and_release_run_their_own_file_of_the_pipeline(monkeypatch)
     commands.record_release("d")
     commands.sensitivity("d", 7)
     assert ran == [("publish/release.py", (), "d"), ("prepare/sensitivity.py", ("--docs", "7"), "d")]
+
+
+def test_publish_on_a_connection_it_is_given_publishes_on_it_and_opens_none(monkeypatch):
+    from wbg_portfolio.publish import decision_tables
+    got = []
+    monkeypatch.setattr(decision_tables, "publish", lambda conn, data, corpus=None: got.append((conn, data, corpus)))
+    commands.publish("d", conn="c", corpus="k")
+    assert got == [("c", "d", "k")]
+
+
+def test_the_defects_command_shows_only_the_last_two_lines_of_the_report(monkeypatch):
+    ran = []
+    monkeypatch.setattr(stage_processes, "run_file", lambda script, *a, data, tail: ran.append((script, tail)))
+    commands.count_defects("d")
+    assert ran == [("prepare/defects.py", 2)]

@@ -204,16 +204,27 @@ def assets(q):
         ORDER BY label_name"""), None))
 
 
+def _number_order(number):
+    """A component number as a sort key that reads digits as numbers ("2" before "10", "1.2" before "1.10");
+    a project with no number sorts last."""
+    if not isinstance(number, str):
+        return ((2, 0, ""),)
+    return tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.findall(r"\d+|\D+", number))
+
+
 def project(q, project_id):
     """What the project view shows beside its commitments: the header (one row), its components with
     cost and the documents read."""
     p = {"pid": project_id}
+    components = numbers(q(sql("""
+        SELECT component_level, component_number, component_name, cost_usd_millions, cost_covers
+        FROM wbg.project_components WHERE project_id = %(pid)s"""), p))
+    components = components.sort_values(["component_number", "component_name"], kind="stable",
+                                        key=lambda col: col.map(_number_order) if col.name == "component_number"
+                                        else col.fillna("")).reset_index(drop=True)
     return {
         "header": numbers(q(sql("SELECT * FROM wbg.project_header WHERE project_id = %(pid)s"), p)),
-        "components": numbers(q(sql("""
-            SELECT component_level, component_number, component_name, cost_usd_millions, cost_covers
-            FROM wbg.project_components WHERE project_id = %(pid)s
-            ORDER BY component_number, component_name"""), p)),
+        "components": components,
         "documents": q(sql("""
             SELECT document_id, document_kind, document_date, title, pdf_url
             FROM wbg.project_documents WHERE project_id = %(pid)s ORDER BY document_date, document_id"""), p),
@@ -568,7 +579,7 @@ def _packages(q, family, filters, cohort=None):
     # serves one that meets them all (the commitments' own reading, built only when asked for). An
     # instrument alone needs no reading: lk and ac already keep only the links and commitments of that
     # instrument, so a package serves one exactly when ac holds one (building every commitment's
-    # profile for that made the Overview's instrument filter take 9 to 11 s on 2026-12-02).
+    # profile for that made the Overview's instrument filter very slow).
     by_commitment = any(p[k] for k in ("type", "asset_type"))
     serves = _SERVES if by_commitment else ("          AND ac.package_id IS NOT NULL\n" if p["instrument"] else "")
     df = numbers(q(sql("WITH" + (COMMITMENT_CTES + ",\n" if by_commitment else "") + """
@@ -711,7 +722,7 @@ def packages_detail(q, family=None, *, cohort=None, **filters):
     commitment_labels (joined with "; ", in the same order), measure_ids, measure_names (the
     measures its strong links name, "; " joined), asset_id, asset_name (an asset the package has,
     best first), asset_ids, asset_names ("; " joined, every asset it has), asset_type_ids (their
-    types), shared_asset_ids (assets it shares with a linked sentence), stage (as packages()).
+    types), shared_asset_ids (assets it shares with a linked sentence), stage (the stage() of its status).
 
     family: only packages linked to a measure of that family. Filters (a value or a list):
     project, country (name or ISO code), region, measure (id; any link), asset (id; the package's

@@ -17,10 +17,10 @@ LANGUAGE sql STABLE AS $$
     FROM wbg.commitment_units u WHERE u.commitment_id = similar_projects.commitment_id
     ORDER BY u.unit_id, u.posterior_probability DESC
   ),
-  top3 AS (SELECT unit_id FROM seeds ORDER BY posterior_probability DESC, unit_id LIMIT {{panel:similar.seed_units}}),
+  seed_units AS (SELECT unit_id FROM seeds ORDER BY posterior_probability DESC, unit_id LIMIT {{panel:similar.seed_units}}),
   near AS (
     SELECT s.unit_id AS near_unit, s.distance, unnest(s.project_ids) AS project_id
-    FROM top3 t CROSS JOIN LATERAL wbg.similar_units(t.unit_id, {{panel:similar.nearest_units}}) s
+    FROM seed_units t CROSS JOIN LATERAL wbg.similar_units(t.unit_id, {{panel:similar.nearest_units}}) s
   )
   SELECT n.project_id, i.project_name, i.country_name,
          1 - min(n.distance) AS closeness, count(DISTINCT n.near_unit) AS close_sentences,

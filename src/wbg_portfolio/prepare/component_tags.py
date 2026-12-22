@@ -46,14 +46,6 @@ def comp_match(text):
     return real_number(_COMP_NUM_HEAD.match(text)) or real_number(_COMP_LET_HEAD.match(text))
 
 
-class _Head:
-    """COMP_HEAD.match, for what reads the heading pattern directly."""
-    match = staticmethod(lambda text: comp_match(text))
-
-
-COMP_HEAD = _Head
-
-
 def sub_word_match(text):
     """'Sub-component 2.1: ...', 'Subcomponent A.2', 'Component B.1: ...'."""
     return real_number(SUB_WORD_HEAD.match(text)) or real_number(SUB_COMP_HEAD.match(text))

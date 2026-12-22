@@ -158,7 +158,6 @@ def clean_packages(rows, counters, vocab=None, names=None, comps=None):
             "actual_amount": r.get("actual_amount") or "",
             "plan_version": r["plan_version"],
             "fetched_at": r["fetched_at"],
-            "_plan_disclosure_date": r.get("plan_disclosure_date") or "",
             "plan_disclosure_date": r.get("plan_disclosure_date") or "",
         })
     return out
@@ -205,16 +204,19 @@ def dedupe_packages(rows, counters):
     # date.
     latest_date = {}
     for r in rows:
-        d = r["_plan_disclosure_date"]
+        d = r["plan_disclosure_date"]
         if d > latest_date.get(r["project_id"], ""):
             latest_date[r["project_id"]] = d
+    for pid in {r["project_id"] for r in rows} - latest_date.keys():
+        sys.exit(f"packages: project {pid} has plan versions but none has a disclosure date, "
+                 "so its latest plan cannot be told; fix the plan rows in fetch (plan_disclosure_date).")
     kept, superseded = [], []
     for key, versions in groups.items():
-        versions.sort(key=lambda x: (x["_plan_disclosure_date"], x["plan_version"]))
+        versions.sort(key=lambda x: (x["plan_disclosure_date"], x["plan_version"]))
         newest = dict(versions[-1])
         newest_version = newest.get("plan_version", "")
         newest["in_latest_plan"] = str(
-            newest["_plan_disclosure_date"] == latest_date[newest["project_id"]]).lower()
+            newest["plan_disclosure_date"] == latest_date[newest["project_id"]]).lower()
         kept.append(newest)
 
         for old in versions[:-1]:
@@ -229,8 +231,6 @@ def dedupe_packages(rows, counters):
         if len(versions) > 1:
             counters["packages_seen_in_more_than_one_version"] += 1
             counters["package_versions_superseded"] += len(versions) - 1
-    for r in kept:
-        r["_disclosed"] = r.pop("_plan_disclosure_date", None) or ""
     kept.sort(key=lambda r: (r["project_id"], r["package_id"], r["plan_version"]))
     superseded.sort(key=lambda r: (r["project_id"], r["package_id"], r["plan_version"]))
     counters["packages_out"] = len(kept)

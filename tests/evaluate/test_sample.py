@@ -28,7 +28,7 @@ def _publish(pg, data):
     from wbg_portfolio.shared import db
     from wbg_portfolio.shared import labels
     from wbg_portfolio.publish import postgres
-    from wbg_portfolio.publish import tables
+    from wbg_portfolio.publish import decision_tables
     lab = labels.LABEL_DIRS[0]
     with open(os.path.join(lab, "assets_patterns.csv"), "w", encoding="utf-8") as fh:
         fh.write("asset_id,pattern_id,pattern,flags,active\nfiber,backbone_01,\\broads?\\b,IGNORECASE,true\n")
@@ -59,12 +59,12 @@ def _publish(pg, data):
                     "commitment_key": "asset_type", "asset_id": "towers", "subtype_id": "mast", "sentences": 1}]
     members = [{"commitment_id": "c1", "project_id": "P1", "label_set": "cra", "unit_id": uids[0]}]
     with pg.transaction():
-        tables.prepare(pg)
-        postgres.load_rows(pg, "measure_findings", tables.FINDING_COLS, mf, "t")
-        postgres.load_rows(pg, "unit_assets", tables.UNIT_ASSET_COLS, ua, "t")
-        postgres.load_rows(pg, "commitment_package_links", tables.STRENGTH_COLS, links, "t")
-        postgres.load_rows(pg, "commitments", tables.COMMITMENT_COLS, commitments, "t")
-        postgres.load_rows(pg, "commitment_members", tables.MEMBER_COLS, members, "t")
+        decision_tables.prepare(pg)
+        postgres.load_rows(pg, "measure_findings", decision_tables.FINDING_COLS, mf, "t")
+        postgres.load_rows(pg, "unit_assets", decision_tables.UNIT_ASSET_COLS, ua, "t")
+        postgres.load_rows(pg, "commitment_package_links", decision_tables.STRENGTH_COLS, links, "t")
+        postgres.load_rows(pg, "commitments", decision_tables.COMMITMENT_COLS, commitments, "t")
+        postgres.load_rows(pg, "commitment_members", decision_tables.MEMBER_COLS, members, "t")
         for kind, lset, lid, item, score, answer in (
                 ("package_measure", "cra", "cra", "P1-2", 0.8, {}),
                 ("package_asset_subtype", "assets", "towers", "P1-1", 1, {"labels": ["mast"]}),
@@ -110,8 +110,10 @@ def test_sample_grade_and_tune_end_to_end(pg, corpus, fake_chat, monkeypatch, ca
     assert fake_chat.calls == []
     monkeypatch.setattr(G, "measured_price", lambda conn, mdl: None)
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "0.0001")
+    said = []
     with pytest.raises(SystemExit):                       # an unmeasured grader: the pilot's upper bound passes it
-        G.grade(pg, data, 1, api_key="k", log=lambda *_: None)
+        G.grade(pg, data, 1, api_key="k", log=said.append)
+    assert any("no measured price yet" in line and "chat model's prices" in line for line in said)
     assert fake_chat.calls == []
     monkeypatch.setenv("WBG_SPEND_CAP_USD", "5")
     assert G.grade(pg, data, 1, api_key="k", log=lambda *_: None)
@@ -181,3 +183,15 @@ def test_a_sentence_not_in_its_paragraph_is_shown_alone_marked():
     long_p = "Filler words here. " * 400 + "The sentence. " + "More filler. " * 400
     cut = sample.mark(long_p, "The sentence.")
     assert ">>> The sentence. <<<" in cut and len(cut) <= sample.PARAGRAPH_CHARS + 20
+
+
+def test_a_part_drawn_sample_is_never_graded_or_tuned(tmp_path):
+    data = str(tmp_path)
+    folder = sample.folder(data, 5)
+    os.makedirs(folder)
+    open(sample.path_of(data, 5, "measure"), "w").write("")          # the draw was killed after one kind
+    with pytest.raises(SystemExit, match="not whole"):
+        G.items(data, 5)
+    with pytest.raises(SystemExit, match="sample.json"):
+        G.answers(None, data, 5)
+

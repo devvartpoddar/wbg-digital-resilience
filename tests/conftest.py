@@ -45,7 +45,7 @@ _panel.PATH = _test_panel()
 # After the panel is pinned: these import the package, which reads settings as it loads.
 from wbg_portfolio.shared import db              # noqa: E402
 import invented_corpus                           # noqa: E402
-from fixtures import FAKES, publish_demo, wide_corpus   # noqa: E402
+from fixtures import FAKES, publish_demo, wide_corpus, write_table   # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -113,6 +113,88 @@ def demo(pg):
     with the real views; for another size, call fixtures.publish_demo."""
     publish_demo(pg)
     return pg
+
+
+# ------------------------------------------------------------ an invented store
+
+COHORT = [
+    {"project_id": "P000001", "country_code": "AA", "region": "Western and Central Africa",
+     "approval_fy": "2024", "practice": "", "included": "true", "exclusion_reason": "",
+     "cohort_version": "x"},
+    {"project_id": "P000002", "country_code": "BB", "region": "South Asia",
+     "approval_fy": "2022", "practice": "", "included": "true", "exclusion_reason": "",
+     "cohort_version": "x"},
+    {"project_id": "P000003", "country_code": "", "region": "", "approval_fy": "",
+     "practice": "", "included": "true", "exclusion_reason": "", "cohort_version": "x"},
+    {"project_id": "P000004", "country_code": "AA", "region": "Western and Central Africa",
+     "approval_fy": "2024", "practice": "", "included": "false",
+     "exclusion_reason": "no_documents_disclosed", "cohort_version": "x"},
+]
+
+
+@pytest.fixture
+def cohort(tmp_path):
+    path = str(tmp_path / "cohort.csv")
+    write_table(path, COHORT)
+    return path
+
+
+@pytest.fixture
+def store(tmp_path, cohort):
+    data = str(tmp_path / "data")
+    write_table(os.path.join(data, "raw", "documents.csv"), [
+        {"doc_id": "D1", "project_ids": "P000001", "doc_kind": "pad",
+         "disclosure_date": "2023-01-01"},
+        {"doc_id": "D2", "project_ids": "P000001|P000002", "doc_kind": "restructuring",
+         "disclosure_date": "2025-01-01"}])
+    write_table(os.path.join(data, "appraisal", "components.csv"), [
+        {"project_ids": "P000001", "doc_id": "D1", "doc_kind": "pad",
+         "disclosure_date": "2023-01-01", "source": "datasheet", "level": "component",
+         "number": "1", "name": "Rural radio masts", "cost_usd_m": "10.00", "action": "",
+         "page": "5"},
+        {"project_ids": "P000001", "doc_id": "D2", "doc_kind": "restructuring",
+         "disclosure_date": "2025-01-01", "source": "restructuring", "level": "component",
+         "number": "1", "name": "Rural radio masts", "cost_usd_m": "12.00", "action": "",
+         "page": "3"}])
+    pk = {"package_id": "", "project_id": "P000001", "borrower_ref": "", "status": "",
+          "planned_date": "", "estimated_amount": "", "plan_disclosure_date": "2026-01-01",
+          "description_clean": "x", "category": "goods", "method": "RFB"}
+    write_table(os.path.join(data, "procurement", "packages.csv"), [
+        dict(pk, package_id="a", status="Pending Implementation", planned_date="2030-01-01",
+             estimated_amount="100.00"),
+        dict(pk, package_id="b", status="Pending", planned_date="2020-01-01",
+             estimated_amount="50.00"),
+        dict(pk, package_id="c", status="Signed", planned_date="2021-01-01")])
+    os.makedirs(os.path.join(data, "raw", "projects"))
+    with open(os.path.join(data, "raw", "projects", "P000001.json"), "w") as fh:
+        fh.write("{}\n")
+    write_table(os.path.join(data, "projects", "projects.csv"), [
+        {"project_id": "P000001", "project_name": "Radio masts", "status": "Active",
+         "closing_date": "2028-06-30", "practice": "Digital Development",
+         "practice_code": "DDT", "managing_unit": "Digital Dev - West (IDD02)",
+         "unit_code": "IDD02", "region": "", "country_code": "", "approval_fy": ""},
+        {"project_id": "P000003", "project_name": "Roads", "status": "Active",
+         "closing_date": "", "practice": "Transport", "practice_code": "TRA",
+         "managing_unit": "", "unit_code": "", "region": "South Asia",
+         "country_code": "CC", "approval_fy": "2023"}])
+    write_table(os.path.join(data, "procurement", "packages_raw.csv"), [
+        {"package_version_id": "R1:00000", "project_id": "P000001"}])
+    write_table(os.path.join(data, "procurement", "notices.csv"), [
+        {"notice_id": "N1", "project_id": "P000001", "publication_date": "2026-01-01",
+         "deadline_date": "2030-02-01", "notice_type": "x", "borrower_ref": "",
+         "description_clean": "x", "category": "goods", "method": "RFB",
+         "package_id": "a", "package_link": "reference"}])
+    write_table(os.path.join(data, "procurement", "awards.csv"), [
+        {"contract_id": "C1", "project_id": "P000001", "signed_date": "2025-06-01",
+         "total_amount": "75.50"}])
+    return data
+
+
+@pytest.fixture
+def no_skips_left(monkeypatch):
+    """The long steps' list of skipped items starts empty (the test files that read it ask for it)."""
+    from wbg_portfolio.shared import long_steps
+    monkeypatch.setattr(long_steps, "SKIPPED", [])
 
 
 # ------------------------------------------------------------ an invented corpus

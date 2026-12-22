@@ -1,18 +1,19 @@
 """The person-graded sheets' check (`check evaluate`): it fits the layers and gates and reports precision and
-recall (docs/method/decisions.md, "Grading and evaluation").
+recall (docs/method/decisions.md, "Grading and evaluation"). It is the sheets' check, not a fit (the fits are layer_fit.fit and
+skip_gate.fit); the file keeps its name because check.py and the tests import it so (docs/method/evaluation.md).
 
   fit_and_report(conn, data, corpus)   -> fits, measure_quality, data/reports/evaluate.md
 
 Design weights (one over the item's chance of being drawn) weight every
 precision and recall reported; the fits use them raised to
 posterior.fit_weight_power (0 = unweighted)."""
-import math, os
+import math
 
 from wbg_portfolio.decide import asset_map, fits, kept, scores
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.decide.corpus import Corpus
 from wbg_portfolio.evaluate import draws, layer_fit, skip_gate, weighted_scores
-from wbg_portfolio.shared import control_panel, db, labels
+from wbg_portfolio.shared import control_panel, db, files, labels
 from wbg_portfolio.shared.paths import where
 from wbg_portfolio.shared.dates import utc_stamp
 
@@ -45,6 +46,12 @@ def grades_of(conn, kind, label_set=None):
     return db.rows(conn, sql, params)
 
 
+def units_by_sha(corpus):
+    """{text checksum: unit}: a grade finds its sentence by checksum; sentence text is taken as unique, so two
+    units with the same text map to the last in corpus order (docs/method/evaluation.md, "Assumptions")."""
+    return {draws.sha(t): u for u, t in corpus.texts.items()}
+
+
 def yes_of(kind, grade):
     return grade in ("yes",) if kind in FIT_KINDS else draws.counts_as_right(grade)
 
@@ -53,7 +60,7 @@ def blocks(conn, corpus, kind, names):
     """{label (set, id): (rows [(item, y, w, projects)], scores {item: raw},
     vectors {item: vec}, question_sha, design {item})} of a kind: every graded
     item that has a score now, matched by the text's checksum."""
-    by_sha = {draws.sha(t): u for u, t in corpus.texts.items()}
+    by_sha = units_by_sha(corpus)
     out = {}
     if kind in ("measure", "asset"):
         for name in names:
@@ -189,7 +196,7 @@ def gate_lines(conn, corpus, kind, names, bl):
     written for the next run."""
     from wbg_portfolio.decide import funnel
     out = ["", "Skip rule:"]
-    by_sha = {draws.sha(t): u for u, t in corpus.texts.items()}
+    by_sha = units_by_sha(corpus)
     for name in names:
         run, cos = funnel.best_cosines(name, corpus.data, corpus)
         pats = labels.load_patterns(name)
@@ -260,13 +267,17 @@ def grid_lines(train, s, log):
     return lines
 
 
+def band_on(rows, units, label_id):
+    """1.0 for each of rows [(unit, y, w, projects)] the published band rule commits for the label
+    (kept.measure_units), else 0.0."""
+    return [1.0 if (u := units.get(r[0])) and u["committed"] and u["label_id"] == label_id else 0.0 for r in rows]
+
+
 def band_pr(rows, units, label_id):
-    """(precision, recall) of the pairs the published band rule commits (kept.measure_units) for a label,
-    against the grades of rows [(unit, y, w, projects)], design-weighted; None where undefined. The figure
-    measure_quality stores for the evaluation and training sheets, so it is the published rule's, not a raw
-    score's at a floor."""
-    on = [1.0 if (u := units.get(r[0])) and u["committed"] and u["label_id"] == label_id else 0.0 for r in rows]
-    p, r, _ = weighted_scores.weighted_pr(on, [x[1] for x in rows], [x[2] for x in rows], 1.0)
+    """(precision, recall) of the pairs the published band rule commits for a label, against the grades of
+    rows, design-weighted; None where undefined. The figure measure_quality stores for the evaluation and
+    training sheets, so it is the published rule's, not a raw score's at a floor."""
+    p, r, _ = weighted_scores.weighted_pr(band_on(rows, units, label_id), [x[1] for x in rows], [x[2] for x in rows], 1.0)
     return p, r
 
 
@@ -280,13 +291,13 @@ def fit_and_report(conn, data, corpus=None, names=None, log=print, grid=False):
              "(one over its chance of being drawn); intervals are 95 per cent Wilson on Kish's effective "
              "sample size. Training rows fit the layers and gates; evaluation rows never do. Figures on "
              "training rows are upper estimates: quote an evaluation draw's.", ""]
-    quality, measures_failed, committed = [], False, {}
+    quality, failed, committed = [], [], {}
     for kind, ns in (("measure", names), ("asset", [Q.ASSETS]), ("type", names), ("package_asset", names)):
         try:
             got, bl = fit_kind(conn, corpus, kind, ns, log, grid=grid and kind == "measure")
         except SystemExit as exc:
             got, bl = [f"## {kind}", "", f"- {exc}", ""], {}
-            measures_failed = measures_failed or kind == "measure"
+            failed.append(kind)
         lines += got
         if kind == "measure":
             for (lset, lid), (rows, score, vecs, qsha, design) in sorted(bl.items()):
@@ -297,21 +308,23 @@ def fit_and_report(conn, data, corpus=None, names=None, log=print, grid=False):
                     if lset not in committed:
                         committed[lset] = kept.measure_units(conn, corpus, lset)
                     p, r = band_pr(rs, committed[lset], lid)
+                    n_kept = int(sum(band_on(rs, committed[lset], lid)))     # the pairs the precision rests on, as the holdout sheet counts
                     quality.append({"label_set": lset, "version": "", "question_sha256": qsha,
-                                    "sheet": "evaluation" if des == "eval" else "training", "graded_units": len(rs),
+                                    "sheet": "evaluation" if des == "eval" else "training", "graded_units": n_kept,
                                     "precision": p, "recall": r, "evaluated_at": utc_stamp(),
                                     "report_path": "data/reports/evaluate.md", "scope": "measure"})
-    from wbg_portfolio.publish import tables
-    if measures_failed:
+    from wbg_portfolio.publish import decision_tables
+    if "measure" in failed:
         # Replacing with nothing would delete the published figures: keep them, and say so.
         log("evaluate: the measure evaluation failed (see the report); measure_quality is left as it was")
     else:
         with conn.transaction():
-            tables.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
+            decision_tables.replace_quality(conn, quality, {"evaluation", "training"}, "evaluate")
         conn.commit()
     out = where(data, "reports", "evaluate.md")
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(out, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
+    files.write_atomic(out, "\n".join(lines) + "\n")
     log(f"check: report -> {out}")
+    if failed:        # the report keeps each failure's line; the run still ends non-zero
+        raise SystemExit(f"check evaluate: the {', '.join(failed)} evaluation failed (see {out}); "
+                         f"the rest of the report is written")
     return out

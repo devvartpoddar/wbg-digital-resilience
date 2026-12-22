@@ -10,7 +10,7 @@ from wbg_portfolio.decide import scores
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import links
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import corpus_tables
 from wbg_portfolio.publish import postgres
@@ -375,7 +375,7 @@ def test_loosening_band_context_counts_the_newly_committed_sentences_with_no_mod
     assert kept.committed_digital_units(pg, c, ["cra"]) == [u0]
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed AND is_digital")[0] == 1
     assert second_look.digital(pg, corpus, c, ["cra"], api_key="k", **QUIET) == 1                      # all from the store
     assert (len(fake_model), len(fake_chat.calls)) == (n_model, n_chat)
@@ -412,7 +412,7 @@ def test_publish_carries_the_new_columns_and_keeps_the_not_digital_out_of_the_co
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
     logged = []
-    tables.publish(pg, corpus, corpus=c, log=logged.append)
+    decision_tables.publish(pg, corpus, corpus=c, log=logged.append)
     rows = {r[0]: r for r in db.rows(
         pg, f"SELECT unit_id, is_committed, score_first, score_context, second_grade, is_digital, "
             f"digital_p, instrument, passes_measure_rule FROM {db.SCHEMA}.measure_findings")}
@@ -435,10 +435,10 @@ def test_a_published_schema_that_still_has_the_old_column_publishes_again(pg, co
     look(pg, corpus, c, "cra")
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     pg.execute(f"ALTER TABLE {db.SCHEMA}.measure_findings ADD COLUMN decided_by text")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     cols = {n for (n,) in db.rows(pg, f"SELECT column_name FROM information_schema.columns "
                                       f"WHERE table_schema = '{db.SCHEMA}' AND table_name = 'measure_findings'")}
     assert "decided_by" not in cols and "score_context" in cols
@@ -448,7 +448,7 @@ def test_a_published_schema_that_still_has_the_old_column_publishes_again(pg, co
 def test_publish_says_how_many_pairs_wait_for_a_second_look(pg, corpus, fake_model):
     c = first_pass(pg, corpus, 0.6)
     logged = []
-    tables.publish(pg, corpus, corpus=c, log=logged.append, with_views=False)
+    decision_tables.publish(pg, corpus, corpus=c, log=logged.append, with_views=False)
     assert any("waiting for a second look" in line for line in logged)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed")[0] == 0
 

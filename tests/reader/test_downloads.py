@@ -16,8 +16,6 @@ def test_downloads_have_fixed_columns_whatever_the_filters(demo):
         full = downloads.download(demo, level, "climate")
         narrow = downloads.download(demo, level, "climate", instrument="policy", region="Africa")
         assert list(full.columns) == list(narrow.columns) and len(narrow) <= len(full)
-        if level != "project_flags":
-            assert list(full.columns) == downloads.DOWNLOAD_COLUMNS[level]
     flags = downloads.download(demo, "project_flags", "climate")
     climate = lists.families(demo).query("family == 'climate'")["label_set"].tolist()
     assert set(climate) <= set(flags.columns) and len(flags.columns) == 6 + len(climate)

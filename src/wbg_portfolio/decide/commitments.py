@@ -91,7 +91,7 @@ def commitment_rows(findings, assets_of, link_rows, names_of):
     best = defaultdict(dict)                                   # (project, measure, unit) -> {package: rank}
     for r in link_rows:
         d = best[(r["project_id"], r["label_set"], r["unit_id"])]
-        d[r["package_id"]] = min(d.get(r["package_id"], 9), r["level_rank"])
+        d[r["package_id"]] = min(d.get(r["package_id"], 9), r["level_rank"])   # 9: worse than any rank (at most five levels)
     groups, members = {}, []
     for f in findings:
         if f["committed"] != "true":

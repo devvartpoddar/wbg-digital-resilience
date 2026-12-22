@@ -31,7 +31,7 @@ The job is split by what each file holds: `description_text.py` (one description
 2. **Other cells cut out.** A loan number ("IDA / 12345") between wrapped lines is removed when the text after it opens in lower case; otherwise it and everything after it are cut. Then the review type, method, market approach and "Single Stage" tail is cut. A review type ("Post", "Prior") is cut only when a method or market approach follows (alone it may be a word of the description, "Mbeya Post"); a market approach or "Single Stage" is never prose and is cut wherever it ends the text.
 3. **Words repaired** (`src/wbg_portfolio/prepare/spacing.py`, 3.3).
 4. **Markers read.** A borrower reference opening the description is removed (it has its own column). "Lot 2", "Lots 1-3", "Lote 3", "Phase II", "Tranche 2" go to `lot_or_phase`, taken out of the text only where they open or close it. "(Rebid)", "Re-tender", "Relance" set `is_rebid` and are removed.
-5. **Stitched records.** If another package's borrower reference appears inside the description (a missed record boundary), the text from it onwards is cut.
+5. **Stitched records.** If another package's borrower reference appears inside the description (a missed record boundary), the text from it onwards is cut, but only when at least three words remain before it; otherwise the whole description is kept.
 6. **Component name at the end.** A component name spilled from the plan's component column onto the end is cut off and used as the package's component.
 
 **For each package version:**
@@ -89,6 +89,11 @@ Measured results of the plan-PDF trial, plan by plan: `history.md`, "Plan PDF tr
 What the code assumes today, and where.
 
 - **Thousands separator.** In a plan PDF cell (`prepare/plan_pdf.parse_amount`), a dot followed by exactly three digits is a thousands mark ("1.500" is 1,500; "12.500" is 12,500; "1.500.000" is 1,500,000), never a decimal point. "1.5" and "12.50" keep a decimal point; "1,500.00" is 1,500. A number such as "0.500" is a decimal.
+- **Comma in a plan PDF amount.** A comma in a plan PDF amount is always a thousands mark ("1,500.00" is 1,500). A decimal comma ("12,50", "1 500,00") would be read 100 times too large; whether the real plan PDFs print any is not checked, and a fix would change filled amounts, so it waits for the owner.
+- **Currency.** Every package, notice and award amount is taken as US dollars: a blank currency is read as "USD" (`packages.py`) and the fetch stage writes "USD" for every row. Section 3.4 says US$ for the PDF only.
+- **Plan versions compare as text.** "The larger document id" is `plan_version` compared as a string, and disclosure dates are ISO dates, so text order is date order (3.1 step 9). A project whose plan versions all have a blank disclosure date stops the clean stage with a message naming it.
+- **Inputs of the clean stage.** `data/appraisal/components.csv` and `data/appraisal/text/` must exist (the `clean` stage makes them); without either, `clean_procurement` stops and says which.
+- **Tokens estimate.** The "model tokens (est)" column of `defects.py` uses a tokens-per-word ratio measured on `text-embedding-3-large`; it is stale if `embed.model` changes.
 - **Dates.** The projects and documents interfaces send month-day-year dates ("10/31/2028"), read with `shared/dates.iso_date(..., "mdy")` in `prepare/projects.py`. A date in a package description (`shared/dates.date_in_text`) is read with no order, so an ambiguous one such as "03/06/2024" is left blank.
 - **Commitment.** `totalcommamt` from the projects interface is in US dollars (`fetch/cohort_list.py` divides it by one million).
 - **Component name floor.** A plan cell identifies a component only by a stretch of its name of at least `component.same_name_min_chars` characters (`prepare/component_match.Components`); for a partial name, `component.partial_name_min_chars`.

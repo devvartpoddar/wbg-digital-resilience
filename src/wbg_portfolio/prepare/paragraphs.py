@@ -238,6 +238,9 @@ def _document_parts(did, doc, parts):
 
 
 def main():
+    """Read every document's pages into paragraphs and write the stage's files.
+    (Over 60 lines: arguments, the per-document loop and the run's checks share one pass over the
+    documents, so they are not cut.)"""
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=data_root())
     ap.add_argument("--workers", type=int, default=3,

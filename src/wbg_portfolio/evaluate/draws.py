@@ -13,7 +13,8 @@ from collections import defaultdict
 
 from wbg_portfolio.decide import asset_map, kept, links, scores, types
 from wbg_portfolio.decide import questions as Q
-from wbg_portfolio.shared import control_panel, labels
+from wbg_portfolio.evaluate.hashing import uniform
+from wbg_portfolio.shared import control_panel, files, labels
 from wbg_portfolio.shared.paths import where
 
 
@@ -44,11 +45,6 @@ def counts_as_right(grade):
 
 def sha(text):
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
-
-
-def uniform(seed, item):
-    h = hashlib.sha256(f"{seed}\t{item}".encode("utf-8")).hexdigest()
-    return int(h[:15], 16) / 16 ** 15
 
 
 def stratum_chances(members, targets):
@@ -91,7 +87,6 @@ def frames(conn, data, corpus, names):
     assets = Q.load(Q.ASSETS)[0]
     f["assets"] = {"amap": amap, "ua": asset_map.unit_assets(corpus, amap), "defs": {a["id"]: a for a in assets},
                    "floor": float(control_panel.require("asset.floor"))}
-    from wbg_portfolio.decide import links
     f["packages"] = {p["package_id"]: p for p in links.load_packages(data)}
     f["package_assets"] = [(lset, aid, pid, float(score)) for lset, aid, pid, score, *_ in
                            scores.scores(conn, "package_asset") if pid in f["packages"]]
@@ -214,7 +209,8 @@ def tasks_path(data, seed):
 
 
 def _mark(corpus, uid):
-    """The paragraph with the sentence marked »like this«."""
+    """The paragraph with the sentence marked »like this« for a person's task sheet; the marker a model grader
+    is sent is sample.mark's, whose bytes are part of every stored answer, so the two stay apart."""
     r = corpus.row(uid)
     para = corpus.paragraph_text(r["paragraph_id"])
     body = corpus.texts[uid].split("\n")[-1]
@@ -223,7 +219,8 @@ def _mark(corpus, uid):
 
 
 def build_tasks(f, corpus, drawn, items, design, seed, scale):
-    """One task per decision line, self-contained."""
+    """One task per decision line, self-contained. (Over 60 lines on purpose: one loop whose branches are the task
+    kinds and share the block's running counter k; a split by kind would pass k and the block around.)"""
     out = []
     graded_q = {name: Q.graded_questions(name)[0] for name in f["measures"]}
     asset_q, _ = Q.graded_questions(Q.ASSETS)
@@ -317,11 +314,7 @@ def draw_tasks(conn, data, corpus, seed, design="train", names=None, log=print, 
         + ("; --dry-run: nothing written" if dry_run else ""))
     if dry_run:
         return tasks
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".part", "w", encoding="utf-8") as fh:
-        for t in tasks:
-            fh.write(json.dumps(t, ensure_ascii=False) + "\n")
-    os.replace(path + ".part", path)
+    files.write_atomic(path, "".join(json.dumps(t, ensure_ascii=False) + "\n" for t in tasks))
     log(f"  -> {path}")
     return tasks
 

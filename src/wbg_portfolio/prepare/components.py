@@ -66,7 +66,7 @@ def heading_cost(cost):
     unit = (cost.group("unit") or "").lower()
     if unit == "billion":
         return f"{v * 1000:.2f}"
-    return to_millions(v, "million" if unit else "")
+    return to_millions(v)
 
 
 def read_headings(rows, text):
@@ -290,7 +290,10 @@ def main():
     try:
         with open(cache_path, encoding="utf-8") as fh:
             cache = json.load(fh)
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        cache = {}
+    except (OSError, ValueError) as err:
+        print(f"component cache {cache_path} is unreadable ({err}); every component table is read again")
         cache = {}
     skipped = _read_new_tables(args.data, docs, paras, cache, cache_path)
     out, stats, used = _collect(args.data, docs, paras, cache)

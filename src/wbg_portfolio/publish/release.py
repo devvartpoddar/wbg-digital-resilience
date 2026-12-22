@@ -217,9 +217,10 @@ def status(data):
         from wbg_portfolio.prepare import state
         stale = state.stale_builds(data)
     except Exception as exc:                          # noqa: BLE001
-        stale = [f"(could not check: {exc})"]
-    lines.append("stages:   " + ("all up to date with this code" if not stale else
-                                 f"out of date: {', '.join(stale)} - run ./wbg_portfolio prepare"))
+        lines.append(f"stages:   could not check whether they are up to date: {exc}")
+    else:
+        lines.append("stages:   " + ("all up to date with this code" if not stale else
+                                     f"out of date: {', '.join(stale)} - run ./wbg_portfolio prepare"))
     for kind, f in m["fetched"].items():
         lines.append(f"fetched:  {kind:<12} {f['projects']} projects, latest {f['latest']}")
     if not m["fetched"]:

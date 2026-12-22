@@ -11,6 +11,7 @@ Writes data/reports/sensitivity.md (nothing the pipeline writes is changed)
 import argparse, hashlib, os, sys
 from collections import Counter, defaultdict
 
+from wbg_portfolio.shared import control_panel  # noqa: E402
 from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 from wbg_portfolio.prepare import component_tags  # noqa: E402
 from wbg_portfolio.prepare import pdf_layout  # noqa: E402
@@ -168,7 +169,7 @@ def report(data, n_docs, skip_paragraphs=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--data", default=data_root())
-    ap.add_argument("--docs", type=int, default=10,
+    ap.add_argument("--docs", type=int, default=int(control_panel.require("sensitivity.docs")),
                     help="documents to re-read for the paragraph test")
     ap.add_argument("--skip-paragraphs", action="store_true",
                     help="skip the slow paragraph test (it re-reads PDFs)")

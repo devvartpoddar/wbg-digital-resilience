@@ -14,7 +14,7 @@ from wbg_portfolio.decide import chat, kept
 from wbg_portfolio.decide import types
 from wbg_portfolio.shared import db
 from wbg_portfolio.decide import asset_map
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.shared import control_panel
 from wbg_portfolio.decide import questions as Q
 from wbg_portfolio.shared.spend import CapReached
@@ -134,11 +134,11 @@ def test_a_placement_is_published_beside_the_types_and_counts_only_when_switched
     c = ready(pg, corpus, loop)
     assert types.place_types(pg, corpus, c, "cra", api_key="k", **QUIET) is not None
     ua = asset_map.unit_assets(c, asset_map.asset_map(pg, c), asset_map.asset_second_looks(pg))
-    rows = [r for r in tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
+    rows = [r for r in decision_tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
     assert rows and all(r["type_placed"] == "OTH.drills" and r["types_yes"] == "" for r in rows)
     live = control_panel.settings
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "types.place_use": True})
-    rows = [r for r in tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
+    rows = [r for r in decision_tables.measure_rows(pg, c, ["cra"], ua) if r["committed"] == "true"]
     assert all(r["types_yes"] == "OTH.drills" and r["best_type"] == "OTH.drills" for r in rows)
 
 
@@ -242,3 +242,17 @@ def test_generate_is_asked_through_the_chat_asker_and_reads_an_answer_stored_bef
     assert len(fake_chat.calls) == 2 and fake_chat.calls[0]["max_tokens"] == chat.GENERATE_REQUEST["max_tokens"]
     assert fake_chat.calls[0]["messages"][-1]["content"] == "Propose other types."
     assert chat.generate(pg, "Propose other types.", "k", False) == "the proposal" and len(fake_chat.calls) == 2
+
+
+def test_a_proposed_list_already_written_is_used_and_never_proposed_again(pg, corpus, gaps, fake_model, monkeypatch,
+                                                                          tmp_path):
+    c = kept_and_digital(pg, corpus)
+    monkeypatch.setattr(types.labels, "folder", lambda name: str(tmp_path))        # no person's list for this set
+    path = types.where(corpus, "types", "cra_types.csv")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("measure_id,type_id,type_name,definition,active,source\ncra,kept,Kept,A kept type.,true,proposed\n")
+    before, logged, n = open(path, encoding="utf-8").read(), [], len(gaps.calls)
+    assert types.propose(pg, corpus, c, "cra", api_key="k", log=logged.append) == "proposed list"
+    assert open(path, encoding="utf-8").read() == before and len(gaps.calls) == n
+    assert any("already written" in m for m in logged)

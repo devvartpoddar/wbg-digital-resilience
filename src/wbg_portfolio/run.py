@@ -77,11 +77,14 @@ def walk(this, stages):
             print(f"run: {exc.cmd[2] if len(exc.cmd) > 2 else exc.cmd} stopped with status "
                   f"{exc.returncode}", flush=True)
             ok = False
+        except BaseException:
+            # A stop that is not a failed return (the spend cap, a missing key, Ctrl-C) is logged
+            # like one, then goes on.
+            _stopped(this, stage, t_all, timings, t0)
+            raise
         timings.append((stage.name, time.time() - t0))
         if not ok:
-            refused_report()
-            print(f"run: {stage.name} failed; stopped. Run again to resume.")
-            stage_times(data, t_all, timings, ended_early=True)
+            _stopped(this, stage, t_all, timings)
             return 1
     refused_report()
     print("run: " + ", ".join(f"{s} {t:.0f}s" for s, t in timings)
@@ -91,6 +94,15 @@ def walk(this, stages):
         if paid:
             close_window(data, command)
     return 0
+
+
+def _stopped(this, stage, t_all, timings, t0=None):
+    """Close a run that stopped in a stage: what was refused, the line that says so, the log row."""
+    if t0 is not None:
+        timings.append((stage.name, time.time() - t0))
+    refused_report()
+    print(f"run: {stage.name} failed; stopped. Run again to resume.", flush=True)
+    stage_times(this.data, t_all, timings, ended_early=True)
 
 
 def refused_report():

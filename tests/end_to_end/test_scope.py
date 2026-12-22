@@ -43,7 +43,7 @@ def test_a_document_shared_with_an_included_project_stays_in_scope(pg, corpus, f
 
 def test_an_unscoped_run_asks_every_included_sentence_and_publishes(pg, corpus, fake_model, fake_chat):
     from fixtures import run_all
-    from wbg_portfolio.publish import tables
+    from wbg_portfolio.publish import decision_tables
     c = run_all(pg, corpus)
     n = db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.scores WHERE label_set = 'cra' AND kind = 'measure'")[0]
     assert n >= 1
@@ -52,7 +52,7 @@ def test_an_unscoped_run_asks_every_included_sentence_and_publishes(pg, corpus, 
     from wbg_portfolio.publish import postgres
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings")[0] > 0
 
 

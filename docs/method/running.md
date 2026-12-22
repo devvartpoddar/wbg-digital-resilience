@@ -30,7 +30,7 @@ Every command and option of `./wbg_portfolio` (`./wbg_portfolio <command> --help
 | `status`, `release`, `defects` | the one-screen brief; record a release; count known defects | none |
 | `sensitivity` | how much the cleaned text depends on its settings | `--docs` |
 
-The selection filters are `--project`, `--set`, `--country`, `--region`, `--fy`, `--practice` and `--unit`; `--data` (before the command) names another data folder. `run --from defects` runs `defects` alone, and `run --dry-run` of `fetch` or `prepare` alone is refused: they ask no model, so there is nothing to estimate.
+The selection filters are `--project`, `--set`, `--country`, `--region`, `--fy`, `--practice` and `--unit`; `--data` (before the command) names another data folder. `run --from defects` runs `defects` alone, and `run --dry-run` of `fetch`, `prepare` or `defects` alone is refused: they ask no model, so there is nothing to estimate, and a dry run writes nothing.
 
 | Stage | What it does | Reads | Writes |
 |---|---|---|---|
@@ -206,3 +206,10 @@ The grade scale is shared (`analysis/labels/scale.csv`); a `<id>_scale.csv` besi
 ## What the app sees
 
 Schema `wbg` only, through the functions of `src/wbg_portfolio/reader/` (section 5f); the record schema `wbg_store` is for the pipeline and for querying grades and spend. Every count in the findings is the pipeline's decision, not a person's: the precision and recall to quote beside a measure are its row of `wbg.measure_summary` (which reads `wbg.measure_quality_quoted`), always with `graded_scope` (the measure's own figure, or the overall figure lent to it) and `graded_units` (how many graded pairs it rests on). Which sheet a figure comes from, and when a measure has its own, is `docs/method/evaluation.md`; the measure page and the run note (`publish/run_note.py`) read the same row.
+
+## Assumptions of the run sheet
+
+- A "day" for the failed-fetch retry is the UTC calendar date (`corpus_update.py`, `_fetch_missing`): "the next day's run" means the next UTC date.
+- A relative `--data` or `WBG_DATA` is resolved from the repository root, because the launcher `wbg_portfolio` changes to it and the stages run there (`stage_processes.py`); so is a relative `--file` of `check`, such as `fills_s3.jsonl`.
+- A project whose status is `Closed` never has its record fetched again (`state.record_due`); its documents and procurement are fetched again only with `--update`.
+- A run that stops in a stage for any reason (a failed step, the spend cap, a missing key, an interrupt) is logged in `data/reports/run_stages.jsonl` with `ended_early`.

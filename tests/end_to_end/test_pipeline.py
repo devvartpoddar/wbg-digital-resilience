@@ -374,7 +374,7 @@ def test_the_run_sheet_walks_the_stages_in_order():
 
 
 def test_the_stretches_the_run_sheet_names_are_stages_of_the_sheet_in_order():
-    assert pipeline.NOT_ESTIMATED == ("fetch", "prepare")
+    assert pipeline.NOT_ESTIMATED == ("fetch", "prepare", "defects")
     assert pipeline.NAMES.index(pipeline.ADD_FROM) < pipeline.NAMES.index(pipeline.ADD_TO)
 
 
@@ -384,7 +384,7 @@ def test_from_a_stage_that_runs_only_when_named_runs_that_stage_alone():
 
 
 def test_a_dry_run_of_stages_that_ask_no_model_is_refused_not_a_silent_success(tmp_path):
-    for only in ("fetch", "prepare"):
+    for only in ("fetch", "prepare", "defects"):
         with pytest.raises(SystemExit) as stop:
             cli.main(["--data", str(tmp_path), "run", "--dry-run", "--only", only])
         assert "nothing to estimate" in str(stop.value)

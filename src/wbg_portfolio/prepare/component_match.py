@@ -1,7 +1,6 @@
 """Match a package to the component of its project (components.csv): by the name the text
 carries, or by the number the plan prints. The plan's own reading is plan_pdf.py; what to do with a
 match is packages.py and plan_pdf_merge.py."""
-import os
 import re
 from collections import defaultdict
 
@@ -170,4 +169,4 @@ class Components:
 
 def read_components(data):
     path = where(data, "appraisal", "components.csv")
-    return Components(files.read_csv(path)) if os.path.exists(path) else Components()
+    return Components(files.read_csv_required(path, "the components table"))

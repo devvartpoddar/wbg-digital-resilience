@@ -1,6 +1,6 @@
 """Reading and writing the tables every stage shares: CSV files read whole or row by row, a
 checksum of a text, and a file written whole or not at all (write_atomic)."""
-import csv, hashlib, os, threading
+import contextlib, csv, hashlib, os, threading
 
 
 def sha_text(s):
@@ -42,34 +42,35 @@ def _part(path):
     return f"{path}.{os.getpid()}.{threading.get_ident()}.part"
 
 
+@contextlib.contextmanager
+def _written_aside(path, mode, **how):
+    """Open a file beside path to write; it takes path's place only when the block ends without
+    error, so a kill part way through leaves the old file (or none), never half a file."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = _part(path)
+    try:
+        with open(tmp, mode, **how) as fh:
+            yield fh
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
 def write_atomic(path, data):
     """Write bytes or text to path whole or not at all: written aside, then renamed into
     place, so a kill part way through leaves the old file (or none), never half a file that
     breaks the next start."""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = _part(path)
-    try:
-        with open(tmp, "wb") as fh:
-            fh.write(data if isinstance(data, (bytes, bytearray)) else data.encode("utf-8"))
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
+    with _written_aside(path, "wb") as fh:
+        fh.write(data if isinstance(data, (bytes, bytearray)) else data.encode("utf-8"))
 
 
 def write_csv(path, cols, rows):
     """Write rows under cols, atomically; columns a row lacks are blank,
-    columns it has beyond cols are left out."""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = _part(path)
-    try:
-        with open(tmp, "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n", extrasaction="ignore")
-            w.writeheader()
-            w.writerows(rows)
-        os.replace(tmp, path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-        raise
+    columns it has beyond cols are left out. Rows go to the file as they come, so a large table
+    is never held a second time as text."""
+    with _written_aside(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols, lineterminator="\n", extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)

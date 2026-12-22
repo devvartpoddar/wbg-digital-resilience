@@ -67,7 +67,7 @@ def test_a_list_item_carries_its_lead_in():
 
 def test_references_and_fragments_are_left_out_but_commitments_never():
     assert units.left_out("footnote", "World Bank. 2021. Climate Risk Country Profile: Rwanda. [link]", False) == "reference"
-    assert units.left_out("footnote", "Caribbean Digital Transformation Project (P171528)", False) == "reference"
+    assert units.left_out("footnote", "Example Digital Transformation Project (P000001)", False) == "reference"
     # A footnote saying what the project will do is searched, however short.
     assert units.left_out("footnote", "Survey work will take account of climate-related risks.", False) == ""
     assert units.left_out("footnote", "Tier 3 data centres are designed for 99.98 percent availability "
@@ -96,6 +96,7 @@ def test_a_repeated_text_is_searched_once_and_its_copies_are_named(tmp_path):
         {"sentence_id": f"{d}:p00001:s001", "paragraph_id": f"{d}:p00001", "doc_id": d,
          "char_start": 0, "char_end": len(line), "n_tokens": 10, "text_sha256": "a"}
         for d in ("A", "B")])
+    files.write_csv(os.path.join(ap, "components.csv"), ["doc_id", "source", "number", "name_key"], [])
     got = units.search_units(data)
     assert [(u["unit_id"], u["left_out"], u["copy_of"]) for u in got] == [
         ("A:p00001:s001", "", ""), ("B:p00001:s001", "", "A:p00001:s001")]

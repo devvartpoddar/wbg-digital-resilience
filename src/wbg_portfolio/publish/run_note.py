@@ -33,7 +33,7 @@ from wbg_portfolio.shared.paths import data_root, where  # noqa: E402
 VAULT_FOLDER = control_panel.require("note.vault_folder")
 PROJECT_TAG = control_panel.require("note.project_tag")
 
-CHECK_ROW = re.compile(r"^(.+?)\s{2,}(\d[\d,]*)\s+([\d.]+)%\s+(defect|soft|source)\s*$")
+DEFECT_ROW = re.compile(r"^(.+?)\s{2,}(\d[\d,]*)\s+([\d.]+)%\s+(defect|soft|source)\s*$")
 
 
 def read(path):
@@ -49,11 +49,11 @@ def grab(text, label):
     return m.group(1) if m else "?"
 
 
-def checks(text):
+def defect_rows(text):
     """(name, hits, share, severity) for every row of a defects report."""
     out = []
     for line in text.splitlines():
-        m = CHECK_ROW.match(line.rstrip())
+        m = DEFECT_ROW.match(line.rstrip())
         if m:
             out.append((m.group(1).strip(), int(m.group(2).replace(",", "")),
                         float(m.group(3)), m.group(4)))
@@ -109,21 +109,21 @@ def _unlisted_spend(spend, stages):
 
 
 def runs(data):
-    """Every run ./wbg_portfolio run recorded, oldest first; empty when it has written
-    nothing yet."""
+    """(every run ./wbg_portfolio run recorded, oldest first; how many lines could not be read). Empty
+    when it has written nothing yet."""
     path = where(data, "reports", "run_stages.jsonl")
     try:
         with open(path, encoding="utf-8") as fh:
             rows = [line for line in fh.read().splitlines() if line.strip()]
     except OSError:
-        return []
-    out = []
+        return [], 0
+    out, unreadable = [], 0
     for line in rows:
         try:
             out.append(json.loads(line))
         except ValueError:
-            continue
-    return out
+            unreadable += 1
+    return out, unreadable
 
 
 def earlier(run, all_runs, keep=5):
@@ -178,6 +178,7 @@ def _query(sql, params=()):
 
 
 def build(data, topic, today):
+    """The run note as text. One page laid out top to bottom from the reports; the two halves (reading, laying out) share every local, so it is not split."""
     fetch = read(where(data, "reports", "fetch.txt"))
     clean = read(where(data, "reports", "clean.txt"))
     found = read(where(data, "reports", "defects.txt"))
@@ -203,12 +204,12 @@ def build(data, topic, today):
         if not text.strip():
             problems.append(f"- {name}: no defects report (`data/reports/{report}` is missing or empty): "
                             "run `./wbg_portfolio defects`")
-        for check, hits, share, sev in checks(text):
+        for name_of_defect, hits, share, sev in defect_rows(text):
             if hits:
-                problems.append(f"- {name}, {sev}: {check}: {hits:,} ({share:.2f}%)")
+                problems.append(f"- {name}, {sev}: {name_of_defect}: {hits:,} ({share:.2f}%)")
     defects = sum(1 for p in problems if ", defect:" in p)
 
-    all_runs = runs(data)
+    all_runs, unreadable = runs(data)
     run = all_runs[-1] if all_runs else None
     timing = (run or {}).get("seconds") or {}
     spend = {g: (c, k) for g, c, k in spend_by_stage(run)}
@@ -232,7 +233,7 @@ def build(data, topic, today):
         f"- {got['Appraisal documents']} appraisal documents, {got['Paragraphs kept']} "
         f"paragraphs ({got['  given to the model']} given to the model) and "
         f"{got['Sentences']} sentences; {got['Procurement packages']} procurement packages.",
-        f"- {defects} defect-level checks with hits"
+        f"- {defects} defect-level counts with hits"
         + (" - see Problems found." if defects else "."),
         "",
         "## What ran",
@@ -247,6 +248,8 @@ def build(data, topic, today):
     ] + ([f"- The last run started {run['started']} and ended {run['ended']}"
           + ("; it stopped on a failed stage." if run.get("ended_early") else ".")]
          if run else ["- No run has written `data/reports/run_stages.jsonl` yet."]) + (
+        [f"- {unreadable} unreadable line(s) of `data/reports/run_stages.jsonl` were skipped: the run named "
+         "above may not be the latest."] if unreadable else []) + (
         ["", "| Stage | Wall clock | Model calls | US$ |", "|---|---|---|---|"]
         + [f"| {s} | {float(timing[s]):.0f} s | {spend.get(s, (0, 0))[0]:,} | "
            f"{spend.get(s, (0, 0))[1]:.2f} |" for s in stages]
@@ -266,7 +269,7 @@ def build(data, topic, today):
          if qual else ["- No evaluation has been run (`./wbg_portfolio check evaluate`)."]) + [
         "",
         "## Problems found",
-    ] + (problems or ["- None: every defect check is at zero."]) + [
+    ] + (problems or ["- None: every defect count is at zero."]) + [
         "",
         "## Decisions needed",
         "- (for the reader to fill in)",

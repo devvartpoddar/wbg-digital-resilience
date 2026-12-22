@@ -1,15 +1,12 @@
 """Reading the STEP tables out of a procurement plan rendition: references separated
 from their descriptions, and value sets in four languages. Every fixture is
 invented in the rendition's shape."""
-import os
 import pytest
 
 from wbg_portfolio.fetch import plan_rows
 
 from fixtures import PLAN_HEADER
 
-
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 class TestOrphanedReference:

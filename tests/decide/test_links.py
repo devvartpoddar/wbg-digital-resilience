@@ -1,6 +1,6 @@
 """Package assets with a second look, the strong package-measure question, the
 asset-level links and the table they publish (src/wbg_portfolio/decide/second_look.py,
-decide/links.py, publish/tables.py). The fake decision and chat models only.
+decide/links.py, publish/decision_tables.py). The fake decision and chat models only.
 
 The package texts' vectors in the link stage (src/wbg_portfolio/decide/links.py).
 
@@ -14,7 +14,7 @@ import numpy
 
 from wbg_portfolio.decide import links
 from wbg_portfolio.shared import db
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.shared import join_keys
 from wbg_portfolio.decide import funnel
 from wbg_portfolio.publish import corpus_tables
@@ -62,12 +62,12 @@ def test_a_package_asset_in_the_band_needs_the_chat_models_yes(pg, corpus, fake_
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.4)
     assert links.package_asset_sets(pg) == {"P1-1": {"towers"}}
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1
+    assert second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET) == 1
     assert len(fake_chat.calls) == 1                                    # only the pair in the band
     prompt = fake_chat.prompts()[0]
     assert "Supply of towers" in prompt and "[category]\nGoods" in prompt and "Fibre networks" in prompt
     assert links.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}
-    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
     assert len(fake_chat.calls) == 1                                    # a rerun asks nothing
     # a no, an unreadable reply and a missing look are never a yes
     for reply in ('{"answer": "no"}', "yes please"):
@@ -75,7 +75,7 @@ def test_a_package_asset_in_the_band_needs_the_chat_models_yes(pg, corpus, fake_
         pg.execute(f"DELETE FROM {db.STORE}.answers WHERE model = 'anthropic/claude-haiku-5.5'")
         pg.commit()
         fake_chat.reply = lambda p, r=reply: r
-        second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+        second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
         assert links.package_asset_sets(pg) == {"P1-1": {"towers"}}
 
 
@@ -85,7 +85,7 @@ def test_the_package_pair_above_the_yes_line_is_asked_and_moving_the_line_up_ask
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.8)                            # above link.asset_yes (0.67)
     fake_chat.reply = lambda p: '{"answer": "no"}'
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) == 2
+    assert second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET) == 2
     assert links.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}      # a stored no changes nothing at 0.8
     n = len(fake_chat.calls)
     live = control_panel.settings
@@ -95,20 +95,20 @@ def test_the_package_pair_above_the_yes_line_is_asked_and_moving_the_line_up_ask
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind = 'package_asset_second' AND label_id = 'fiber'")
     pg.execute(f"DELETE FROM {db.STORE}.answers WHERE model = 'anthropic/claude-haiku-5.5'")
     pg.commit()
-    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
     assert links.package_asset_sets(pg) == {"P1-1": {"towers", "fiber"}}
     assert len(fake_chat.calls) > n                                     # (that last run re-asked: the answers were deleted)
     n = len(fake_chat.calls)
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "link.asset_yes": 0.95})
     links.package_asset_sets(pg)
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET) is not None
+    assert second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET) is not None
     assert len(fake_chat.calls) == n                                    # a decision line moved: nothing asked
 
 
 def test_a_dry_run_asks_nothing(pg, corpus, fake_chat):
     c = ready(pg, corpus)
     set_first_pass(pg, "P1-1", "fiber", 0.4)
-    assert second_look.package_asset_second(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.package_asset_second(pg, corpus, c, dry_run=True, **QUIET) is None
     assert not fake_chat.calls and links.package_asset_sets(pg) == {"P1-1": {"towers"}}
 
 
@@ -167,7 +167,7 @@ def test_a_measure_with_no_committed_digital_sentence_in_the_project_is_not_aske
 def publish(pg, corpus, c):
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
 
 
 def link_rows(pg):
@@ -179,7 +179,7 @@ def test_strong_and_asset_links_are_one_row_per_pair(pg, corpus, fake_chat):
     c = ready(pg, corpus)
     u0, u1 = c.index[0]["unit_id"], c.index[1]["unit_id"]
     set_first_pass(pg, "P1-1", "fiber", 0.4)
-    second_look.package_asset_second(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_second(pg, corpus, c, api_key="k", **QUIET)
     links.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET)
     publish(pg, corpus, c)
     got = link_rows(pg)
@@ -193,14 +193,14 @@ def test_strong_and_asset_links_are_one_row_per_pair(pg, corpus, fake_chat):
     # below link.strong_yes the same pairs are asset-level links: the label says only "same asset"
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.5 WHERE kind = 'package_measure'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     got = link_rows(pg)
     assert got[(u0, "P1-1")][0] == "asset" and got[(u1, "P1-1")][0] == "asset"
     assert float(got[(u0, "P1-1")][2]) == 0.5
     # without the chat model's yes on the band, the fibre sentence shares nothing with the package
     pg.execute(f"DELETE FROM {db.SCHEMA}.scores WHERE kind = 'package_asset_second'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert set(link_rows(pg)) == {(u0, "P1-1")}
 
 
@@ -218,7 +218,7 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
     assert float(link_floor) == 0.7
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.5 WHERE kind = 'package_measure'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert db.rows(pg, q) == [("P1-1", "asset", None, 1)]      # the tower sentence shares an asset; the fibre one does not
     assert db.one(pg, f"SELECT measures_linked, commitments_linked, best_commitment_probability "
                       f"FROM {db.SCHEMA}.packages_with_commitments WHERE package_id = 'P1-1'") == (["cra"], 1, None)
@@ -228,15 +228,15 @@ def test_the_views_the_app_reads_carry_both_kinds_of_link(pg, corpus, fake_chat)
 def test_a_package_asset_has_its_type_asked_stored_and_published(pg, corpus, fake_chat):
     from wbg_portfolio.evaluate import populations
     c = ready(pg, corpus)
-    assert second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET) == 1      # P1-1 towers only
+    assert second_look.package_asset_subtype(pg, corpus, c, api_key="k", **QUIET) == 1      # P1-1 towers only
     prompt = fake_chat.prompts()[-1]
     assert prompt.startswith("Which type of Mobile networks is the procurement package in the 'package' field about?")
     assert "- mast: Masts: tall masts\n- unspecified: not stated" in prompt and "[package]\nSupply of towers" in prompt
     assert links.package_asset_types(pg) == {("P1-1", "towers"): "mast"}
     n = len(fake_chat.calls)
-    second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)
+    second_look.package_asset_subtype(pg, corpus, c, api_key="k", **QUIET)
     assert len(fake_chat.calls) == n                                        # a rerun asks nothing
-    assert second_look.package_asset_subtype(pg, corpus, c, NAMES, dry_run=True, **QUIET) is None
+    assert second_look.package_asset_subtype(pg, corpus, c, dry_run=True, **QUIET) is None
     publish(pg, corpus, c)
     got = {(p, a): (h, st) for p, a, h, st in db.rows(
         pg, f"SELECT package_id, label_id, has_asset, subtype_id FROM {db.SCHEMA}.package_assets")}
@@ -290,20 +290,20 @@ def test_each_link_has_a_level_from_its_type_and_component_and_no_link_is_added_
     c = ready(pg, corpus)
     u0 = c.index[0]["unit_id"]
     second_look.asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)            # the tower sentence: mast
-    second_look.package_asset_subtype(pg, corpus, c, NAMES, api_key="k", **QUIET)    # the tower package: mast
+    second_look.package_asset_subtype(pg, corpus, c, api_key="k", **QUIET)    # the tower package: mast
     links.package_measure(pg, corpus, c, NAMES, api_key="k", **QUIET)
     publish(pg, corpus, c)
     assert level_of(pg, u0, "P1-1") == ("strong", 1, True, "same", False, False)
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET score = 0.5 WHERE kind = 'package_measure'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert level_of(pg, u0, "P1-1")[:4] == ("type_and_component", 2, True, "same")
     before = set(link_rows(pg))
     # an unspecified type never counts as the same type
     pg.execute(f"UPDATE {db.SCHEMA}.scores SET answer = jsonb_set(answer, '{{labels}}', '[\"unspecified\"]') "
                f"WHERE kind = 'package_asset_subtype'")
     pg.commit()
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert level_of(pg, u0, "P1-1")[:4] == ("component", 4, False, "same")
     # the types moved the level; the set of links did not move
     assert set(link_rows(pg)) == before
@@ -330,7 +330,7 @@ def test_a_dry_run_reports_the_unembedded_texts_and_carries_on(tmp_path):
 def test_a_real_run_with_no_key_stops_before_scoring_against_nothing(tmp_path):
     with pytest.raises(SystemExit) as caught:
         links.package_vectors(None, str(tmp_path), PACKAGES, "", lambda line: None)
-    assert "are not embedded yet and no key is set" in str(caught.value)
+    assert "package description(s) are not embedded yet and $WBG_OPENROUTER_KEY is not set" in str(caught.value)
 
 
 def test_the_strong_link_cosines_carry_a_dry_run_too(tmp_path, monkeypatch):

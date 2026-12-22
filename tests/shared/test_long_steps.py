@@ -1,6 +1,7 @@
 """What a long step needs to run unattended (src/wbg_portfolio/shared/long_steps.py): a steady "n of total"
 line (Progress), the exit status that tells a partial run from a whole one, and a time and memory limit on
 each heavy item (limited). Everything is invented; no model is called."""
+import multiprocessing
 import os
 import time
 import pytest
@@ -8,9 +9,7 @@ import pytest
 from wbg_portfolio.shared import long_steps
 
 
-@pytest.fixture(autouse=True)
-def no_skips_left(monkeypatch):
-    monkeypatch.setattr(long_steps, "SKIPPED", [])
+pytestmark = pytest.mark.usefixtures("no_skips_left")
 
 
 def test_progress_says_n_of_total_on_the_first_item_then_once_a_minute_and_on_the_last():
@@ -56,6 +55,7 @@ def test_one_item_that_hangs_or_fails_is_reported_and_the_others_are_done():
     started = time.time()
     got = {item: (value, error) for item, value, error in
            long_steps.limited(_slow, ["a", "hang", "raise", "die", "b"], 1, workers=2)}
+    # the hung item sleeps 60 s against a limit of 1 s: a run that ends in under 20 s did not wait for it (a time bound, as a stuck child has no event to wait on)
     assert time.time() - started < 20
     assert got["a"] == ("A", "") and got["b"] == ("B", "")
     assert got["hang"] == (None, "not finished within 1 seconds")
@@ -64,12 +64,13 @@ def test_one_item_that_hangs_or_fails_is_reported_and_the_others_are_done():
 
 
 def test_items_run_side_by_side_up_to_the_workers():
-    def nap(i):
-        time.sleep(1)
+    together = multiprocessing.get_context("fork").Barrier(4, timeout=30)    # opens only when all four run at once
+
+    def meet(i):
+        together.wait()
         return i
-    started = time.time()
-    assert sorted(v for _, v, _ in long_steps.limited(nap, range(4), 30, workers=4)) == [0, 1, 2, 3]
-    assert time.time() - started < 3
+    got = list(long_steps.limited(meet, range(4), 60, workers=4))
+    assert sorted(v for _, v, _ in got) == [0, 1, 2, 3] and not any(e for _, _, e in got)
 
 
 def test_a_pdf_gets_a_limit_from_its_pages_and_at_least_a_minute(tmp_path):

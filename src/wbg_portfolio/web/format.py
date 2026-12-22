@@ -92,7 +92,7 @@ def money(usd):
 
 def strength(found):
     """Three small bars and their words for where a sentence's probability sits in the band rule: found is
-    reader about.strength's (bars, words), None for no probability. The words are written, not hovered."""
+    reader/strength.py's (bars, words), None for no probability. The words are written, not hovered."""
     if found is None:
         return None
     level, label = found

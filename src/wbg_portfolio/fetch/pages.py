@@ -32,6 +32,11 @@ def last_page(batch, records, response, offset, cap=OFFSET_CAP, page=PAGE, what=
     return len(batch) < page or offset > cap
 
 
+def document_records(response):
+    """The records of a documents-interface page (its 'facets' entry is not one)."""
+    return [v for k, v in (response.get("documents") or {}).items() if k != "facets"]
+
+
 def refuse_page(blob, what):
     """Raise when a body is empty or an HTML page: a throttled or failing
     interface answers 200 with one, and it must not be stored as data."""

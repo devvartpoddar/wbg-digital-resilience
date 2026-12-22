@@ -21,7 +21,7 @@ NAME=VALUE` reports a setting's other value on the holdout set and changes nothi
 """
 import argparse, sys
 
-from wbg_portfolio import commands, corpus_update, pipeline, stages
+from wbg_portfolio import commands, corpus_update, pipeline
 from wbg_portfolio.shared.paths import data_root
 from wbg_portfolio.shared.selection import COHORT_SETS, select
 from wbg_portfolio.decide import ask
@@ -196,7 +196,7 @@ def _simple(args, data):
     elif args.cmd == "release":
         commands.record_release(data)
     elif args.cmd == "defects":
-        stages.count_defects(data)
+        commands.count_defects(data)
     elif args.cmd == "sensitivity":
         commands.sensitivity(data, args.docs)
     elif args.cmd == "list":

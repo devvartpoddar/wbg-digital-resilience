@@ -44,11 +44,12 @@ Two folders hold them, with one difference between them:
 A set's name is its file name without .csv. The same name in two folders is
 an error, not a precedence rule.
 """
-import csv
 import glob
 import os
 import re
 
+from wbg_portfolio.shared import control_panel
+from wbg_portfolio.shared.files import read_csv
 from wbg_portfolio.shared.paths import REPO as ROOT
 LABEL_DIRS = (os.path.join(ROOT, "inputs", "taxonomy"), os.path.join(ROOT, "analysis", "labels"))
 _SUFFIXES = ("_queries", "_scale", "_patterns", "_types", "_subtypes")
@@ -100,7 +101,7 @@ def label_sets(dirs=None, include_inactive=False):
                 raise SystemExit(f"labels: {name!r} is in both {seen[name]} and {d}; "
                                  f"rename one")
             seen[name] = d
-            if include_inactive or any(is_active(r) for r in rows(path)):
+            if include_inactive or any(is_active(r) for r in read_csv(path)):
                 out.append(name)
     return out
 
@@ -118,13 +119,11 @@ def folder(name, dirs=None):
     return found[0]
 
 
-def rows(path):
-    with open(path, newline="", encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
-
-
 def is_active(r):
-    return (r.get("active") or "true").strip().lower() == "true"
+    """Whether a row of a label file is on: blank is on; any other value is read as every on/off
+    value is (control_panel.read_flag), so a mistyped word stops the run."""
+    value = (r.get("active") or "").strip()
+    return not value or control_panel.read_flag("labels: active", value)
 
 
 def load_set(name, dirs=None, taxonomy=None):
@@ -134,7 +133,7 @@ def load_set(name, dirs=None, taxonomy=None):
     d = taxonomy or folder(name, dirs)
     path = os.path.join(d, f"{name}.csv")
     out = []
-    for r in rows(path):
+    for r in read_csv(path):
         if not out:
             id_col = next((c for c in r if c.endswith("_id")), None)
             name_col = next((c for c in r if c.endswith("_name")), None)
@@ -166,7 +165,7 @@ def load_flags(dirs=None):
     if len(found) > 1:
         raise SystemExit(f"labels: flags.csv is in more than one folder: {', '.join(found)}; keep one")
     out = {}
-    for r in rows(os.path.join(found[0], "flags.csv")):
+    for r in read_csv(os.path.join(found[0], "flags.csv")):
         out[r["flag_id"].strip()] = {"id": r["flag_id"].strip(), "name": " ".join(r["flag_name"].split()),
                                      "definition": " ".join(r["definition"].split()),
                                      "version": (r.get("version") or "").strip()}
@@ -185,7 +184,7 @@ def load_subtypes(name="assets", dirs=None, taxonomy=None):
         return {}
     known = {x["id"] for x in load_set(name, taxonomy=d)}
     out = {}
-    for r in rows(path):
+    for r in read_csv(path):
         parent = r[_id_col(r, path)].strip()
         if parent not in known:
             raise SystemExit(f"labels: {path}: subtype {r.get('subtype_id')!r} belongs to {parent!r}, "
@@ -206,25 +205,6 @@ def flag(flag_id, dirs=None):
     return flags[flag_id]
 
 
-def family(name, dirs=None):
-    """The family column of a measure's file as written: one family
-    (climate, cloud_data, ...) or several joined by "|" for a measure that
-    belongs to more than one (families() splits it). A measure is searched,
-    asked and stored once whatever its families, so belonging to two costs
-    nothing and counts no sentence twice; the family only says where the
-    app shows it. '' for a set with no such column (the assets, a scratch
-    measure)."""
-    found = {r["family"] for r in load_set(name, dirs)}
-    if len(found) > 1:
-        raise SystemExit(f"labels: {name}.csv gives different families on different rows: {', '.join(sorted(found))}")
-    return found.pop()
-
-
-def families(name, dirs=None):
-    """The set of families a measure belongs to (empty for a set with none)."""
-    return {f.strip() for f in family(name, dirs).split("|") if f.strip()}
-
-
 def _optional(name, suffix, dirs, taxonomy):
     d = taxonomy or folder(name, dirs)
     path = os.path.join(d, f"{name}{suffix}.csv")
@@ -236,8 +216,8 @@ def _optional(name, suffix, dirs, taxonomy):
         from wbg_portfolio.shared.paths import data_root, where
         proposed = where(data_root(), "types", f"{name}_types.csv")
         if os.path.exists(proposed):
-            return proposed, rows(proposed)
-    return path, (rows(path) if os.path.exists(path) else [])
+            return proposed, read_csv(proposed)
+    return path, read_csv(path)
 
 
 def _id_col(r, path):

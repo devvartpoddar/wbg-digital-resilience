@@ -4,32 +4,21 @@ Invented vectors and grades; no document text."""
 import numpy
 
 from wbg_portfolio.evaluate import layer_fit
+from fixtures import graded_sentences
 
 
 S = {"sharpness": 20.0, "centroid": True, "ridge": 1.0, "min_graded": 20, "min_each": 5,
      "near_copy": 1.01, "folds": 5}
 
 
-def _graded(n=40, seed=0):
-    """Graded yes sentences near (1, 0, 0), no sentences near (0, 1, 0); the
-    model's score is uninformative (0.5 for all)."""
-    rng = numpy.random.default_rng(seed)
-    vecs, graded = {}, []
-    for i in range(n):
-        y = i % 2
-        base = numpy.array([1.0, 0.0, 0.0]) if y else numpy.array([0.0, 1.0, 0.0])
-        vecs[f"u{i}"] = base + 0.1 * rng.normal(size=3)
-        graded.append((f"u{i}", y))
-    return graded, {u: 0.5 for u, _ in graded}, vecs
-
 
 def test_too_few_graded_sentences_give_no_layer():
-    graded, scores, vecs = _graded(n=10)
+    graded, scores, vecs = graded_sentences(n=10)
     assert layer_fit.fit(graded, scores, vecs, "q1", "cra", S) is None
 
 
 def test_design_weights_move_the_fit_towards_the_heavier_rows():
-    graded, scores, vecs = _graded()
+    graded, scores, vecs = graded_sentences()
     s1 = dict(S, fit_weight_power=1.0)       # fit weights follow the design weights
     light = layer_fit.fit([(u, y, 1.0) for u, y in graded], scores, vecs, "q", "cra", s1)
     heavy = layer_fit.fit([(u, y, 5.0 if y == 0 else 1.0) for u, y in graded], scores, vecs,
@@ -39,7 +28,7 @@ def test_design_weights_move_the_fit_towards_the_heavier_rows():
 
 
 def test_out_of_fold_scores_each_project_with_a_layer_fitted_without_it():
-    graded, scores, vecs = _graded(n=60)
+    graded, scores, vecs = graded_sentences(n=60)
     graded = [(u, y, 1.0, f"P{i % 7}") for i, (u, y) in enumerate(graded)]
     oof = layer_fit.out_of_fold(graded, scores, vecs, S)
     assert set(oof) == {u for u, *_ in graded}
@@ -54,8 +43,8 @@ def test_out_of_fold_scores_each_project_with_a_layer_fitted_without_it():
 
 
 def test_pooled_labels_share_slopes_and_keep_their_own_intercepts():
-    a, sa, va = _graded(seed=1)
-    b, sb, vb = _graded(seed=2)
+    a, sa, va = graded_sentences(seed=1)
+    b, sb, vb = graded_sentences(seed=2)
     b = [(f"b{u}", y) for u, y in b] + [(f"bx{i}", 0) for i in range(20)]   # a lower base rate
     vb = {f"b{u}": v for u, v in vb.items()}
     rng = numpy.random.default_rng(3)
@@ -72,7 +61,7 @@ def test_pooled_labels_share_slopes_and_keep_their_own_intercepts():
 
 def test_a_fit_without_the_weight_power_setting_stops():
     import pytest
-    graded, scores, vecs = _graded()
+    graded, scores, vecs = graded_sentences()
     rows = layer_fit._rows(graded, scores, vecs, None)
     with pytest.raises(KeyError, match="fit_weight_power"):
         layer_fit._design(rows, scores, vecs, S)

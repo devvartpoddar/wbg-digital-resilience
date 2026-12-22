@@ -1,6 +1,6 @@
 """Postgres: the record of every model answer, grade, fit and payment
 (schema <wbg>_store, never dropped) and the tables and views the app reads
-(schema wbg, rebuilt from the record and the corpus by src/wbg_portfolio/publish/tables.py).
+(schema wbg, rebuilt from the record and the corpus by src/wbg_portfolio/publish/decision_tables.py).
 
   $WBG_PG       the connection string (default postgresql:///work)
   $WBG_SCHEMA   the presentation schema (default wbg)

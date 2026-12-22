@@ -8,9 +8,9 @@ Writes data/raw/pdf/{doc_id}.pdf, data/raw/documents.csv (one row per document),
 Resumable: a PDF already on disk is not fetched again.
 """
 import argparse, os, re, sys, time
-import urllib.parse
 
-from wbg_portfolio.fetch.pages import check_keys, json_body, last_page
+from wbg_portfolio.fetch.listing import fetch_pages
+from wbg_portfolio.fetch.pages import document_records
 from wbg_portfolio.shared import control_panel  # noqa: E402
 from wbg_portfolio.shared.files import read_csv, sha_text, write_atomic, write_csv
 from wbg_portfolio.shared.cohort import included_rows
@@ -59,35 +59,20 @@ def list_docs(project_id, doc_type):
     shorter than that total raises: a project must not be marked fetched with documents (its PAD
     among them) lost."""
     what = f"{project_id} {doc_type}"
-    out, offset = [], 0
-    while True:
-        q = urllib.parse.urlencode({
-            "format": "json", "rows": str(WDS_PAGE), "os": str(offset), "projectid": project_id,
-            "docty": doc_type, "fl": "id,docty,display_title,disclosure_date,pdfurl,lang,owner"})
-        r = get(f"{WDS}?{q}", timeout=control_panel.require("fetch.documents_list_timeout_seconds"))
-        data = json_body(r, what)
-        batch = [v for k, v in (data.get("documents") or {}).items() if k != "facets"]
-        check_keys(batch, ("id", "display_title"), what)
-        for val in batch:
-            out.append({
-                "doc_id": str(val.get("id") or "").strip(),
-                "doc_type": doc_type,
-                "title": (val.get("display_title") or "").replace("\xa0", " ").strip(),
-                "disclosure_date": (val.get("disclosure_date") or "")[:10],
-                "lang": val.get("lang") or "",
-                "pdfurl": val.get("pdfurl") or "",
-                "owner_unit": " ".join((val.get("owner") or "").split()),
-            })
-        offset += WDS_PAGE
-        if last_page(batch, out, data, offset, page=WDS_PAGE, what=what):
-            break
-    try:
-        total = int(data.get("total"))
-    except (TypeError, ValueError):
-        total = None
-    if total is not None and len(out) < total:
-        raise RuntimeError(f"{what}: {len(out)} of {total} documents returned; "
-                           f"a truncated list is not used")
+    recs, _ = fetch_pages(
+        WDS, {"projectid": project_id, "docty": doc_type,
+              "fl": "id,docty,display_title,disclosure_date,pdfurl,lang,owner"},
+        document_records, what=what, expected=("id", "display_title"), page=WDS_PAGE, delay=0,
+        timeout=control_panel.require("fetch.documents_list_timeout_seconds"))
+    out = [{
+        "doc_id": str(val.get("id") or "").strip(),
+        "doc_type": doc_type,
+        "title": (val.get("display_title") or "").replace("\xa0", " ").strip(),
+        "disclosure_date": (val.get("disclosure_date") or "")[:10],
+        "lang": val.get("lang") or "",
+        "pdfurl": val.get("pdfurl") or "",
+        "owner_unit": " ".join((val.get("owner") or "").split()),
+    } for val in recs]
     return [d for d in out if d["doc_id"]]
 
 

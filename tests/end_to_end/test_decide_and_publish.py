@@ -1,7 +1,7 @@
 """The classify, measure and link stages and the one decision (src/wbg_portfolio/decide/,
-src/wbg_portfolio/publish/tables.py), end to end on the invented corpus: funnel, second looks, types, package assets and links, publish, views."""
+src/wbg_portfolio/publish/decision_tables.py), end to end on the invented corpus: funnel, second looks, types, package assets and links, publish, views."""
 from wbg_portfolio.shared import db
-from wbg_portfolio.publish import tables
+from wbg_portfolio.publish import decision_tables
 from wbg_portfolio.publish import corpus_tables
 from wbg_portfolio.publish import postgres
 
@@ -33,7 +33,7 @@ def test_publish_writes_the_decision_tables_and_the_views_build(pg, corpus, fake
     c = run_all(pg, corpus)
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     f = db.rows(pg, f"SELECT unit_id, is_committed, posterior_probability, linked_asset_id, type_ids_above_threshold "
                     f"FROM {db.SCHEMA}.measure_findings ORDER BY unit_id")
     u0 = c.index[0]["unit_id"]
@@ -59,6 +59,6 @@ def test_a_moved_threshold_is_a_publish_not_a_run(pg, corpus, fake_model, fake_c
     monkeypatch.setattr(control_panel, "settings", lambda: {**live(), "band.second_grade": 4})
     with postgres.transaction(pg):
         corpus_tables.load(pg, corpus, log=lambda *_: None)
-    tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
+    decision_tables.publish(pg, corpus, corpus=c, log=lambda *_: None)
     assert len(fake_model) == n
     assert db.one(pg, f"SELECT count(*) FROM {db.SCHEMA}.measure_findings WHERE is_committed")[0] == 0

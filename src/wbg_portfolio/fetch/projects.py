@@ -40,6 +40,11 @@ V3_FIRST = ("project_name", "status", "boardapprovaldate", "closingdate", "regio
 def _record(url, project_id):
     q = urllib.parse.urlencode({"format": "json", "id": project_id, "fl": ",".join(FIELDS)})
     data = get(f"{url}?{q}", timeout=control_panel.require("fetch.list_timeout_seconds")).json()
+    # A reply with no `projects` key is an error object, not "no such project": raise, so the
+    # project is fetched again later instead of stored empty for good.
+    if not isinstance(data, dict) or "projects" not in data:
+        raise RuntimeError(f"{project_id}: the projects interface answered without a "
+                           f"'projects' entry; not stored as an empty record")
     rec = (data.get("projects") or {}).get(project_id) or {}
     return {k: rec[k] for k in FIELDS if k in rec}
 

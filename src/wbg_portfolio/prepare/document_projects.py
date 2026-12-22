@@ -17,7 +17,8 @@ _DATASHEET_SPAN = 3000
 def project_parts(text, listed, kind=None):
     """Which project each stretch of a document belongs to, as a list of
     (start, end, project_ids, how) covering the whole text. kind is the
-    document's kind ('pad', ...), when the caller knows it."""
+    document's kind ('pad', ...), when the caller knows it.
+    (Over 60 lines: one rule ladder, each step needs the ones before it, so it is not cut.)"""
     projects = [p for p in (listed or "").split("|") if p]
     whole = [(0, len(text or ""), "|".join(projects), "listed")]
     if kind == "pad" and text:

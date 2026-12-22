@@ -6,15 +6,8 @@ import time
 
 from wbg_portfolio.prepare import component_tables, components
 from wbg_portfolio.shared import files, long_steps
+from fixtures import heading_rows
 
-
-def _rows(text, block="heading"):
-    rows, pos = [], 0
-    for line in text.splitlines(keepends=True):
-        rows.append({"char_start": pos, "char_end": pos + len(line.rstrip("\n")),
-                     "block": block, "page_from": 1})
-        pos += len(line)
-    return rows
 
 
 def test_an_exchange_rate_line_is_not_a_subcomponent():
@@ -85,7 +78,7 @@ def test_read_headings_finds_lettered_components_and_subcomponents():
             "B.1 Tower Sites\n"
             "Component B.2: Backup Power\n"
             "Component C1: Training\n")
-    found = components.read_headings(_rows(text), text)
+    found = components.read_headings(heading_rows(text), text)
     assert [(r["level"], r["number"]) for r in found] == [
         ("component", "A"), ("subcomponent", "A.1"), ("component", "B"),
         ("subcomponent", "B.1"), ("subcomponent", "B.2"), ("subcomponent", "C.1")]
@@ -114,7 +107,7 @@ def test_a_heading_cost_in_another_currency_is_left_blank():
 
 def test_read_headings_stores_the_converted_cost_and_strips_it_from_the_name():
     text = "Component 1: Roads (US$58,000,000)\nComponent 2: Masts (EUR 10 million)\n"
-    found = components.read_headings(_rows(text), text)
+    found = components.read_headings(heading_rows(text), text)
     assert [(r["name"], r["cost_usd_m"]) for r in found] == [("Roads", "58.00"), ("Masts", "")]
 
 

@@ -11,7 +11,7 @@ SELECT
   -- (link.strong_yes). A package linked only by a shared asset has none.
   {{panel:link.strong_yes}}::numeric AS package_link_min_probability,
   -- Another project prints a sentence near-identically when its committed
-  -- sentences hold at least this share of the sentence's six-word runs.
+  -- sentences hold at least this share of the sentence's runs of text.shingle_words words.
   {{panel:dashboard.near_copy_share}}::numeric AS near_copy_share,
   -- The band rule (control panel band.*): a first-pass score of band_low or
   -- more is committed only when the mean of it and the paragraph-aware score
@@ -40,7 +40,7 @@ SELECT
   {{panel:embed.dimensions}}::integer AS embedding_dimensions,
   {{panel:second.model}}::text AS chat_model;
 COMMENT ON VIEW wbg.dashboard_settings IS
-  'The readings the dashboard views apply (one row), as the control panel held them at the last publish: whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability), the share of six-word runs that makes another project''s wording a near copy, the band rule''s thresholds, the digital floor, the probability at which the chat model''s yes makes a package have an asset (link_asset_yes), the floors the decisions were read at (floor_default, floor_types, asset_floor), and the embedding model, its vector size and the chat model the data was made with.';
+  'The readings the dashboard views apply (one row), as the control panel held them at the last publish: whether only Investment Project Financing operations count, the probability at which a package is strongly linked (package_link_min_probability), the share of runs (text.shingle_words words each) that makes another project''s wording a near copy, the band rule''s thresholds, the digital floor, the probability at which the chat model''s yes makes a package have an asset (link_asset_yes), the floors the decisions were read at (floor_default, floor_types, asset_floor), and the embedding model, its vector size and the chat model the data was made with.';
 
 -- The levels of a package link, best first (decide/links.py LINK_LEVELS, put in here at publish, so
 -- the published level_rank and every view and reader that names a level read one list): 1 strong, 2 same
