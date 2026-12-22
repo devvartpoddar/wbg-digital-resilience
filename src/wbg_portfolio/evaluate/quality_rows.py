@@ -14,10 +14,10 @@ MIN_PER_MEASURE = int(control_panel.require("evaluation.min_per_measure"))      
 def quality_rows(f, rows, cur, seed):
     """measure_quality rows (sheet holdout) for the current rule: a measure's own figures where it has
     MIN_PER_MEASURE holdout items or more, the overall figures (scope overall) otherwise. graded_units is the
-    number of kept graded pairs the precision rests on (the measure's, or all measures' for scope overall)."""
+    number of kept graded pairs the precision rests on (the measure's, or all measures' for scope overall).
+    The rows carry no time: they go into holdout_s<seed>.json, which a rerun must reproduce byte for byte."""
     kept = measure_kept(f, cur)
     right = f.right["lenient"]
-    at = utc_stamp()
     overall = (f.ratio(kept * right, kept), f.ratio(kept * right * f.cand, right * f.cand))
     out = []
     for name in sorted({r["label_set"] for r in rows}):
@@ -31,13 +31,15 @@ def quality_rows(f, rows, cur, seed):
         units = int((mine * kept).sum()) if own else int(kept.sum())     # the kept graded pairs precision rests on
         out.append({"label_set": name, "version": "", "question_sha256": qsha, "sheet": "holdout",
                     "graded_units": units, "precision": None if numpy.isnan(p) else round(p, 4),
-                    "recall": None if numpy.isnan(r_) else round(r_, 4), "evaluated_at": at,
+                    "recall": None if numpy.isnan(r_) else round(r_, 4),
                     "report_path": f"data/reports/evaluation_s{seed}.md", "scope": "measure" if own else "overall"})
     return out
 
 
 def write_quality(conn, rows):
-    """Replace the holdout rows of measure_quality, keeping every other sheet's."""
+    """Replace the holdout rows of measure_quality, keeping every other sheet's, stamped with the time they
+    are stored."""
+    at = utc_stamp()
     with conn.transaction():
-        decision_tables.replace_quality(conn, rows, {"holdout"}, "tune")
+        decision_tables.replace_quality(conn, [{**r, "evaluated_at": at} for r in rows], {"holdout"}, "tune")
     conn.commit()

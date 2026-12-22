@@ -34,9 +34,20 @@ def test_graded_units_is_the_kept_graded_pairs_the_precision_rests_on(monkeypatc
     monkeypatch.setattr(quality_rows, "MIN_PER_MEASURE", 2)
     own = quality_rows.quality_rows(f, rows, CUR, 1)
     assert [(r["scope"], r["graded_units"]) for r in own] == [("measure", 3)]
+    assert "evaluated_at" not in own[0]             # no clock in them: holdout_s<seed>.json holds them
     monkeypatch.setattr(quality_rows, "MIN_PER_MEASURE", 100)
     overall = quality_rows.quality_rows(f, rows, CUR, 1)
     assert [(r["scope"], r["graded_units"]) for r in overall] == [("overall", 3)]
+
+
+def test_the_rows_are_stamped_when_they_are_stored(pg, monkeypatch):
+    from wbg_portfolio.shared import db
+    rows = _rows(3, 2)
+    monkeypatch.setattr(quality_rows, "MIN_PER_MEASURE", 2)
+    monkeypatch.setattr(quality_rows, "utc_stamp", lambda: "2026-11-21T00:00:00Z")
+    quality_rows.write_quality(pg, quality_rows.quality_rows(estimates.measure_frame(rows), rows, CUR, 1))
+    got = db.rows(pg, f"SELECT sheet, evaluated_at::date::text FROM {db.SCHEMA}.measure_quality")
+    assert got == [("holdout", "2026-11-21")]
 
 
 def test_a_measure_whose_labels_fail_to_load_stops_the_rows_instead_of_dropping_its_row(monkeypatch):
